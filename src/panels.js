@@ -1,24 +1,112 @@
 import {propulsion,relativeSpeed} from './power'
 import {contactRange} from './rendezvous'
 import * as T from 'three'
-import {group,batch,white,dark,metal,amber,black} from './model'
+import {group,batch,metal,black} from './model'
 import {orbital,secs,U} from './flight'
-import {horizon} from './render'
+import {horizon,isco} from './render'
 const graphite=0x20232b,alloy=0x7b7f81,ivory=0xd9d8c8,button=0x41444a,orange=0xffac41
-// A single set of live displays is shared by the two flight decks.
+const clamp01=v=>Math.min(1,Math.max(0,v||0))
+// Tidal stretch across a 25 m hull, in g, at radius r (units of GM/c^2) for 1e8 solar masses.
+const tidalG=r=>8.24e-6*25/Math.max(r,1e-3)**3/9.81
+// Frame-dragging angular velocity of a zero angular momentum observer, rad per GM/c^3.
+const drag=(r,a)=>2*a/(r**3+a*a*r+2*a*a)
+// Dials, breaker lamps and levers, and knob pointers read the same sim state as the screens.
+// Builders register them per room; the first update batches each kind into one instanced mesh.
+const parts=new Map()
+function part(par,kind,item){
+ let p=parts.get(par)
+ if(!p)parts.set(par,p={dial:[],lamp:[],lever:[],knob:[]})
+ p[kind].push(item)
+}
+const lampOn=new T.Color(0x86f2cc),lampWarn=new T.Color(orange),lampOff=new T.Color(0x23292d)
+// Breaker position in its bank picks the circuit, so every bank reads the same way.
+const circuits=[
+ g=>g.engine==='off'?0:g.engine==='ready'&&(g.carrier?g.endFuel:g.fuel)>0?1:.5,
+ g=>(g.carrier?g.endFuel:g.fuel)>0?1:0,
+ g=>g.auto?1:0,
+ g=>g.gearTravel>=1?1:g.gearTravel>0?.5:0,
+ g=>g.docked||g.linked?1:g.seal?.5:0,
+ g=>g.dead?0:g.integrity<100?.5:1,
+ g=>g.alarm?.5:1,
+ g=>g.dead?0:1
+]
 export function instruments(){
- let displays=Array.from({length:6},()=>{
+ let displays=Array.from({length:9},()=>{
   let cv=document.createElement('canvas');cv.width=448;cv.height=332
   let t=new T.CanvasTexture(cv);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4
   let mat=new T.MeshBasicMaterial({map:t})
   return {mat,t,c:cv.getContext('2d')}
  })
- let then=-1
+ let then=-1,sampled=-1
+ const history=displays.map(()=>[])
+ const m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),at=new T.Vector3(),size=new T.Vector3()
+ const needle=new T.BoxGeometry(.066,1,.004).translate(0,.5,0),unit=new T.BoxGeometry(1,1,1)
+ const lever=new T.CylinderGeometry(.006,.006,.032,6).translate(0,.016,0),pointer=new T.BoxGeometry(.004,.035,.005)
+ const metalMat=new T.MeshStandardMaterial({color:orange,roughness:.55,metalness:.2}),ivoryMat=new T.MeshStandardMaterial({color:ivory,roughness:.5})
+ const lampMat=new T.MeshBasicMaterial()
+ // Rooms register parts as they are built (the station is rebuilt after a landing), so each
+ // gets its instanced meshes on its first update, and rooms that left the scene are dropped.
+ function build(par,p){
+  p.ready=true
+  for(const [kind,geo,mat] of [['dial',needle,metalMat],['lamp',unit,lampMat],['lever',lever,ivoryMat],['knob',pointer,ivoryMat]]){
+   if(!p[kind].length)continue
+   const mesh=new T.InstancedMesh(geo,mat,p[kind].length)
+   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+   if(kind==='lamp')for(let i=0;i<p[kind].length;i++)mesh.setColorAt(i,lampOff)
+   par.add(mesh);p[kind].mesh=mesh
+  }
+ }
+ function attached(o){while(o.parent)o=o.parent;return o.isScene}
+ // 0..1 readings for the dials, cycled in build order.
+ function gauges(g){
+  const fuel=(g.carrier?g.endFuel:g.fuel)/100,far=g.sol||g.surface||g.entry
+  const a=g.spin,r=g.r,h=horizon(a)
+  return [fuel,g.thrust,far?0:clamp01((Math.log10(tidalG(r))+12)/14),clamp01(Math.log10(g.rate||1)/2),far?1:clamp01(Math.log(r/isco(a))/Math.log(40)),far?0:clamp01(drag(r,a)/drag(h,a)),clamp01((g.speed||0)/299792.458),g.docked?1:clamp01(1-(g.range-contactRange)/400)]
+ }
+ function knobValues(g){return [g.thrust,g.liftPower,g.spin/.998,clamp01(Math.log10(g.warp||1)/3),g.precision?1:0,clamp01(.5+g.omega.z)]}
+ function animate(g){
+  const read=gauges(g),knob=knobValues(g)
+  for(const [par,p] of parts){
+   if(!attached(par)){if(p.ready)parts.delete(par);continue}
+   if(!p.ready)build(par,p)
+   p.dial.forEach((d,i)=>{
+    d.now+=(-2.22+4.44*read[i%read.length]-d.now)*.18
+    m.compose(at.set(d.x,d.y,d.z),q.setFromEuler(e.set(0,0,-d.now)),size.set(d.r,d.r*.58,1));p.dial.mesh.setMatrixAt(i,m)
+   })
+   p.lamp.forEach((l,i)=>{
+    const v=circuits[(l.n%8+8)%8](g)
+    p.lamp.mesh.setColorAt(i,v<0?lampOff:v>=1?lampOn:v>0?lampWarn:lampOff)
+    m.compose(at.set(l.x,l.y,l.z),q.identity(),size.set(.028,.012,.006));p.lamp.mesh.setMatrixAt(i,m)
+   })
+   p.lever.forEach((l,i)=>{
+    const target=circuits[(l.n%8+8)%8](g)>0?.92:2.27
+    l.now+=(target-l.now)*.25
+    m.compose(at.set(l.x,l.y,l.z),q.setFromEuler(e.set(l.now,0,0)),size.set(1,1,1));p.lever.mesh.setMatrixAt(i,m)
+   })
+   p.knob.forEach((k,i)=>{
+    const target=-2+4*clamp01(knob[k.n%knob.length])
+    k.now+=(target-k.now)*.2
+    m.compose(at.set(k.x,k.y,k.z),q.setFromEuler(e.set(0,0,k.now)),size.set(1,1,1));p.knob.mesh.setMatrixAt(i,m)
+   })
+   for(const kind of ['dial','lamp','lever','knob']){const mesh=p[kind].mesh;if(mesh){mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true}}
+  }
+ }
  function update(g){
-  if(g.view!==1||g.t>then&&g.t-then<.12)return
+  animate(g)
+  if(g.t>then&&g.t-then<.12)return
   then=g.t
   let info=orbital(g.r,g.spin),spd=g.sol?9.69:g.speed??info.speed
-  let values=[['PROPULSION',(g.carrier?g.endFuel:g.fuel).toFixed(1)+' %', 'FUEL', 'THR', Math.round(g.thrust*100)+' %'],['VELOCITY',Math.round(spd).toLocaleString('en-US'),'KM / S','ORBIT',(info.period/3600).toFixed(2)+' H'],['CHRONO',secs(g.local),'SHIP','EARTH',secs(g.far)],['ORBITAL MAP','','','ALT',Math.round(147.66*(g.r-horizon(g.spin)))+' M KM'],['ATTITUDE','','','ROLL',(g.omega.z*57.2958).toFixed(1)+' DEG/S'],['TRAJECTORY',g.auto?'AUTO':'MANUAL','NAV','SPIN',g.spin.toFixed(3)]]
+  const a=g.spin,far=g.sol||g.surface||g.entry,tide=tidalG(g.r),ratio=g.rate||1,zamo=drag(g.r,a)/492.55*57.2958*3600
+  let values=[['PROPULSION',(g.carrier?g.endFuel:g.fuel).toFixed(1)+' %', 'FUEL', 'THR', Math.round(g.thrust*100)+' %'],['VELOCITY',Math.round(spd).toLocaleString('en-US'),'KM / S','ORBIT',(info.period/3600).toFixed(2)+' H'],['CHRONO',secs(g.local),'SHIP','EARTH',secs(g.far)],['ORBITAL MAP','','','ALT',Math.round(147.66*(g.r-horizon(g.spin)))+' M KM'],['ATTITUDE','','','ROLL',(g.omega.z*57.2958).toFixed(1)+' DEG/S'],['TRAJECTORY',g.auto?'AUTO':'MANUAL','NAV','SPIN',g.spin.toFixed(3)],
+   ['TIDAL STRETCH',far?'0':tide.toExponential(1).toUpperCase(),'G','RADIUS',far?'---':g.r.toFixed(2)+' GM/C²'],
+   ['TIME DILATION',ratio<100?ratio.toFixed(3):Math.round(ratio).toLocaleString('en-US'),'× EARTH','ISCO',far?'---':Math.round(147.66*(g.r-isco(a)))+' M KM'],
+   ['FRAME DRAG',far?'0':zamo<1?zamo.toFixed(3):zamo.toFixed(1),'DEG / H','SPIN A',a.toFixed(3)]]
+  // One sample per second of the value each screen headlines feeds its bar graph.
+  if(g.t-sampled>=1||g.t<sampled){
+   sampled=g.t
+   const series=[g.thrust,spd,Math.log10(ratio),0,0,g.r,far?0:Math.log10(tide)+12,Math.log10(ratio),far?0:zamo]
+   history.forEach((h,i)=>{h.push(series[i]);if(h.length>12)h.shift()})
+  }
   const docking=relativeSpeed(g)
   if(docking){
    const {label,percent}=propulsion(g)
@@ -61,10 +149,14 @@ export function instruments(){
     c.beginPath();c.arc(0,0,39,0,6.29);c.stroke()
     line(0,-39,0,-62,9,c.strokeStyle);c.restore()
    }else if(i===3){
+    // Log radius map: horizon at the centre, ISCO in amber, the ship on its true bearing.
+    const hz=horizon(g.spin),ring=r=>22+150*clamp01(Math.log(r/hz)/Math.log(60/hz))
     c.save();c.translate(226,156);c.rotate(-.29)
-    for(let j=0;j<5;j++){c.strokeStyle=j===2?'#ffcd79':col;c.beginPath();c.ellipse(0,0,33+35*j,11+14*j,0,0,Math.PI*2);c.stroke()}
-    c.fillStyle='#ffbc74';c.beginPath();c.arc(0,0,13,0,6.29);c.fill()
-    c.fillStyle='white';c.fillRect(105*Math.sin(g.t*.06)-6,40*Math.cos(g.t*.06)-6,12,12);c.restore()
+    for(const [r,tone] of [[isco(g.spin),'#ffcd79'],[10,col],[30,col],[g.r,'#e1faff']]){c.strokeStyle=tone;c.lineWidth=r===g.r?1:2;c.beginPath();c.ellipse(0,0,ring(r),ring(r)*.36,0,0,Math.PI*2);c.stroke()}
+    c.fillStyle='#ffbc74';c.beginPath();c.arc(0,0,ring(hz),0,6.29);c.fill()
+    const bearing=Math.atan2(g.pos.z,g.pos.x)
+    if(!g.sol){c.fillStyle='white';c.fillRect(ring(g.r)*Math.cos(bearing)-6,ring(g.r)*.36*Math.sin(bearing)-6,12,12)}
+    c.restore()
    }else if(i===4){
     c.save();c.translate(224,160);c.rotate(new T.Euler().setFromQuaternion(g.q,'YXZ').z)
     for(let j=-3;j<=3;j++)line(-40-j%2*20,j*21,40+j%2*20,j*21,2.4)
@@ -73,11 +165,12 @@ export function instruments(){
     line(158,160,287,160,5,'#ffb964');line(223,145,223,174,4,'#ffb964')
    }else{
     text(val,14,115,53,'#dbfaff');text(unit,311,111,25)
-    for(let j=0;j<12;j++){
-     let f=.67+.19*Math.sin(g.t*.9+j)+.08*Math.sin(j*3.71)
-     line(184+j*21,244,184+j*21,244-111*f,12,j%4?col:'#ffca79')
+    const h=history[i],lo=Math.min(...h),hi=Math.max(...h)
+    for(let j=0;j<h.length;j++){
+     const f=.12+.82*(hi>lo?(h[j]-lo)/(hi-lo):.5)
+     line(184+j*21,244,184+j*21,244-111*f,12,j===h.length-1?'#ffca79':col)
     }
-    text(g.surface?.water?'IGN  LOCK':'RCS   OK',16,172,23);text('PWR   ON',16,205,23);text('SYS  '+(g.alarm?'WRN':'NOM'),16,238,23)
+    text(g.surface?.water?'IGN  LOCK':'RCS  '+(propulsion(g).rcs?'FIRE':' OK'),16,172,23);text('PWR  '+(g.engine==='off'?'OFF':' ON'),16,205,23);text('SYS  '+(g.alarm?'WRN':'NOM'),16,238,23)
    }
    for(let j=0;j<332;j+=4){c.fillStyle='#04080f44';c.fillRect(0,j,448,1)}
    t.needsUpdate=true
@@ -103,19 +196,19 @@ export function instruments(){
  return {update,array}
 }
 export function breakers(b,x,y,z,n,offset=0){
- let {box,cyl,rod}=b
+ let {box,cyl}=b
  box(graphite,x,y,z,n*.056+.02,.115,.038,0,0,0,.008)
  for(let i=0;i<n;i++){
   let a=x+(i-(n-1)/2)*.056
-  box((i+offset)%3?orange:0xb6d8d1,a,y+.036,z+.022,.028,.012,.006,0,0,0,0,1)
+  part(b.par,'lamp',{x:a,y:y+.036,z:z+.022,n:i+offset})
   cyl(alloy,a,y-.009,z+.024,.017,.024,Math.PI/2,0,0,8)
   cyl(black,a,y-.009,z+.04,.012,.013,Math.PI/2,0,0,8)
-  rod(ivory,[a,y-.009,z+.044],[a,y+((i+offset)%4?.01:-.03),z+.069],.006)
+  part(b.par,'lever',{x:a,y:y-.009,z:z+.044,n:i+offset,now:.92})
   box(0xbdb7a7,a,y-.042,z+.022,.023,.004,.002)
  }
 }
 export function dial(parent,b,x,y,z,r,seed){
- let {box,cyl,tor,rod}=b
+ let {box,cyl,tor}=b
  cyl(alloy,x,y,z,r,.038,Math.PI/2,0,0,24)
  cyl(black,x,y,z+.016,r*.893,.02,Math.PI/2,0,0,32)
  tor(0x5c6366,x,y,z+.024,r*.87,.0038,0,0,0,32)
@@ -123,7 +216,7 @@ export function dial(parent,b,x,y,z,r,seed){
   let a=j*.185
   box(j<-9?orange:0xf6eed1,x+Math.sin(a)*r*.711,y+Math.cos(a)*r*.711,z+.028,r*.032,j%3===0?r*.17:r*.071,.003,0,0,-a,0,1)
  }
- rod(orange,[x,y,z+.033],[x+Math.sin(seed)*r*.58,y+Math.cos(seed)*r*.58,z+.033],r*.033)
+ part(b.par,'dial',{x,y,z:z+.033,r,now:seed})
  cyl(metal,x,y,z+.034,r*.124,.01)
 }
 export function chair(b,x,y,z){
@@ -175,6 +268,6 @@ export function knobs(b,x,y,z,n){
   let l=x+(j-(n-1)/2)*.074
   b.cyl(0x8a8782,l,y,z,.031,.039,Math.PI/2,0,0,12)
   b.cyl(black,l,y,z+.019,.025,.048,Math.PI/2,0,0,12)
-  b.box(ivory,l,y,z+.045,.004,.035,.005,0,0,Math.sin(j*4)*1.3)
+  part(b.par,'knob',{x:l,y,z:z+.045,n:j,now:0})
  }
 }

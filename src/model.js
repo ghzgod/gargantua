@@ -41,7 +41,7 @@ export function batch(par){
   arr.forEach((g,i)=>{if(g.length){let mesh=new T.Mesh(mergeGeometries(g),mats[i]);mesh.geometry.userData.pieces=g.map(p=>p.attributes.position.count);mesh.castShadow=mesh.receiveShadow=!i;par.add(mesh)}})
   arr=[[],[]];return par
  }
- return {box,cyl,rod,patch,tor,finish,add}
+ return {box,cyl,rod,patch,tor,finish,add,par}
 }
 let glowMap
 export function glow(par,x,y,z,w,h,col,op=1){
