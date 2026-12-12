@@ -68,7 +68,7 @@ function main(){
   }
   return clamp(gap*.5,.025,2)
  }
- let keys=new Set(),pointers=new Map(),dx=0,dy=0,pinch=0,hide=false,look=0
+ let keys=new Set(),pointers=new Map(),dx=0,dy=0,pinch=0,hide=false
  const pad=touchDeck(g,tapLift,()=>dispatch('KeyL'))
  let pressed=k=>Number(keys.has(k)||pad.down(k))
  function resetInputs(){pad.reset();lastSpace=-Infinity;keys.clear();pointers.clear();dx=dy=pinch=0;document.querySelectorAll('.held').forEach(el=>el.classList.remove('held'))}
@@ -121,7 +121,7 @@ function main(){
   if(['Space','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(e.code))e.preventDefault()
   sound.unlock();ui.syncSound()
   if(e.repeat)return
-  if(/^Shift/.test(e.code)&&g.view===3){const now=performance.now();g.freeGear=now-(g.shiftAt||0)<350?Math.min((g.freeGear||1)+1,4):g.freeGear||1;g.shiftAt=now;if(g.freeGear>1)g.message('Free cam boost × '+10**(g.freeGear-1),1.5)}
+  if(e.code.startsWith('Shift')&&g.view===3){const now=performance.now();g.freeGear=now-(g.shiftAt||0)<350?Math.min((g.freeGear||1)+1,4):g.freeGear||1;g.shiftAt=now;if(g.freeGear>1)g.message('Free cam boost × '+10**(g.freeGear-1),1.5)}
   if(dispatch(e.code))return
   if(!ui.state.panel)keys.add(e.code)
  })
