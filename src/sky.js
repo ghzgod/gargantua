@@ -3,8 +3,19 @@ import { GPU } from './tidewater/gpu/GPU.js'
 import { Texture } from './tidewater/gpu/Texture.js'
 import { UniformBlock } from './tidewater/gpu/Uniforms.js'
 import { FullscreenPass } from './tidewater/render/FullscreenPass.js'
-import kerr from './kerr.wgsl'
+import kerrSource from './kerr.wgsl'
+import {blackbodyWGSL,fluxNorm} from './disk'
+const kerr=kerrSource.replace('//BLACKBODY',blackbodyWGSL)
 const clear=[0,0,0,1]
+const DISK_GAIN=9
+// ACES filmic fit (Narkowicz / Hill) and the sRGB transfer curve.
+const FILMIC=`fn rrt(v: vec3f)->vec3f{let a=v*(v+.0245786)-.000090537;let b=v*(.983729*v+.432951)+.238081;return a/b;}
+fn aces(c: vec3f)->vec3f{
+ let i=transpose(mat3x3f(.59719,.35458,.04823,.076,.90834,.01566,.0284,.13383,.83777));
+ let o=transpose(mat3x3f(1.60475,-.53108,-.07367,-.10208,1.10813,-.00605,-.00327,-.07276,1.07602));
+ return clamp(o*rrt(i*(c/.6)),vec3f(0.),vec3f(1.));
+}
+fn srgb(c: vec3f)->vec3f{return select(1.055*pow(c,vec3f(1./2.4))-.055,c*12.92,c<=vec3f(.0031308));}`
 const imageTexture=async name=>{
  const bitmap=await createImageBitmap(await(await fetch(asset(name))).blob())
  const {width,height}=bitmap
@@ -25,7 +36,7 @@ export async function makeSky(readback=false){
  }
  const [milky,points]=await Promise.all([imageTexture('milkyway.jpg'),imageTexture('stars.webp')])
  const grain=new Texture({width:512,height:512,data:Uint8Array.from({length:512*512},()=>Math.random()*256),format:'r8unorm'})
- const hole=new UniformBlock('Hole',{camera:'mat3x3f',span:'vec2f',jitter:'vec2f',spin:'f32',radius:'f32',latitude:'f32',inner:'f32',delta:'f32',t:'f32',history:'f32',exposure:'f32'})
+ const hole=new UniformBlock('Hole',{camera:'mat3x3f',span:'vec2f',jitter:'vec2f',spin:'f32',radius:'f32',latitude:'f32',inner:'f32',delta:'f32',t:'f32',history:'f32',exposure:'f32',norm:'f32',brightness:'f32'})
  const trace=new FullscreenPass({label:'Kerr geodesics',bindings:{hole:{uniform:hole},milky:{texture:milky},points:{texture:points},grain:{texture:grain}},code:kerr})
  const target=()=>new Texture({format:'rgba16float',usage:['sample','render']})
  let raw=target(),saved=target(),output=target(),chain=Array.from({length:6},target)
@@ -52,12 +63,11 @@ export async function makeSky(readback=false){
   let haze=.09*m+.08*textureSampleLevel(mip1,smpLinearClamp,p,0.).rgb+
    .1*textureSampleLevel(mip2,smpLinearClamp,p,0.).rgb+.12*textureSampleLevel(mip3,smpLinearClamp,p,0.).rgb+
    .14*textureSampleLevel(mip4,smpLinearClamp,p,0.).rgb+.17*textureSampleLevel(mip5,smpLinearClamp,p,0.).rgb;
-  x=max(x+.2*(x-m),vec3f(0.))+max(haze-vec3f(.006),vec3f(0.))*vec3f(.53,.43,.33)*smoothstep(.018,.125,haze.r);
-  x=vec3f(1.)-exp(-x*hole.exposure);
-  x=pow(x,vec3f(.58))*vec3f(1.,.995,.98)+vec3f(.012,.019,.036);
+  x=max(x+.2*(x-m),vec3f(0.))+haze*.35;
+  x=srgb(aces(x*hole.exposure)*(1.-.3*dot(p-.5,p-.5)));
   let noise=textureSampleLevel(grain,smpLinearRepeat,input.pos.xy/512.,0.).r-.5;
-  return vec4f(x*(1.-.56*dot(p-.5,p-.5))+vec3f(noise*.016),1.);
- }`})
+  return vec4f(x+vec3f(noise*.008),1.);
+ }`+FILMIC})
  await GPU.pipelinesReady()
  if([trace,history,...blur,end].some(p=>!p.pipeline))throw new Error('Tidewater pipeline unavailable')
  let last='',count=0,lost=false
@@ -78,7 +88,7 @@ export async function makeSky(readback=false){
   count=last===key?count+1:0;last=key
   raw.resize(w,h);output.resize(W,H);saved.resize(W,H)
   let [x,y]=samples[count%8]
-  Object.assign(hole.values,{camera:matrix,span:[span.x,-span.y],jitter:[x/w,y/h],spin:a,radius:r,latitude:el,inner,delta:profile==='ultra'?.057:profile==='economy'?.16:count>2?.069:scale<.88?.146:.102,t,history:Math.min(.84,count/(count+1)),exposure})
+  Object.assign(hole.values,{camera:matrix,span:[span.x,-span.y],jitter:[x/w,y/h],spin:a,radius:r,latitude:el,inner,delta:profile==='ultra'?.057:profile==='economy'?.16:count>2?.069:scale<.88?.146:.102,t,history:Math.min(.84,count/(count+1)),exposure,norm:fluxNorm(a),brightness:DISK_GAIN})
   GPU.beginFrame()
   trace.render({colorViews:[raw],clear});history.render({colorViews:[output],clear})
   for(let i=0;i<chain.length;i++){
