@@ -46,13 +46,15 @@ function main(){
  ui.syncSound()
  const damageView=breakup(scene)
  let av=instruments(),model=makeShip(scene),station=makeStation(scene),updateWorld=worlds(scene),interior=cabin(scene,av),updateDeck=deck(scene,av)
+ // ?debug exposes live state for headless checks.
+ if(new URLSearchParams(location.search).has('debug'))globalThis.__game={g,camera,model,station,sound}
  model.loaded.catch(e=>{console.error(e);let boot=$('boot');if(boot)boot.innerHTML='<b>GARGANTUA</b><div>Ranger data unavailable. Reload the page to retry.</div>'})
  // The sky is drawn in a separate pass. This depth occluder stops
  // foreground scene geometry on the far side from leaking through it.
  const shadow=new T.Mesh(new T.SphereGeometry(1,96,64),new T.MeshBasicMaterial({color:0,side:T.DoubleSide}))
  shadow.renderOrder=-100;shadow.material.colorWrite=false;scene.add(shadow)
  const chase=new T.Quaternion(),blackout=new T.Color(0)
- let tracking=false
+ let tracking=false,shipWas=null
  let keys=new Set(),pointers=new Map(),dx=0,dy=0,pinch=0,hide=false,look=0
  const pad=touchDeck(g,tapLift,()=>dispatch('KeyL'))
  let pressed=k=>Number(keys.has(k)||pad.down(k))
@@ -106,6 +108,7 @@ function main(){
   if(['Space','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(e.code))e.preventDefault()
   sound.unlock();ui.syncSound()
   if(e.repeat)return
+  if(/^Shift/.test(e.code)&&g.view===3){const now=performance.now();g.freeGear=now-(g.shiftAt||0)<350?Math.min((g.freeGear||1)+1,4):g.freeGear||1;g.shiftAt=now;if(g.freeGear>1)g.message('Free cam boost × '+10**(g.freeGear-1),1.5)}
   if(dispatch(e.code))return
   if(!ui.state.panel)keys.add(e.code)
  })
@@ -238,6 +241,9 @@ function main(){
   }
   interior.update(g,sound,dt)
   let free=g.view===3
+  // The free camera rides along with the ship's orbit; its own thrust moves it relative to that frame.
+  if(free&&!g.fromCam&&shipWas&&!g.surface&&!g.entry)g.freePos.add(model.ship.position).sub(shipWas)
+  shipWas=(shipWas||V()).copy(model.ship.position)
   if(free&&g.fromCam){if(!g.surface&&!g.entry){g.freePos.copy(camera.position);g.freeQ.copy(camera.quaternion)}else g.freeMoved=true;g.fromCam=false}
   camera.quaternion.copy(g.q)
   let scale=Math.max(1,.74/camera.aspect)

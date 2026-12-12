@@ -338,7 +338,7 @@ export function menus(g,sound,options){
 
   else if(k==='tour'||k==='fall'||k==='dock'||k==='approach'){
    close();g.go(k==='dock'||k==='approach'?1:0,k==='fall'?'dive':k)
-  }else if(k==='undock'&&g.linked&&g.inRanger&&!g.aboardWalk&&!g.auto){const view=g.view;if(g.carrier)g.ranger();g.undock();g.viewAs(view)}
+  }else if(k==='undock'&&g.linked&&!g.auto&&!g.fall){const view=g.walk?1:g.view;if(g.carrier)g.ranger();else if(!g.inRanger||g.aboardWalk||g.walk)g.resumeSeat();g.undock();g.viewAs(view)}
   else if(k==='transit'){close();g.transit()}
   else if(k.startsWith('scope')&&g.sol){close();g.scope=k==='scopeOff'?-1:Number(k.slice(5));if(g.scope>=0)g.viewAs(2)}
   else if(k==='solMap')show('map')

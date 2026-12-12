@@ -604,7 +604,11 @@ export class Flight{
   if(this.view===3){
    this.freeQ.multiply(euler(x*dt,y*dt,z*dt))
    let d=V(side,0,-drive).applyQuaternion(this.freeQ)
-   this.freePos.addScaledVector(d,dt*(boost?270:12))
+   // Shift boosts; tap then hold Shift to raise the boost tier, ten times faster each step.
+   // The tier drops back after 1.5 s without movement.
+   if(!boost&&!drive&&!side&&this.freeGear>1&&this.t-(this.freeIdle??this.t)>1.5)this.freeGear=1
+   if(drive||side)this.freeIdle=this.t
+   this.freePos.addScaledVector(d,dt*(boost?270*10**((this.freeGear||1)-1):12))
    if(drive||side||boost)this.freeMoved=true
    if(!this.sol&&this.freePos.length()<U*horizon(this.spin)+.5)this.freePos.setLength(U*horizon(this.spin)+.5)
   }else if(this.auto&&(x||y||z||drive||brake||c.lift||c.strafe)){
