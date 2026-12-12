@@ -125,8 +125,9 @@ move the camera alone. Use C to return to a piloting view.
 
 ## Expeditions
 
-Press G, choose a destination and select Plan flight. TARS compares direct
-flight with available gravity assists. The estimate includes docking, both
+Press G, choose a destination and select Plan flight. TARS offers direct
+flight and optional scenic flybys, which take longer and burn more fuel because
+Endurance's 2g drive outweighs the flyby boost. The estimate includes docking, both
 powered legs for a flyby and braking into orbit. Each craft has its own tank.
 TARS checks both before departure. A faster exit from a flyby can still
 mean a longer trip and more fuel overall. The Ranger docks first, then
