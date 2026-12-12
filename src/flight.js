@@ -104,7 +104,7 @@ export class Flight{
   this.walk=i===1&&this.aboardWalk
   if(!this.walk&&!this.aboardWalk)this.yaw=this.pitch=0
   this.view=i
-  if(i===3){this.freePos.copy((this.carrier?V(32,26,82):V(6,6,23)).applyQuaternion(this.q)).addScaledVector(this.pos,U);this.freeQ.copy(this.q).multiply(this.carrier?euler(-.28,.37,0):euler(-.18,.19,0))}
+  if(i===3){this.freePos.copy((this.carrier?V(32,26,82):V(6,6,23)).applyQuaternion(this.q)).addScaledVector(this.pos,U);this.freeQ.copy(this.q).multiply(this.carrier?euler(-.28,.37,0):euler(-.18,.19,0));this.fromCam=true;this.freeMoved=false}
  }
  board(){
   if(!this.docked)return
@@ -605,6 +605,7 @@ export class Flight{
    this.freeQ.multiply(euler(x*dt,y*dt,z*dt))
    let d=V(side,0,-drive).applyQuaternion(this.freeQ)
    this.freePos.addScaledVector(d,dt*(boost?270:12))
+   if(drive||side||boost)this.freeMoved=true
    if(!this.sol&&this.freePos.length()<U*horizon(this.spin)+.5)this.freePos.setLength(U*horizon(this.spin)+.5)
   }else if(this.auto&&(x||y||z||drive||brake||c.lift||c.strafe)){
    this.interrupt()

@@ -238,6 +238,7 @@ function main(){
   }
   interior.update(g,sound,dt)
   let free=g.view===3
+  if(free&&g.fromCam){if(!g.surface&&!g.entry){g.freePos.copy(camera.position);g.freeQ.copy(camera.quaternion)}else g.freeMoved=true;g.fromCam=false}
   camera.quaternion.copy(g.q)
   let scale=Math.max(1,.74/camera.aspect)
   if(!g.carrier||g.view!==2)tracking=false
@@ -281,7 +282,7 @@ function main(){
   }else if(free){
    camera.position.copy(g.freePos);camera.quaternion.copy(g.freeQ)
    let off=camera.position.clone().sub(model.ship.position)
-   if(off.length()<9.2)camera.position.copy(model.ship.position).add(off.setLength(9.2))
+   if(g.freeMoved===false);else if(off.length()<9.2)camera.position.copy(model.ship.position).add(off.setLength(9.2))
    let local=camera.position.clone().sub(station.position).applyQuaternion(station.quaternion.clone().invert())
    if(station.visible&&Math.abs(local.z)<7&&Math.hypot(local.x,local.y)<35){
     local.z=Math.sign(local.z||1)*7;camera.position.copy(station.position).add(local.applyQuaternion(station.quaternion))

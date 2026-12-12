@@ -97,14 +97,14 @@ export function menus(g,sound,options){
     content+=line('Endurance · available',g.endFuel.toFixed(2)+'%')
     for(const plan of options){
      const via=plan.via||0
-     const name=via?'Via '+destinations[via][0]:'Direct'
+     const name=via?'Scenic flyby · '+destinations[via][0]:'Direct'
      const tonnes=plan.cost+.04*plan.rangerCost
-     content+='<div class="routeOpt"><b>'+name+'</b><strong>'+tonnes.toFixed(2)+' t total</strong><span>'+eta(plan.dockingTime+plan.duration)+'</span><span>Endurance '+plan.cost.toFixed(2)+'%</span>'
-     if(via)content+='<div>Gravity assist · +'+(plan.gain/1000).toFixed(2)+' km/s · '+(plan.turn*180/Math.PI).toFixed(1)+'° turn</div>'
+     content+='<div class="routeOpt"><b>'+(via?name:'Direct · fastest')+'</b><strong>'+tonnes.toFixed(2)+' t total</strong><span>'+eta(plan.dockingTime+plan.duration)+'</span><span>Endurance '+plan.cost.toFixed(2)+'%</span>'
+     if(via)content+='<div>Flyby · +'+(plan.gain/1000).toFixed(2)+' km/s · '+(plan.turn*180/Math.PI).toFixed(1)+'° turn · slower than direct</div>'
      content+=plan.allowed?A('depart'+via,(join?'Dock & depart':'Depart')+' · '+name,!via):'<div>Insufficient propellant</div>'
      content+='</div>'
     }
-    content+='<div class="bottominfo">Estimates include docking, acceleration and braking to orbit. Tank capacities are 4 t and 100 t. Landing and return are separate flights.</div>'
+    content+='<div class="bottominfo">Estimates include docking, acceleration and braking to orbit. Scenic flybys are for the view: at 2g they take longer and burn more fuel than flying direct. Tank capacities are 4 t and 100 t. Landing and return are separate flights.</div>'
    }
    content+=row(A('map','Back to map'))
   }else if(panel==='sleep'){

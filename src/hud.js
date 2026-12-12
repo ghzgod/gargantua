@@ -238,7 +238,7 @@ export function updateHud(g,camera,sound){
  }
  if(g.auto?.curve){
   let trip=g.auto
-  a='<div class="guidance">'+(trip.via?(trip.passed?'Flyby complete':'Via '+destinations[trip.via][0])+'<br>':'')+'Endurance · '+(trip.braking?'BRAKING':'ACCELERATING')+' · 2g<br>'+eta(trip.duration-trip.elapsed)+' to arrival</div>'+btn('sleep','Crew sleep')+ap()
+  a='<div class="guidance">'+(trip.via?(trip.passed?'Flyby complete':'Flyby · '+destinations[trip.via][0])+'<br>':'')+'Endurance · '+(trip.braking?'BRAKING':'ACCELERATING')+' · 2g<br>'+eta(trip.duration-trip.elapsed)+' to arrival</div>'+btn('sleep','Crew sleep')+ap()
  }
  if(!g.surface&&!g.fall&&!g.carrier&&!g.docked&&!g.entry&&!g.walk&&!g.auto&&!g.seal&&!g.guided){
   if(g.engine==='start'||g.engine==='stop')a='<div class="guidance">'+engineLabel(g)+' · '+Math.round(g.spool*100)+'%</div>'
