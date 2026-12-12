@@ -70,6 +70,7 @@ If you see a key in the instructions, tap the corresponding action on screen.
 | V or double-click | Recenter the seated view |
 | F | Stand up or take the pilot seat |
 | WASD, drag, Shift | Walk, look around and run |
+| Shift, then Shift held (free cam) | Raise the free camera boost tier, ten times faster per step, up to three steps |
 | G, E | System map, TARS |
 | Q, X | Planet scan, contextual action |
 | M, H | Mute sound, hide instruments |
