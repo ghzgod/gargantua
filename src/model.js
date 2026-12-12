@@ -82,8 +82,10 @@ export function makeShip(scene){
    void main(){
     vec3 n=normalize(N);
     float x=abs(p.x),y=p.y,h=p.z;
-    // Cut through all printed aft bulkheads, including the recessed port.
-    if(y<95.&&x<8.15&&h>1.63&&h<19.76)discard;
+    // Cut through the printed aft bulkheads for the walk-through. The outer
+    // aft skin keeps its plating and opens only at the round hatch.
+    bool skin=y<48.&&n.y<-.6;
+    if(y<95.&&x<8.15&&h>1.63&&h<19.76&&(!skin||length(vec2(x,h-9.71))<6.5))discard;
     vec2 uv=abs(n.z)>.44?p.xy:(abs(n.y)>.68?p.xz:p.yz);
     bool vent=y<54.&&x>10.&&x<26.&&h>4.5&&h<14.5;
     bool collar=(y>175.4&&x<20.5)||(x>18.8&&y>194.)||(x>36.&&y<162.)||(y>151.&&x>19.5+(175.-y)*.38);
