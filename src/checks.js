@@ -1,0 +1,534 @@
+import {Flight,U,euler,port,portQ,timeRate,spinRate} from './flight'
+import {horizon,isco} from './render'
+import assert from 'node:assert/strict'
+const idle={x:0,y:0,z:0,drive:0,side:0,boost:false,brake:false}
+let g=new Flight()
+function t(sec,cmd={}){
+ for(let i=0;i<sec*60;i++)g.step(1/60,{...idle,...cmd})
+ for(let n of [...g.pos.toArray(),g.local,g.far,g.r,g.rate])assert(Number.isFinite(n))
+}
+assert.equal(isco(0),6);assert.equal(horizon(0),2)
+assert(Math.abs(isco(.998)-1.237)<.003)
+assert(timeRate(6,.94)>timeRate(35,.94))
+t(2,{x:1,y:1});assert(Math.abs(g.omega.x-.262)<.001);t(3);assert(g.omega.length()<.001)
+t(3,{drive:1});assert(g.thrust>.9);let l=g.vel.length();t(3);assert(g.vel.length()>=l)
+t(2,{brake:true});assert(g.vel.length()<.001)
+g.reset();t(6);assert(Math.abs(g.r-29)<.001)
+for(let i=2;i<=5;i++){
+ g.go(i);if(i===2){assert(g.auto.next.id===2);g.sleep(g.auto.duration+.1);assert(g.carrier)}
+ assert(g.auto.duration>86400);t(10);assert(Math.abs(g.auto.kps-g.auto.elapsed*.0196133)<.00001);g.sleep();t(.5);console.log(i,g.r,g.arrival);assert.equal(i,g.arrival)
+ g.scan=.1;t(3);assert(g.scans.includes(i))
+}
+g.transit();assert(!g.sol);t(110);assert(g.sol&&!g.auto);g.transit();t(125);assert(!g.sol&&!g.auto)
+assert(g.carrier&&g.won);g.ranger();t(.1);assert(g.docked)
+g.undock();assert(!g.docked);g.reset();g.go(1);g.sleep(5000);g.undock()
+g.go(1,'approach');g.sleep(500);t(.1);assert(Math.abs(g.range-86)<1)
+g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.vel.copy(port).multiplyScalar(-20/U);t(.06);assert(!g.docked&&!g.seal&&g.closing<0&&g.eva&&g.damage.length===1)
+t(160);assert(!g.dead&&g.eva.oxygen<21);t(21);assert(g.dead&&g.eva.oxygen===0)
+g.reset()
+g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.vel.copy(port).multiplyScalar(-3/U);t(.06)
+assert(!g.eva&&g.damage.length===1&&g.integrity<100);t(.6,{drive:1});assert(g.thrust>.92)
+g.reset()
+g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.q.copy(g.stationQ).multiply(euler(0,Math.PI,0));g.omega.z=-spinRate;g.vel.copy(port).multiplyScalar(-.1/U);t(.06);assert(!g.docked&&g.seal);t(12.1);assert(g.docked)
+g.reset();g.go(0,'tour');t(50);assert(g.auto.duration>36000&&!g.fall);g.stopAuto(true)
+g.go(0,'dive');t(24);assert(g.dead);let z=g.local;t(2);assert.equal(g.local,z)
+console.log('Flight, throttle, navigation, mission, docking, time dilation and horizon checks passed.')
+g.reset();g.go(1);g.sleep();g.sleep(5000);t(.1)
+g.seatChange(false);t(1.5);assert(g.docked&&g.walk&&g.inRanger)
+t(5.1,{drive:1});assert(!g.inRanger&&g.docked)
+t(12.95,{drive:1});assert.equal(g.deck,0)
+g.seatChange(true);t(1.4);assert(g.carrier&&!g.walk&&!g.inRanger)
+let p=g.pos.clone()
+t(3,{drive:1});assert(g.pos.distanceTo(p)>1e-11)
+g.viewAs(2);g.go(3);g.sleep();t(.3);assert(g.carrier&&g.arrival===3)
+t(2,{drive:1});const carried=g.pos.clone()
+g.teleport(6);assert(g.walk&&g.carrier);g.ranger();t(.3)
+assert(!g.carrier&&g.docked&&g.body[1].distanceTo(carried)<.01)
+g.undock();t(1);assert(!g.docked&&g.range>15.2&&g.range<15.3)
+console.log('Boarding, transfer tunnel, piloting Endurance, carrying Ranger, disembarking passed.')
+import {coast,forecast,orbitalFrame} from './orbit'
+import {V} from './render'
+const pos=V(0,0,29),vel=V(),ref=orbitalFrame(pos,V(0,1,0),.94)
+for(let i=0;i<24000;i++)coast(pos,vel,ref,1/60)
+assert(pos.distanceTo(V(0,0,29))<1e-5)
+const path=forecast(pos,V(),ref)
+assert(path.at(-1).z<0)
+assert(path.every(x=>Math.abs(x.length()-29)<.01))
+const drift=V(0,0,-.00015)
+for(let i=0;i<3600;i++)coast(pos,drift,ref,4)
+assert(drift.x>.00003&&pos.length()<29)
+console.log('Circular orbit stability, predicted radius and deflection passed.')
+g.reset();g.go(1);g.sleep();g.sleep(5000);t(.1);g.board();g.teleport(0);g.helm();g.go(2);g.sleep();t(.5)
+assert(g.arrival===2&&g.carrier&&!g.walk&&g.view===1)
+g.viewAs(2);g.viewAs(1);assert(!g.walk&&g.carrier&&g.view===1)
+g.teleport(12);g.viewAs(2);g.viewAs(1);assert(g.walk&&g.deck===12)
+g.ranger();t(.1);assert(!g.carrier&&g.docked)
+console.log('Seat retention during travel, cabin camera switching and station return passed.')
+import {beginLanding,surfaceAct,sampleRange,atPort} from './landing'
+for(let id of [2,3,4]){
+ g.reset();g.go(id);g.sleep(g.auto.duration+.1)
+ let a=g.auto,length=a.meters,duration=a.duration
+ assert(duration>2*Math.sqrt(length/19.62)&&duration<2*Math.sqrt(length/19.4))
+ g.sleep(duration*.5-a.elapsed);assert(g.auto.braking===false||Math.abs(a.elapsed-duration*.5)<.2)
+ assert(Math.abs(a.remaining-length/2000)<20)
+ g.sleep();assert.equal(g.arrival,id)
+ g.ranger();g.undock(true);g.t=0;beginLanding(g);t(27);assert.equal(g.surface.phase,'landed')
+ surfaceAct(g,'exit');assert(g.walk&&g.surface.out)
+ let s=g.surface
+ t(3);assert(s.hatch===1&&s.depth<2);t(8.7,{drive:1});t(.5);assert(s.depth>12)
+ g.yaw=0;t(5,{side:1});t(3,{drive:1})
+ assert(!atPort(s));surfaceAct(g,'board');assert(s.out)
+ function moveTo(x,z){
+  for(let n=0;n<2000&&Math.hypot(s.x-x,s.z-z)>.3;n++){
+   g.yaw=Math.atan2(s.x-x,s.z-z);t(.016,{drive:1,boost:true})
+  }
+ }
+ moveTo(13,-22);assert(sampleRange(s)<3);surfaceAct(g,'collect');assert(s.sample&&g.scans.includes(id))
+ moveTo(8,14);moveTo(0,14);t(.4);assert(atPort(s))
+ surfaceAct(g,'board');assert(s.out&&!s.seatMotion)
+ g.yaw=Math.atan2(s.x,s.z-8);t(9,{drive:1});t(.4)
+ assert(s.depth<1.82);surfaceAct(g,'board');t(4);for(let n=0;s.hatch&&n<22;n++)t(1);assert(!s.out&&!s.hatch)
+ surfaceAct(g,'launch')
+ t(29);assert(!g.surface&&!g.dead&&g.arrival===id)
+ g.practice(id);t(27);surfaceAct(g,'exit');t(165);if(id!==2){t(480);assert(!g.dead&&!g.surface.impact&&g.surface.left===Infinity)}else assert(g.dead&&g.surface.impact)
+}
+g.practice(2);t(27);let ship=g.surface
+t(ship.left-2);t(3);assert.equal(ship.flood,'riding')
+surfaceAct(g,'launch');assert.equal(ship.phase,'landed')
+t(28);assert(ship.heave>1000&&ship.shipZ>500)
+const wetFuel=g.fuel
+t(11,{drive:1,vtol:true})
+assert(ship.surfing&&ship.pitch<-.65&&ship.vz>95&&ship.runout>800&&ship.peakSpeed>110)
+assert(ship.heaveRate< -50&&ship.shipZ>ship.waveFront&&ship.crest-ship.heave>400)
+assert(g.thrust===0&&g.liftPower===0&&g.engine==='off'&&g.fuel===wetFuel)
+t(75);assert(!g.dead&&ship.flood==='drain'&&ship.heave<1)
+surfaceAct(g,'ignite');assert.equal(ship.flood,'drain')
+surfaceAct(g,'drain');t(14);assert.equal(ship.flood,'purge')
+let reserve=g.fuel;surfaceAct(g,'purge');t(.72);let remaining=ship.water
+surfaceAct(g,'purge');assert(ship.water===remaining&&ship.vent===0&&ship.pulses===1)
+for(let i=0;i<6&&ship.water;i++){t(3.2);surfaceAct(g,'purge')}
+assert(ship.pulses===3&&g.fuel===reserve-.75*ship.pulses&&ship.water===0)
+surfaceAct(g,'ignite');assert(!ship.spark&&g.engine==='off')
+t(3);surfaceAct(g,'ignite');t(4);assert.equal(ship.flood,'ready')
+surfaceAct(g,'launch');t(25);assert(g.entry.departing)
+console.log('Wave ride, flooded engine interlock, drain, purge, restart and climb passed')
+console.log('Real-time transfers, all three descents, EVA, recovery, liftoff, storms and late launch passed.')
+g.reset();g.go(1);const dockTime=g.auto.duration
+assert(dockTime>100&&dockTime<135);t(30);assert(!g.docked&&Math.abs(g.range-105)<.2)
+g.sleep();assert(g.auto.elapsed<31)
+t(18);assert(g.auto.stage==='Matching spin'&&g.range>100&&Math.abs(g.omega.z)>.01)
+t(20);assert(g.auto.spinLocked&&g.range>80&&g.auto.contact-g.auto.elapsed>45)
+t(39);assert(g.auto.spinLocked&&g.phase<.01&&g.spinError<.01&&g.alignment<.01)
+t(6);assert(Math.abs(g.closing-.115)<.001&&!g.seal)
+t(6);assert(!g.docked&&g.seal>1);t(12);assert(g.docked)
+console.log('Real-time rendezvous, final closing speed and capture passed in',Math.round(dockTime),'seconds.')
+import {deck} from './endurance'
+import {nodes,paths} from './layout'
+import {Scene} from 'three'
+// Exercise the actual pre-batch wall, furniture and tunnel geometry in Node.
+// Only the text labels and screen textures are omitted.
+globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})}
+const events=[]
+g.say=id=>events.push(id)
+g.viewAs(1)
+const drawDeck=deck(new Scene(),{array(){}})
+drawDeck(g)
+assert(g.deckMove)
+g.seatChange(false);t(1.4);t(5,{drive:1});assert(!g.inRanger)
+t(13.45,{drive:1});assert.equal(g.deck,0);assert(g.walkPos.z<-25)
+t(13.45,{drive:-1});assert(g.inRanger)
+t(4.5,{drive:-1});assert(g.walkPos.z<2)
+g.seatChange(true);t(1.5);assert(!g.walk&&g.inRanger&&g.docked)
+console.log('Ranger to Command and return through both physical hatch openings passed.')
+g.board()
+for(let i of [1,3,9,11]){
+ g.teleport(i)
+ const start=g.walkPos.clone(),axis=nodes[i].clone().normalize()
+ g.walkDeck(axis,10,true)
+ assert(Math.abs(g.walkPos.distanceTo(start)-3.19)<.002)
+ assert.equal(g.deck,i)
+}
+g.teleport(3)
+g.deckMove(g.walkPos,0,1.63);g.deckMove(g.walkPos,5,0)
+assert(g.walkPos.x<27.41&&g.walkPos.x>27.33)
+g.teleport(12);g.walkDeck(V(0,0,-1),20,true)
+assert(g.deck===0&&Math.abs(g.walkPos.z+25.49)<.05)
+for(const path of paths){
+ const p=path.a.clone().lerp(path.b,2.52/path.l)
+ g.deckMove(p,path.d.x*(path.l-5.04),path.d.z*(path.l-5.04))
+ assert(p.distanceTo(path.b)<2.57,'Blocked connection '+path.i+' to '+path.j)
+}
+for(let n=0;n<3;n++){g.helm();g.teleport(0);g.helm();g.ranger();g.board()}
+assert(!events.includes('helm')&&!events.includes('boardback')&&events.filter(k=>k==='board').length===0)
+g.helm();g.viewAs(2)
+t(.2)
+const nose=V(0,0,-1).applyQuaternion(g.q)
+assert(nose.dot(g.dockAxis)>.99999)
+const baseline=g.q.clone()
+t(2,{z:-1});assert(g.q.angleTo(baseline)>.15)
+assert(V(0,0,-1).applyQuaternion(g.q).dot(nose)>.9999)
+t(3,{x:1});assert(V(0,0,-1).applyQuaternion(g.q).dot(nose)<.98)
+console.log('Deck geometry, 13 passageways, quiet helm switches, dock axis and roll passed.')
+g.go(0,'dive');t(14.1)
+assert(g.carrier&&g.fall>0&&g.view===2)
+const r0=g.r;g.go(2);g.ranger();t(2,{drive:1,brake:true})
+assert(g.carrier&&g.r<r0&&g.fall>2)
+t(7);assert(g.dead)
+g.reset()
+g.pos.set(0,0,-10);assert(g.captureHorizon(V(0,0,10)))
+assert(Math.abs(g.r-horizon(g.spin))<1e-6&&g.pos.z>0)
+g.reset();g.pos.set(0,0,horizon(g.spin)+.015);g.q.copy(euler(0,1.3,0));g.updateEnvironment()
+t(1)
+assert(V(0,0,-1).applyQuaternion(g.q).dot(g.pos.clone().normalize())<-.75)
+t(6);assert(g.fall>0)
+console.log('Endurance and Ranger horizon capture, long-step crossing and inward alignment passed.')
+for(const id of [2,3,4]){
+ g.practice(id,true)
+ const initial=g.altitude
+ t(5,{drive:1})
+ assert(g.entry?.alt<initial-70)
+ t(4,{brake:true})
+ assert(g.entry.velocity.length()<.1)
+ // Brake before the cloud deck, then request assistance for touchdown.
+ for(let n=0;!g.surface&&n<400;n++){
+  const h=g.entry.alt
+  t(.5,g.entry.sink>120&&h<6200?{brake:true}:h>6200?{drive:1}:{})
+ }
+ assert(g.surface&&g.surface.free);g.t=0
+ g.surface.free=g.surface.manualLift=false;g.surface.guided=true
+ t(53)
+ assert(g.surface?.phase==='landed'&&g.surface.entry,'Pilot entry '+id)
+ console.log('Planet',id,'manual approach from',Math.round(initial),'m, touchdown after',g.surface.touch.toFixed(1),'s below cloud')
+ g.practice(id,true);g.startDescent()
+ for(let n=0;n<200&&!g.surface;n++)t(1)
+ assert(g.surface?.phase==="down");g.t=0
+ t(6,{brake:true});assert(g.surface.hover)
+ const baselineX=g.surface.shipX;t(1,{side:1,vtol:true});assert(g.surface.shipX>baselineX+3&&g.surface.sink<0);g.surface.guided=true;g.surface.phase="down";g.surface.free=g.surface.manualLift=false
+ t(55);assert(g.surface.phase==='landed')
+ surfaceAct(g,'exit');t(3);assert(!atPort(g.surface));surfaceAct(g,'board');t(4);surfaceAct(g,'launch')
+ t(29);assert(!g.surface&&g.arrival===id&&g.altitude>1800&&g.altitude<3000&&g.entry.departing)
+ t(160);assert(!g.entry&&g.altitude>15000)
+}
+// Confirm both transitions advance the flight by only one integration step.
+for(const id of [2,3,4]){
+ g.practice(id,true)
+ const flight=g.localFrame(),step=1/60
+ g.pos.copy(g.body[id]).addScaledVector(flight.normal,flight.radius+1801/flight.scale)
+ g.vel.copy(flight.normal).multiplyScalar(-87/flight.scale)
+ const before=g.q.clone()
+ t(step,{drive:1})
+ assert(g.surface&&Math.abs(g.surface.h-1799.55)<.03)
+ assert(g.q.angleTo(before)<.001)
+ t(1)
+ assert(Math.abs(g.altitude-g.surface.h)<1e-4)
+ t(4,{brake:true,y:-.74});g.surface.phase="down";g.surface.guided=true;g.surface.free=g.surface.manualLift=false
+ t(45)
+ const s=g.surface
+ assert(Math.abs(s.yaw)>.6&&s.phase==='landed')
+ surfaceAct(g,'exit');t(3);t(9,{drive:1});t(5);assert(s.depth>11.74)
+ const facing=s.heading;t(1,{y:1})
+ assert(Math.abs(s.heading-facing)<.01)
+ g.yaw=s.yaw;t(11,{drive:1});surfaceAct(g,'board');t(4);surfaceAct(g,'launch')
+ for(let j=0;g.surface&&j<1900;j++)t(step)
+ assert(g.entry?.departing&&Math.abs(g.entry.alt-1800)<3)
+ assert(Math.abs(g.entry.velocity.length()+s.sink)<.001)
+}
+console.log('Cloud boundary, attitude, rotated boarding, TARS idle, continuous ascent passed')
+import {engineToggle,exhaust} from './power'
+g.reset();assert.equal(exhaust(g),0)
+t(.4,{drive:1});assert(exhaust(g)>.3)
+engineToggle(g);t(1);assert(g.engine==='stop'&&g.spool>0)
+t(1.2);assert.equal(g.engine,'off');t(1,{drive:1});assert.equal(exhaust(g),0)
+engineToggle(g);t(2);assert(g.engine==='start'&&exhaust(g)>0)
+t(2);assert.equal(g.engine,'ready');assert.equal(exhaust(g),0)
+g.reset();const plans=g.options(2),selected=plans.find(p=>p.via===3)
+assert(selected.gain>0&&selected.duration>selected.first.duration&&plans[0].rangerCost>0)
+g.go(2,'fly',3);assert(g.auto.next.via===3);g.sleep(g.auto.duration+.1)
+assert(g.carrier&&g.auto.via===3)
+g.sleep(g.auto.first.duration+.1);assert(g.auto.passed)
+assert(Math.abs(g.auto.kps*1000-selected.vo)<5)
+g.sleep();assert(!g.auto&&g.arrival===2&&Math.abs(100-g.endFuel-selected.cost)<.001)
+assert(g.plan(0).allowed)
+g.reset();g.endFuel=.01;g.go(2);assert(!g.auto)
+g.reset();g.go(3);g.warp=16;t(1,{drive:1});assert(!g.auto&&g.interrupted.id===3&&!g.interrupted.prompt&&g.warp===1)
+t(.55);assert(g.interrupted.prompt);g.resume();assert(g.auto.next.id===3)
+g.reset();g.practice(2,true);g.go(0,'tour');const initialAltitude=g.altitude,period=g.auto.duration
+assert(period>4000&&period<7000);g.sleep(period*.5)
+assert(Math.abs(g.altitude-initialAltitude)<.1)
+t(.1,{y:1});t(.6);g.resume()
+assert(g.auto&&Math.abs(g.auto.duration-period*.5)<1)
+g.reset();g.go(2);g.step(g.auto.duration+.01,{});assert(g.carrier&&g.auto.id===2)
+console.log('Engine cutoff, flyby gain, fuel balance, handoff, override, orbit timing and resumption passed.')
+g.practice(2);t(30);surfaceAct(g,'exit');t(3);t(17,{drive:1});t(6)
+const crew=g.surface
+assert(crew.z>23&&crew.bot.distanceTo(V(crew.x,0,crew.z))>6&&crew.readings>0)
+crew.z=-14;crew.inPassage=false;surfaceAct(g,'board')
+assert(crew.out&&!crew.seatMotion)
+console.log('Autonomous field survey and exterior boarding interlock passed.')
+import {order} from './companion'
+import {atPilotSeat} from './airlock'
+import {gravity} from './gravity'
+for(const id of [2,3,4]){
+ g.practice(id);t(31);surfaceAct(g,'exit');t(4)
+ const s=g.surface
+ assert(atPilotSeat(g));t(.3,{brake:true});assert(!s.jumpHeight)
+ t(10,{drive:1});t(8);assert(s.crossed&&!s.leaving&&!s.inPassage)
+ assert(!atPilotSeat(g));order(s,'hold')
+ const held=s.bot.clone();t(.3,{side:1});t(.6)
+ assert(s.bot.distanceTo(held)<.001)
+ order(s,'follow');t(5)
+ const stable=s.bot.clone();t(.12,{drive:1});t(1)
+ assert(s.bot.distanceTo(stable)<.001)
+ let top=0
+ for(let i=0;i<80;i++){t(.01,{brake:true});top=Math.max(top,s.jumpHeight)}
+ assert(Math.abs(top-3.12**2/(2*gravity[id]))<.001&&!s.jumpHeight)
+ console.log('Jump and TARS hold',id,top.toFixed(3))
+}
+g.reset();g.go(1)
+const schedule=g.auto,departure=schedule.legs.find(l=>l.drive===1),braking=schedule.legs.find(l=>l.drive===-1)
+assert(departure.time>1&&departure.seconds>2)
+g.sleep(departure.time)
+const pilot=new Flight()
+pilot.pos.copy(g.pos);pilot.vel.copy(g.vel);pilot.q.copy(g.q);pilot.omega.copy(g.omega);pilot.fuel=g.fuel
+for(let n=0;n<115;n++){
+ pilot.step(1/60,{...idle,drive:1,boost:true});t(1/60)
+ assert(Math.abs(g.thrust-pilot.thrust)<1e-8)
+}
+assert(g.auto.peakThrust>.9999);assert(g.vel.distanceTo(pilot.vel)*U<.03&&g.thrust>.9999&&exhaust(g)>.99)
+assert(Math.abs(g.fuel-pilot.fuel)<.0001)
+t(braking.time-schedule.elapsed-.03)
+assert(Math.abs(g.vel.length()*U-.12*U)<.01&&g.thrust<.002&&exhaust(g)===0)
+t(braking.time+1.6-schedule.elapsed);assert(g.thrust<-.999&&g.translation.z>.999)
+t(8);assert(Math.abs(g.range-105)<.1&&g.vel.length()*U<.01)
+g.sleep(schedule.contact-schedule.elapsed+1)
+assert(g.seal>0&&Math.abs(100-g.fuel-schedule.rangerCost)<.15)
+console.log('Full boosted W, coast, reverse, stop and capture passed.',schedule.duration,100-g.fuel,schedule.rangerCost)
+g.reset();g.go(3);g.sleep(g.auto.duration+.1);g.sleep()
+assert(g.carrier&&g.arrival===3&&!g.surface&&!g.entry)
+g.startDescent(false);const orbitAlt=g.altitude
+t(12,{drive:1});assert(!g.guided&&g.entry&&g.altitude<orbitAlt-480)
+g.startDescent()
+for(let n=0;n<200&&!g.surface;n++)t(1)
+assert(g.surface.guided)
+t(54);assert(g.surface.phase==='landed'&&!g.dead)
+t(200);assert(!g.dead&&!g.surface.impact)
+surfaceAct(g,'launch');t(42);assert(!g.surface&&g.entry?.departing)
+g.practice(3,true);t(175,{drive:1})
+assert(g.dead&&g.surface.impact)
+console.log('Approach burn, coast, reverse, manual deployment, guided ice descent, no timer, ascent and ice collision passed.')
+for(const id of [2,3,4]){
+ g.practice(id);t(35)
+ assert.equal(g.surface.phase,'landed')
+ assert.equal(g.engine,'ready');assert.equal(g.surface.h,0)
+ t(1.5,{vtol:true})
+ const s=g.surface,h=s.h,w=s.sink
+ assert(h>8&&s.manualLift&&w<0)
+ t(.46);assert(s.sink>w&&s.h>h&&g.thrust===0)
+ t(20);assert(g.dead&&s.impact)
+ g.practice(id,true)
+ const f=g.localFrame()
+ g.pos.copy(g.body[id]).addScaledVector(f.normal,f.radius+6500/f.scale)
+ g.vel.copy(f.normal).multiplyScalar(-350/f.scale)
+ t(.05);assert.equal(g.entry.band.warning,'hotentry')
+ t(22,{vtol:true});assert(g.entry.sink<0&&g.entry.manualLift&&!g.entry.departing)
+ g.practice(id,true)
+ g.pos.copy(g.body[id]).addScaledVector(f.normal,f.radius+1810/f.scale)
+ g.vel.copy(f.normal).multiplyScalar(-68/f.scale)
+ t(1)
+ assert(g.surface&&g.surface.phase==='down')
+ t(11,{vtol:true})
+ assert(!g.surface&&g.entry.manualLift&&!g.entry.departing&&g.entry.alt>1800)
+ const prev=g.entry.sink;t(.5);assert(g.entry.sink>prev)
+ t(50,{brake:true});assert(Math.abs(g.entry.sink)<.1)
+ for(let j=0;j<1800&&!g.surface;j++)t(1/60);assert(g.surface?.phase==="down");g.t=0
+}
+console.log('Manual liftoff, coast, rate warnings, atmospheric reversals and re-entry passed.')
+import {ripples} from './ripples'
+const patch=ripples(),sample={shipX:0,shipZ:0,out:false,touch:1}
+function waveEnergy(){
+ let value=0
+ for(let i=4*128;i<patch.pixels.length-4*128;i+=4)value+=Math.abs(patch.pixels[i]-128)
+ return value
+}
+patch.update(sample,.1);const initialWave=waveEnergy();assert(initialWave>0)
+for(let i=0;i<140;i++)patch.update(sample,.1)
+assert(waveEnergy()<initialWave*.12)
+console.log('Shallow-water touchdown impulse propagated and dissipated.')
+import {lockHeight,manual} from './poweredFlight'
+import {crewLocation,sensors,reportable} from './sensors'
+import {forecastHazard,weather,water} from './swell'
+for(const id of [2,3,4]){
+ g.practice(id);t(35)
+ assert(!g.gear&&g.engine==='ready')
+ t(3,{drive:1,vtol:true})
+ assert(g.thrust>.99&&g.liftPower>.99&&g.surface.h>68)
+ t(2,{drive:1})
+ assert(g.thrust>.99&&!g.liftPower&&g.surface.support>.97)
+ const forwardSpeed=g.surface.airspeed
+ t(1.3,{precision:true})
+ assert(g.surface.airspeed<forwardSpeed-7)
+ g.practice(id);t(35);t(1.5,{vtol:true});lockHeight(g)
+ const s=g.surface,target=s.h,initialFuel=g.fuel
+ t(12,{y:1})
+ assert(Math.abs(s.h-target)<.05&&g.fuel<initialFuel&&s.yaw>4&&g.liftPower>0)
+ t(.1,{x:-1});assert(s.pitch>-.005)
+ t(.57,{x:-1});t(1);const pitched=s.pitch
+ t(.5);assert(pitched<-.1&&Math.abs(s.pitch-pitched)<.001)
+ g.fuel=.00001;t(.6);assert(s.hold==null&&s.sink>0&&g.engine==='off')
+ g.practice(id);t(35);t(.06,{vtol:true});t(.55)
+ assert(g.surface.phase==='landed'&&!g.surface.impact&&!g.gear&&g.engine==='ready')
+ g.gear=true;t(2);assert.equal(g.gearTravel,1)
+ t(.16,{vtol:true});t(1.4);assert(g.surface.phase==='landed'&&!g.surface.impact)
+ g.practice(id);t(2)
+ const angle=g.q.clone(),down=g.surface.sink
+ manual(g);t(.02)
+ assert(g.surface.sink>=down&&g.q.angleTo(angle)<.03&&!g.assisting)
+}
+console.log('Main plus VTOL, air brake, forward lift, yaw in hover, fuel exhaustion, pitch inertia, belly and gear landings, manual handoff passed.')
+g.practice(2);t(35)
+const cabin=g.surface
+cabin.left=12
+assert(!reportable(g,'backnow')&&sensors(g).crew==='Ranger pilot seat')
+surfaceAct(g,'exit');t(3);cabin.left=12
+assert(!reportable(g,'backnow')&&crewLocation(g)==='Ranger cabin')
+t(4,{drive:1});cabin.left=12;assert(!reportable(g,'backnow')&&crewLocation(g)==='Airlock')
+t(7,{drive:1});cabin.left=12;assert(reportable(g,'backnow')&&sensors(g).outside)
+g.yaw=cabin.yaw;t(8,{drive:1});cabin.left=12;assert(!reportable(g,'backnow'))
+for(const id of [2]){
+ g.practice(id);const time=g.surface.left;t(13)
+ assert(Math.abs(g.surface.left-time+13)<.001)
+ g.surface=null;g.t+=21;beginLanding(g)
+ assert(Math.abs(g.surface.left-time+34)<.001)
+ assert.equal(g.surface.left,forecastHazard(id,g.t))
+}
+g.practice(2);g.t=142;weather(g,g.surface)
+assert(water(g.surface,0,0)>950)
+t(1);assert(g.surface.flood==='riding')
+console.log('Crew location, return warnings, persistent weather and mid-wave entry passed.')
+g.practice(4);t(35);t(3,{vtol:true,drive:1});t(2,{drive:1})
+lockHeight(g);const locked=g.surface.h
+t(12)
+assert(!g.dead&&Math.abs(g.surface.h-locked)<.05&&Math.hypot(g.surface.vx,g.surface.vz)<.05)
+console.log('Forward flight to stabilized hover over rising terrain passed.')
+import {laboratory} from './measurements'
+import {nose as frontWidth,tail} from './breaker'
+const lab=laboratory()
+assert(lab.front===frontWidth&&lab.rear===tail&&lab.speed===lab.calibratedSpeed)
+assert(lab.scores[1].profile<.11&&lab.scores[1].profile<lab.scores[1].oldProfile)
+assert(lab.scores.every(r=>r.rmse<.065)&&lab.scores[2].rmse<.012)
+console.log('Flume comparison passed. Crest-aligned t=20 RMS error (% of peak)',(100*lab.scores[1].profile).toFixed(2))
+
+import {readFileSync} from 'node:fs'
+import {Box3,Raycaster} from 'three'
+import {floorInterface,group} from './model'
+import {deckY,shellScale,floorPort,rangerEye,seatX,seatZ,transom} from './airframe'
+import {contactRange,receiver,rangerFace} from './rendezvous'
+import {logbook} from './logbook'
+import {attitudeJets} from './jets'
+{
+ const stl=readFileSync('assets/ship.bin')
+ const extent=new Box3(),v=V()
+ for(let i=0;i<stl.length;i+=32)extent.expandByPoint(v.set(stl.readFloatLE(i),stl.readFloatLE(i+4),stl.readFloatLE(i+8)))
+ const size=extent.getSize(v).multiplyScalar(shellScale)
+ assert(Math.abs(size.y-18.5)<.001&&Math.abs(size.x-9.796)<.001)
+ const body=new Scene(),room=group(body,0,deckY,0)
+ const external=floorInterface(body,false),inside=floorInterface(room,true)
+ body.updateMatrixWorld(true)
+ const [p,q]=[inside,external].map(f=>f.getWorldPosition(V()))
+ assert(p.z===q.z&&p.x===q.x&&p.y>q.y&&Math.abs(p.y-q.y-.251)<1e-6)
+ for(const [f,d] of [[inside,1],[external,-1]]){
+  const n=V(0,0,1).transformDirection(f.matrixWorld)
+  assert(Math.abs(n.y-d)<1e-6)
+  assert(new Box3().setFromObject(f).getSize(V()).x<=floorPort.rim*2)
+  for(const x of [0,.45,-.45,.74]){
+   const ray=new Raycaster(V(x,d*2-1,floorPort.z),V(0,-d,0))
+   assert(ray.intersectObject(f,true).length)
+  }
+ }
+ assert(Math.abs(contactRange-rangerFace-receiver)<1e-6)
+ assert(Math.abs(rangerEye[0]+seatX)<.01&&Math.abs(rangerEye[2]-seatZ)<.04)
+ g.reset();g.viewAs(1);g.seatChange(false);t(1.6);t(7,{drive:1})
+ assert(g.inRanger&&g.innerDoor===1&&g.walkPos.z<transom&&g.walkPos.z>floorPort.z)
+ t(5,{drive:-1});assert(g.walkPos.z<2)
+ console.log('Ranger mesh dimensions, opposed pressure faces, floor and aft access passed.')
+ const root=new Scene(),jets=attitudeJets(root)
+ for(const sign of [-1,1]){
+  jets(2+sign,V(),V(0,0,sign),0,true)
+  const lit=root.children.filter(node=>node.visible)
+  assert.equal(lit.length,2)
+  assert(lit.every(node=>V(0,0,1).applyQuaternion(node.quaternion).z*sign<0))
+ }
+ jets(5,V(),V());assert(!root.children.some(c=>c.visible))
+}
+{
+ let stored
+ globalThis.window={addEventListener(){}}
+ globalThis.localStorage={getItem:()=>stored,setItem:(k,v)=>stored=v,removeItem:()=>stored=null}
+ const now=Date.now
+ Date.now=()=>500000
+ const original=new Flight(),save=logbook(original)
+ original.go(2);original.sleep(5.5);save(true)
+ const loaded=new Flight()
+ logbook(loaded)
+ original.sleep(0)
+ assert.equal(loaded.auto.next.id,2)
+ assert(Math.abs(loaded.thrust-original.thrust)<1e-8)
+ assert(loaded.vel.distanceTo(original.vel)*U<1e-5)
+ loaded.sleep(92);original.sleep(92)
+ assert(loaded.pos.distanceTo(original.pos)*U<.001)
+ const previous={id:1,type:'fly',duration:original.auto.duration+520,elapsed:original.auto.elapsed+520,
+  from:original.auto.from.toArray(),fromQ:original.auto.fromQ.toArray(),position:original.pos.toArray(),
+  velocity:original.vel.toArray(),attitude:original.q.toArray(),omega:original.omega.toArray(),
+  mount:original.mount.toArray(),at:Date.now(),next:original.auto.next,startFuel:100}
+ for(const k of ['t','far','local','spin','fuel','endFuel','scans','won','carrier','stationSol','sol','view'])previous[k]=original[k]
+ stored=JSON.stringify(previous)
+ const migrated=new Flight();logbook(migrated)
+ assert(migrated.auto.elapsed<.1&&migrated.auto.next.id===2)
+ assert(migrated.pos.distanceTo(V().fromArray(previous.position))*U<.1)
+ migrated.sleep(migrated.auto.duration+1);assert(migrated.carrier)
+ Date.now=now;delete globalThis.window;delete globalThis.localStorage
+ console.log('Saved throttle, rendezvous reload, older schedule migration and departure passed.')
+}
+
+// Regressions for the pilot, clocks, manual crossing and pressure model.
+{
+ g.reset();g.viewAs(1);g.go(2);const plan=g.auto
+ g.seatChange(false);t(1.5);assert(g.walk&&atPilotSeat(g));t(1,{drive:1})
+ assert(g.auto===plan&&!g.interrupted);t(2,{drive:-1});g.seatChange(true);t(1.5)
+ g.sleep(plan.contact-plan.elapsed+1);assert(g.seal&&g.canStand)
+ g.seatChange(false);t(1.5);t(5,{drive:1})
+ assert(g.seal&&g.inRanger&&g.walkPos.z<transom);t(7)
+ assert(g.walk&&g.carrier&&g.auto.id===2)
+ g.sleep();assert(g.offerEntry&&g.walk)
+ g.startDescent();assert(g.carrier&&!g.entry)
+ g.practice(2);t(35);const earth=g.far;t(2);assert(Math.abs(g.far-earth-2*61362)<.01)
+ g.practice(4);t(40)
+ for(let n=0;n<97;n++){t(1,{vtol:true});assert(g.liftPower>.99&&!g.assisting)}
+ assert(g.liftAxis);t(.2);assert(!g.liftAxis&&g.liftPower===0)
+ console.log('Seat changes in flight, orbit prompt, time dilation and sustained VTOL passed.')
+}
+{
+ g.reset();g.go(5);g.sleep(g.auto.duration+.1);g.sleep()
+ t(18,{drive:1});assert(!g.sol)
+ t(8,{drive:1});assert(g.sol&&g.carrier&&g.vel.length()*U>100)
+ g.startDescent();assert(!g.entry&&!g.surface)
+ g.transit();t(125);assert(!g.sol&&!g.auto)
+ console.log('Manual crossing, conserved exit speed, observation restriction and automatic return passed.')
+}
+{
+ function strike(x,speed){
+  g.reset()
+  g.pos.copy(g.body[1]).addScaledVector(V(x,0,x?13:15).applyQuaternion(g.stationQ),1/U)
+  g.q.copy(g.mount);g.vel.copy(port).multiplyScalar(-speed/U)
+  t(1)
+ }
+ strike(0,9);assert(g.sections.E12.area>0&&g.sections.R0.area>0)
+ assert(g.stationVelocity.length()>.1&&Math.abs(g.stationSpin-spinRate)<1e-8)
+ strike(26,8);assert(g.sections.E0.area>0&&!g.sections.E12&&!g.eva)
+ const pressure=g.sections.E0.pressure
+ assert(Math.abs(g.stationSpin-spinRate)>.001);t(18)
+ assert(g.sections.E0.pressure<pressure&&g.sections.R0.pressure<pressure)
+ assert(Object.keys(g.sections).length===2)
+ g.go(1);g.sleep(g.auto.duration+.5);assert(g.docked)
+ console.log('Localized breaches, hub recoil, off-axis angular momentum, pressure decay and re-docking passed.')
+}

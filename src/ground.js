@@ -1,0 +1,421 @@
+import {iceField} from './ice'
+import {deckHeight,localXZ,deckY} from './airlock'
+import {mounted} from './mounts'
+import {exhaust} from './power'
+import * as T from 'three'
+import {V,clamp} from './render'
+import {walker} from './sable'
+import {batch,group,glow,metal,amber,black} from './model'
+import {ripples,width} from './ripples'
+import {waveShader,lead} from './breaker'
+import {front,water,windSea} from './swell'
+import {astronaut} from './suit'
+const shared=`
+uniform float t,storm,front,world,touch,alt,stepRate,hullYaw,planing;
+uniform vec3 sun,air,deep,lightColor;
+uniform vec2 boots,robot,craft;
+uniform sampler2D randomField;
+float noise(vec2 p){
+ vec2 a=floor(p),f=fract(p);
+ return texture2D(randomField,(a+f*f*(3.-2.*f)+.5)/256.).r;
+}
+float fb(vec2 p){
+ float y=0.,amp=.54;
+ for(int i=0;i<5;i++){
+  y+=noise(p)*amp; p=mat2(1.63,1.19,-1.19,1.63)*p+15.;amp*=.49;
+ }
+ return y;
+}
+vec3 sky(vec3 d){
+ float vertical=max(.0,d.y);
+ vec2 p=d.xz/(vertical+.095);
+ float clouds=fb(p*1.35+vec2(t*.012,0.))+.18*fb(p*5.-vec2(0.,t*.026));
+ float shine=max(dot(d,sun),0.);
+ float holes=smoothstep(.35,.68,clouds);
+ vec3 c=mix(air*.94,deep,smoothstep(.0,.68,vertical));
+ c=mix(c,mix(air*1.13,deep*.76,holes),smoothstep(.0,.25,vertical)*.95);
+ c+=lightColor*(.5*pow(shine,14.)+pow(shine,105.)+.81*pow(shine,4900.))*(1.-holes*.82);
+ c=mix(c,air,.38*(1.-smoothstep(.0,.11,vertical)));
+ return mix(c,deep*.76,storm*.52);
+}
+`
+const patchShader=`
+uniform sampler2D wake;
+uniform vec2 wakeOrigin;
+vec4 localWave(vec2 p){
+ vec2 uv=(p-wakeOrigin)/${width.toFixed(1)};
+ vec2 edge=min(uv,1.-uv);
+ return (texture2D(wake,uv)-vec4(vec3(.50196),0.))*smoothstep(.0,.08,min(edge.x,edge.y));
+}
+`
+const groundVert=patchShader+`
+uniform float t,world,front;uniform vec2 craft;uniform vec4 hullPlane;
+varying vec3 P,N;
+varying float swell;
+void main(){
+ P=position;N=normal;swell=0.;
+ if(world<2.5){
+  P.xz+=craft;
+  float x=P.x,z=P.z;
+  ${waveShader}
+  vec2 p=P.xz;
+  float height=swell*h;
+  ${windSea}
+  P.y=height+localWave(p).x*.375;
+  // Overturning lip and wind-driven crest chop, confined to the breaking region.
+  float peak=smoothstep(.72,1.,swell);
+  P.z+=peak*(3.6+1.5*sin(x*.36+t*1.34)+.49*sin(x*1.12-t*3.));
+  P.y+=peak*(1.12*sin(x*.56+q*.37+t*2.)+.65*sin(x*1.12-t*3.1));
+  // Displace breaking water around the solid hull on the crest. The plane
+  // follows the buoyancy probes, keeping the deck above the contact line.
+  vec2 rel=P.xz-craft;
+  float proximity=1.-smoothstep(4.,12.,length(rel*vec2(1.,.51)));
+  float waterline=hullPlane.z+dot(hullPlane.xy,rel);
+  P.y=mix(P.y,min(P.y,waterline),hullPlane.w*proximity);
+ }
+ gl_Position=projectionMatrix*modelViewMatrix*vec4(P,1.);
+}`
+const groundFrag=patchShader+shared+`
+uniform float detail;
+varying vec3 P,N;
+varying float swell;
+uniform vec4 hullPlane;
+void main(){
+ vec3 toEye=cameraPosition-P;
+ float dist=length(toEye);
+ vec3 v=normalize(toEye);
+ vec2 p=P.xz;
+ vec3 n=normalize(N),color;
+ if(world<2.5){
+  vec2 rel=p-craft;
+  vec2 local=mat2(cos(hullYaw),sin(hullYaw),-sin(hullYaw),cos(hullYaw))*rel;
+  if(alt<.6&&abs(local.x)<.84&&local.y> -2.&&local.y<8.23&&swell<.009)discard;
+  vec2 slopeUV=vec2(p.x,p.y+P.y*.36);
+  float a=fb(slopeUV*vec2(.65,3.)+t*vec2(.25,.65));
+  a+=.26*(fb(slopeUV*vec2(4.,8.)-t*vec2(.31,1.3))-.5)*exp(-dist*.026);
+  float b=fb(slopeUV*vec2(1.62,4.7)-t*vec2(.22,.79));
+  vec3 geometric=normalize(cross(dFdx(P),dFdy(P)));
+  if(geometric.y<0.&&swell<.02)geometric=-geometric;
+  vec4 wakeData=localWave(p);
+  vec2 slope=vec2(a-.5,b-.5)*.47-.95*wakeData.yz;
+  if(detail>.5){
+   vec2 capillary=vec2(fb(p*vec2(13.,6.)+vec2(t*1.6,t*.8)),fb(p*vec2(8.,20.)-vec2(t*.3,t*2.7)));
+   slope+=(capillary-.5)*.24*exp(-dist*.045);
+  }
+  n=normalize(geometric+vec3(slope.x,0.,slope.y));
+  float f=.04+.96*pow(1.-clamp(dot(n,v),.0,1.),4.);
+  vec3 refl=reflect(-v,n);
+  color=mix(vec3(.032,.052,.056),mix(air,deep,clamp(refl.y*2.,0.,1.))*(1.-storm*.42),.2+.76*f);
+  color+=lightColor*(pow(max(dot(refl,sun),0.),64.)*.6+pow(max(dot(refl,sun),0.),2400.)*1.55);
+  if(detail>.5){
+   float reflection=fb(refl.xz/max(.09,abs(refl.y))*.81+vec2(.02*t,0.));
+   color*=1.+.69*(reflection-.5)*f;
+   color+=vec3(.58,.65,.68)*pow(max(0.,dot(refl,sun)),720.)*.4;
+  }
+  color*=1.-swell*.54;
+  // Follow the moving front in its own frame. Foam accumulates on compressed
+  // slopes and breaks up into streaks advected down the face.
+  vec2 flow=vec2(P.x,P.z-front-P.y*.75);
+  float ridge=fb(flow*.043+vec2(-.14*t,.3*t));
+  float spindrift=fb(flow*vec2(.21,.105)+vec2(2.4*ridge-t*.31,t*.76));
+  float crossSea=fb(flow*.77+vec2(-t*1.56,spindrift*4.+t*.88));
+  float facing=smoothstep(.09,.47,swell);
+  vec3 wall=mix(vec3(.012,.036,.043),vec3(.072,.169,.175),ridge*ridge+spindrift*.37);
+  color=mix(color,wall*(.4+.62*spindrift)+.075*f*air,facing);
+  float tip=smoothstep(.855,1.045,swell+.28*(ridge-.46)+.085*(crossSea-.43));
+  float roil=fb(flow*vec2(.36,.055)+ridge*1.6+vec2(-.18*t,t*.7));
+  float streak=spindrift*.22+crossSea*.13+ridge*.21+roil*.44;
+  float froth=tip*(.4+.84*crossSea)+smoothstep(.53,.8,streak)*facing*(.18+tip*.61);
+  froth+=wakeData.w*(.25+.75*a);
+  // A pair of aerated wakes peel away from the hull as it planes.
+  float astern=local.y*sqrt(1.+hullPlane.y*hullPlane.y);
+  float span=abs(local.x)-3.4-.31*astern;
+  float turbulence=fb(vec2(local.x,astern-t*42.)*.21);
+  float wakeFan=(1.-smoothstep(.0,1.8+max(0.,astern)*.21,abs(span+2.7*turbulence-1.3)));
+  froth+=planing*wakeFan*smoothstep(-3.,4.,astern)*(1.-smoothstep(7.,58.,astern))*(.36+1.36*turbulence);
+  froth+=smoothstep(.48,.83,streak)*smoothstep(.016,.16,swell)*(1.-facing)*.49;
+  float l=length((p-craft)*vec2(1.,.51));
+  float ring=abs(l-3.-max(0.,touch)*3.);
+  froth+=exp(-ring*ring*.18)*max(0.,1.-touch/7.)*step(0.,touch)*b;
+  froth+=smoothstep(.71,.91,a*.58+b*.54)*.64;
+  float churn=stepRate*exp(-length(p-boots)*1.7);
+  froth+=churn*crossSea;
+  froth+=exp(-abs(length(p-boots)-.32)*5.)*a*.61;
+  froth+=.76*exp(-abs(l-4.)*1.8)*b*exp(-alt*.21);
+  froth+=exp(-abs(length(p-robot)-.57)*5.)*.46*b;
+  froth+=.66*exp(-abs(l-4.-mod(t*3.,6.))*1.13)*b*exp(-alt*.21)*step(.01,alt);
+  // Break up the suit reflection with the same ripples as the sky.
+  vec2 ghost=p-boots;
+  ghost+=vec2(.32*(a-.5),.44*(b-.5));
+  float reflection=exp(-ghost.x*ghost.x*14.-ghost.y*ghost.y*.44);
+  color*=1.-reflection*(.6+.24*b);
+  color=mix(color,air*1.37,clamp(froth,0.,.94)*(.61+.55*b));
+ }else{
+  float a=fb(p*.47+P.y*.4),b=fb(p*4.85);
+  float strata=sin(P.y*2.7+3.*a)*.04;
+  vec3 soil=world<3.5?vec3(.11,.205,.28):vec3(.26,.084,.043);
+  vec3 cap=world<3.5?vec3(.86,.95,1.):vec3(.704,.344,.145);
+  float layer=smoothstep(.61,.96,n.y+(a-.51)*.65+strata);
+  n=normalize(n+vec3(a-.53,0.,b-.45)*.34);
+  color=mix(soil,cap,layer)*(.42+a*.49+b*.46+strata)*(.35+max(dot(n,sun),0.)*1.18);
+  color+=lightColor*pow(max(dot(reflect(-v,n),sun),0.),35.)*.32;
+ }
+ float shadow=exp(-dot((p-craft)*vec2(.19,.109),(p-craft)*vec2(.19,.109))*1.91);
+ color*=1.-.88*shadow*exp(-alt*.24);
+ vec2 footprint=(p-boots)*vec2(1.7,2.4);
+ color*=1.-.84*exp(-dot(footprint,footprint)*2.1);
+ color*=1.-.43*exp(-dot(p-boots,p-boots)*1.8);
+ color*=1.-.74*exp(-dot(p-robot,p-robot)*3.);
+ color*=1.-.65*exp(-dot(p-vec2(13.,-22.),p-vec2(13.,-22.))*2.);
+ float fog=1.-exp(-dist*(world<2.5?.000038:.00158)*(1.+storm*2.15+(world>2.5?pow(storm,5.)*145.:0.)));
+ color=mix(color,air*(1.-storm*.4),fog);
+ gl_FragColor=vec4(color,1.);
+ #include <colorspace_fragment>
+}`
+import {terrain} from './terrain'
+function landscape(id,uniforms){
+ const ocean=id===2
+ let geom=new T.PlaneGeometry(1,1,ocean?228:282,ocean?512:282)
+ let pos=geom.attributes.position,expand=v=>v*94+v**3*1950+v**15*12500
+ for(let i=0;i<pos.count;i++){
+  let a=pos.getX(i)*2,b=-pos.getY(i)*2
+  let x=expand(a),z=ocean?b*144+6900*b**3+7700*b**21:expand(b)
+  pos.setXYZ(i,x,terrain(x,z,id),z)
+ }
+ geom.computeVertexNormals()
+ let mesh=new T.Mesh(geom,new T.ShaderMaterial({uniforms,vertexShader:groundVert,fragmentShader:groundFrag,side:T.DoubleSide}))
+ mesh.frustumCulled=false;return mesh
+}
+export function groundRenderer(view,model,interior,clouds){
+ const {renderer,camera,scene:space}=view
+ const scene=new T.Scene(),unit=walker(scene),suit=astronaut(scene)
+ const sky=new T.Mesh(new T.SphereGeometry(18000,40,28),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,
+ vertexShader:'varying vec3 D;void main(){D=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:shared+`
+ varying vec3 D;
+ void main(){gl_FragColor=vec4(sky(normalize(D)),1.);
+ #include <colorspace_fragment>
+ }`}))
+ sky.renderOrder=-2;scene.add(sky)
+ const randomField=new T.DataTexture(Uint8Array.from({length:65536},()=>Math.random()*256),256,256,T.RedFormat)
+ randomField.wrapS=randomField.wrapT=T.RepeatWrapping;randomField.magFilter=randomField.minFilter=T.LinearFilter;randomField.needsUpdate=true
+ const u={};for(let [k,v] of Object.entries({detail:0,randomField,hullPlane:new T.Vector4(),wake:randomField,wakeOrigin:new T.Vector2(),t:0,planing:0,hullYaw:0,stepRate:0,front:0,storm:0,world:2,alt:0,touch:-1,robot:new T.Vector2(),craft:new T.Vector2(),boots:new T.Vector2(),sun:V(),air:new T.Color(),lightColor:new T.Color(),deep:new T.Color()}))u[k]={value:v}
+ sky.material.uniforms=u
+ const sun=new T.DirectionalLight(0xffeed9,2.4)
+ scene.add(sun,new T.HemisphereLight(0xe2edff,0x897265,1.65))
+ const beacon=group(scene,13,0,-22),b=batch(beacon)
+ b.cyl(metal,0,.7,0,.11,1.7,0);b.box(black,0,1.37,0,.6,.77,.44,0,0,0,.065)
+ for(let s of [-1,1])b.rod(metal,[0,1.18,0],[s*.54,.05,0],.057)
+ b.cyl(amber,0,1.886,0,.126,.31,0,0,0,12,.126,1)
+ b.finish();let lamp=glow(beacon,0,1.98,0,3.8,3.8,0xff9634,1)
+ const legs=group(scene),rack=batch(legs)
+ for(let s of [-1,1])for(let f of [-1,1]){
+  const x=s*2.35,z=f*4
+  rack.rod(metal,[s*1.66,.14,z-.64],[x,-1.42,z],.145)
+  rack.rod(0xa6a7a5,[x,-1.42,z],[s*2.05,-.36,z+.78],.073)
+  rack.cyl(black,x,-1.36,z,.147,.46,0,0,Math.PI/2)
+  rack.box(black,x,-1.48,z,.69,.19,2.1,0,0,0,.075)
+  rack.box(metal,x,-1.38,z-1.11,.69,.13,.49,.43,0,0,.034)
+  for(let j=0;j<7;j++)rack.box(metal,x,-1.375,z-.81+j*.28,.51,.027,.05)
+ }
+ rack.finish()
+ const count=1400,points=new Float32Array(count*3),rain=new T.BufferGeometry()
+ for(let j=0;j<points.length;j++)points[j]=Math.random()
+ rain.setAttribute('position',new T.BufferAttribute(points,3))
+ let weather=new T.Points(rain,new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:u,vertexShader:`
+ uniform float t,world,storm;
+ varying float a;
+ void main(){
+ vec3 p=fract(position+vec3(.089+storm*.3,world<2.5?-.44:-.09,.07)*t)-.5;
+ a=.5-smoothstep(.25,.55,length(p))*.5;
+ vec4 v=viewMatrix*vec4(cameraPosition+p*vec3(34.,22.,34.),1.);
+ gl_Position=projectionMatrix*v;gl_PointSize=clamp(20./max(1.,-v.z),1.,7.);
+ }`,fragmentShader:`varying float a;uniform float world,storm;
+ void main(){gl_FragColor=vec4(world>3.5?vec3(1.,.68,.37):vec3(.86,.95,1.),a*(.17+.76*storm)*(1.-smoothstep(.13,.5,length(gl_PointCoord-.5))));}`}))
+ weather.frustumCulled=false;scene.add(weather)
+ const spray=new T.Points(rain,new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{...u,vent:{value:0},lift:{value:0},origin:{value:V()},pose:{value:new T.Matrix3()}},
+ vertexShader:`
+ uniform mat3 pose;uniform vec3 origin;uniform float t,vent,lift,planing;
+ varying float a;
+ void main(){
+  float age=fract(position.x+t*1.12),side=position.z<.5?-1.:1.;
+  float ang=position.y*6.283;
+  vec3 p;
+  if(vent>0.){
+   p=vec3(1.86*side+sin(ang)*age*2.,cos(ang)*age*1.4+age*(1.-age)*2.-age*age*1.4,8.+age*(4.+position.z*5.)*vent);
+   a=vent;
+  }else if(planing>0.){
+   p=vec3(side*(3.25+age*(5.+2.*sin(ang))),-.7+age*(1.-age)*(5.+15.*position.z),-3.+age*(11.+21.*position.z));
+   a=planing*.8;
+  }else{
+   p=vec3(sin(ang)*(3.+age*7.),-.74+position.z*age*(1.-age)*8.,cos(ang)*(5.+age*7.));
+   a=lift;
+  }
+  vec4 v=viewMatrix*vec4(origin+pose*p,1.);
+  a*=.39*(1.-age);gl_Position=projectionMatrix*v;gl_PointSize=clamp(470.*(.26+age)/max(1.,-v.z),1.,57.);
+ }`,fragmentShader:`varying float a;void main(){gl_FragColor=vec4(.9,.94,.96,a*(1.-smoothstep(.0,.5,length(gl_PointCoord-.5))));}`}))
+ spray.frustumCulled=false;scene.add(spray)
+ let field,rocks,id,shelves,solver,wake
+ function release(){
+  if(!field)return
+  if(shelves){scene.remove(shelves);shelves.userData.release();shelves=null}
+  if(wake){wake.dispose();solver=wake=null;u.wake.value=randomField}
+  scene.remove(field,rocks);field.geometry.dispose();field.material.dispose()
+  rocks.dispose();rocks.geometry.dispose();rocks.material.dispose();field=rocks=id=null
+ }
+ function generate(k){
+  release()
+  if(k===2){
+   solver=ripples()
+   wake=new T.DataTexture(solver.pixels,solver.N,solver.N,T.RGBAFormat)
+   wake.magFilter=wake.minFilter=T.LinearFilter;wake.needsUpdate=true
+   u.wake.value=wake
+  }
+  id=k;field=landscape(id,u);scene.add(field)
+  let ice=id===3
+  if(ice){shelves=iceField();scene.add(shelves)}
+  u.air.value.set([0,0,0xc0c0b9,0xb5cdda,0xe6b386][id])
+  u.deep.value.set([0,0,0x434d58,0x304966,0x482835][id])
+  u.lightColor.value.set(ice?0xccedff:0xffe6c6)
+  u.sun.value.set(-.43,ice?.34:.24,-.88).normalize()
+  sun.position.copy(u.sun.value)
+  rocks=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),new T.MeshStandardMaterial({color:ice?0x82a8bb:0x86513b,roughness:.86,flatShading:true}),id===2?0:1000)
+  let obj=new T.Object3D()
+  for(let i=0;i<rocks.count;i++){
+   let r=14+Math.random()**2*102,a=Math.random()*6.28,x=r*Math.sin(a),z=r*Math.cos(a),w=.05+Math.random()**3*r*.055
+   if(r<50)w*=.29
+   obj.position.set(x,terrain(x,z,id)-w*.51,z);obj.rotation.set(.34,a,.21)
+   obj.scale.set(w,w*(ice?1.66:.73),w*1.14);obj.updateMatrix();rocks.setMatrixAt(i,obj.matrix)
+  }
+  scene.add(rocks)
+ }
+ function render(g,sound,dt){
+  u.detail.value=+view.ultra()
+  let s=g.surface
+  if(s.id!==id)generate(s.id)
+  const wet=id===2,h=s.h,time=s.t,hit=s.impact
+  if(wet&&h<30){
+   u.wakeOrigin.value.set(...solver.update(s,dt));wake.needsUpdate=true
+  }
+  u.planing.value=s.flood==='riding'?T.MathUtils.smoothstep(Math.hypot(s.vx,s.vz),26,100):0
+  u.hullYaw.value=s.yaw;u.stepRate.value=Math.min(1,s.move);u.t.value=s.weatherTime??time;u.storm.value=s.wind;u.front.value=wet?front(s):0;u.world.value=id;u.alt.value=h
+  u.craft.value.set(s.shipX,s.shipZ)
+  if(wet){
+   const normal=V(0,1,0).applyQuaternion(s.attitude)
+   u.hullPlane.value.set(-normal.x/normal.y,-normal.z/normal.y,s.heave+.03,s.flood==='riding'?1:0)
+  }
+  u.touch.value=s.touch<0?-1:time-s.touch;u.robot.value.set(s.out?s.bot.x:400,s.out?s.bot.z:400);u.boots.value.set(s.out?s.x:400,s.out?s.z:400)
+  const ship=model.ship
+  scene.add(ship,interior.room)
+  ship.visible=g.view!==1||s.out&&(!s.inPassage||s.depth>6.8)
+  const envelope=T.MathUtils.smoothstep(h,410,1800)
+  ship.position.set(s.shipX,h+(wet?.96:1.24+.32*g.gearTravel)+s.heave+hit*2,s.shipZ)
+  ship.quaternion.copy(s.attitude)
+  model.body.rotation.set(-.023*envelope,0,-.057*envelope)
+  model.update(g.t,Math.max(exhaust(g),s.spark||0),0,1,s,g.pos,null,Infinity,g.liftPower)
+  const sprayU=spray.material.uniforms
+  sprayU.origin.value.copy(ship.position)
+  sprayU.pose.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(ship.quaternion))
+  sprayU.vent.value=s.vent|| (s.flood==='draining'?.31:0)
+  sprayU.lift.value=Math.min(1,g.liftPower*2)*Math.exp(-h*.2)+Math.exp(-Math.abs(time-s.touch))+.5*Math.min(1,s.heave/20)
+  spray.visible=wet&&(sprayU.vent.value>0||sprayU.lift.value>.02)
+  legs.visible=ship.visible&&g.gearTravel>.001;legs.scale.y=g.gearTravel;legs.position.copy(ship.position);legs.quaternion.copy(ship.quaternion)
+  interior.update(g,sound,dt)
+  interior.room.visible=!ship.visible||s.out||s.hatch>0
+  interior.room.position.copy(ship.position).add(V(0,deckY,0).applyQuaternion(ship.quaternion));interior.room.quaternion.copy(ship.quaternion)
+  const foot=(x,z)=>deckHeight(s,x,z,terrain(x,z,id)-(wet?.34:0))
+  const height=foot(s.x,s.z)
+  suit.pose(s,g,height,foot)
+  unit.bot.visible=s.out||s.hatch>0;unit.bot.position.copy(s.bot);unit.bot.position.y=foot(s.bot.x,s.bot.z)
+  unit.bot.scale.setScalar(s.inPassage?.87:1)
+  unit.bot.rotation.y=s.heading
+  const sampling=/Sampling|Testing/.test(s.botActivity||'')
+  unit.bot.rotation.x=sampling?-.16*Math.sin(Math.PI*clamp((s.nextJob-s.t)/10,0,1)):0
+  if(s.out)unit.pose(s.stride*3.13,Math.min(1,s.robotSpeed*.48),sound.level,false,s.roll,s.stride);if(s.out)unit.refresh(g,sound)
+  if(unit.bot.visible&&!g.propScale)unit.bot.scale.setScalar(.9+.1*T.MathUtils.smoothstep(localXZ(s,s.bot.x,s.bot.z)[1],8,12))
+  lamp.material.opacity=.72+.27*Math.sin(time*6);beacon.visible=!s.sample
+  if(s.out){
+   camera.position.set(s.x,height+(s.jumpHeight||0)-.071*(s.landFlex||0)+(s.eye||1.628)+Math.sin(s.pace*4)*.027,s.z)
+   camera.rotation.set(g.pitch,g.yaw,.017*Math.sin(s.pace*2),'YXZ')
+   if(g.view!==1){
+    const focus=suit.root.position.clone().add(V(0,1.13,0))
+    let off=g.view===2?V(.46,.79,3.54).applyEuler(new T.Euler(clamp(g.pitch,-.88,.17),g.yaw,0,'YXZ')):
+     V(0,0,5).applyEuler(new T.Euler(-s.orbitPitch,s.orbitYaw,0,'YXZ'))
+    for(let i=1;i<=16;i++){
+     let p=focus.clone().addScaledVector(off,i/16).sub(ship.position).applyQuaternion(ship.quaternion.clone().invert())
+     if(Math.abs(p.x)<.65&&p.z>.25&&p.z<9.5&&p.y<.97)continue
+     if(Math.abs(p.x)<4.96&&Math.abs(p.y)<1.55&&p.z> -10.35&&p.z<8.65){off.multiplyScalar((i-1)/16);break}
+    }
+    camera.position.copy(focus).add(off)
+    camera.position.y=Math.max(camera.position.y,.6+terrain(camera.position.x,camera.position.z,id))
+    camera.lookAt(focus)
+    if(off.length()<.66){
+     suit.root.visible=false;camera.position.copy(focus).add(V(0,.488,0));camera.rotation.set(g.pitch,g.yaw,0,'YXZ')
+    }
+   }
+  }else if(g.view>=4)mounted(camera,g,ship)
+  else if(g.view===1){
+   interior.eye(camera.position,g).applyQuaternion(ship.quaternion).add(interior.room.position)
+   camera.rotation.set(g.walk?g.pitch:g.pitch-.052-.15*(1-envelope)*Math.min(1,h/150),g.yaw,0,'YXZ')
+   camera.quaternion.premultiply(ship.quaternion)
+  }else{
+   let offset=V(5,6.6-3.6*g.liftPower*T.MathUtils.smoothstep(h,1,7),29).applyAxisAngle(V(0,1,0),s.yaw)
+   if(g.view===3)offset=V(0,0,26).applyEuler(new T.Euler(-s.orbitPitch,s.orbitYaw,0,'YXZ'))
+   if(wet&&h<1250){
+    if(g.view===2&&s.phase==='landed'){
+     const angle=T.MathUtils.smoothstep(front(s)-s.shipZ,-lead-460,-lead+115)*(1-T.MathUtils.smoothstep(front(s)-s.shipZ,2850,4500))
+     offset.applyAxisAngle(V(0,1,0),angle*(1.53-s.yaw))
+     offset.multiplyScalar(1+angle*.27)
+     offset.y+=angle*Math.min(6,s.heave*.15)
+    }
+    // Keep the entire ray clear, including the lee side of the breaker.
+    // Increase elevation smoothly as a ridge moves across the sightline.
+    const focusY=ship.position.y+1.8
+    let clearance=offset.y+Math.min(3,s.heave*.21)
+    for(let i=2;i<=16;i++){
+     const f=i/16
+     const level=water(s,s.shipX+offset.x*f,s.shipZ+offset.z*f)
+     clearance=Math.max(clearance,1.8+(level-focusY+f*7)/f)
+    }
+    const previous=s.cameraLift??clearance
+    offset.y=s.cameraLift=Math.max(clearance,previous+(clearance-previous)*(1-Math.exp(-dt*3.1)))
+   }
+   camera.position.copy(ship.position).add(offset)
+   camera.lookAt(ship.position.clone().add(V(0,1.8,-1)))
+   if(g.view===3&&envelope>0){
+    const orbit=offset.clone().applyQuaternion(ship.quaternion)
+    const rot=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(orbit,V(),V(0,1,0).applyQuaternion(ship.quaternion)))
+    camera.position.lerp(ship.position.clone().add(orbit),envelope)
+    camera.quaternion.slerp(rot,envelope)
+   }
+   if(g.view===2&&envelope>0){
+    const chase=V(0,(5.57-3.1*g.liftPower+Math.sin(g.t*.5)*.077)*Math.max(1,.74/camera.aspect),31.2).applyQuaternion(ship.quaternion)
+    camera.position.lerp(ship.position.clone().add(chase),envelope)
+    camera.quaternion.slerp(ship.quaternion,envelope)
+   }
+  }
+  if(g.view===2&&s.phase==='down'&&id===3&&!s.out&&!s.free){
+   // Look down the approach corridor while descending through the ice.
+   const fade=T.MathUtils.smoothstep(h,150,355)*(1-T.MathUtils.smoothstep(h,1210,1770))
+   const follow=V(0,31,11).applyAxisAngle(V(0,1,0),s.yaw)
+   const facing=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(follow,V(),V(0,1,0)))
+   camera.position.lerp(follow.add(ship.position),fade)
+   camera.quaternion.slerp(facing,fade)
+  }
+  if(s.out&&unit.bot.visible){
+   const eye=camera.position,ray=V(s.x,height+1.23,s.z).sub(eye)
+   const delta=unit.bot.position.clone().add(V(0,1.12,0)).sub(eye)
+   const fraction=clamp(delta.dot(ray)/Math.max(ray.lengthSq(),.001),0,1)
+   if(delta.addScaledVector(ray,-fraction).length()<.83)unit.bot.visible=false
+  }
+  let shake=.001*s.wind+.000091*Math.abs(s.heaveRate)+.028*Math.exp(-Math.abs(time-s.touch)*2)+.087*hit
+  camera.rotateZ(Math.sin(time*19)*shake+hit*.42);camera.rotateX(Math.sin(time*41)*shake)
+  camera.updateMatrixWorld();sky.position.copy(camera.position)
+  clouds(scene,camera,g)
+  renderer.setRenderTarget(null);renderer.clear();renderer.render(scene,camera)
+  space.add(ship,interior.room)
+ }
+ render.prepare=k=>{if(id!==k)generate(k)}
+ render.release=release
+ return render
+}
