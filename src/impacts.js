@@ -1,0 +1,166 @@
+import {Vector3,Quaternion,Euler} from 'three'
+const vec=(...a)=>new Vector3(...a),spinAxis=vec(0,0,1)
+const safeSpeed=.4
+// Bounds follow the rotating module frames in makeStation, in meters.
+// Sample the fore and aft ends, the pressure cabin and both wing roots.
+const modules=[]
+for(let i=0;i<12;i++){
+ const drive=[1,5,7,11].includes(i),wide=i%6===0
+ const width=drive?11.74:wide?11.68:6.78,tip=drive?5.95:wide?3.84:4.83
+ const a=i*Math.PI/6
+ modules.push([a,Math.sqrt(1024-width**2/4)-tip,tip,width*.5,3.54],[a+Math.PI/12,23.6,2,4.35,2.38])
+}
+modules.push([0,12.9,10,1.78,1.78],[0,0,3.6,6.1,3.7])
+const probes=[[0,0,-8.6,1],[0,0,-4,1.8],[0,0,0,2],[0,0,4,1.7],[0,0,8.15,1],[4,0,2,1.4],[-4,0,2,1.4]]
+export function structureHit(g,U){
+ if(g.range>46)return
+ const inverse=g.stationQ.clone().invert()
+ const center=g.pos.clone().sub(g.body[1]).multiplyScalar(U).applyQuaternion(inverse)
+ let hit=null
+ for(const [x,y,z,r] of probes){
+  const pos=vec(x,y,z).applyQuaternion(g.q).applyQuaternion(inverse).add(center)
+  for(const [angle,d,w,b,h] of modules){
+   if(Math.abs(pos.z)>h+r)continue
+   const c=Math.cos(angle),s=Math.sin(angle)
+   const u=pos.x*c+pos.y*s-d,v=-pos.x*s+pos.y*c
+   if(Math.abs(u)>w+r||Math.abs(v)>b+r)continue
+   const normal=vec(u,v,pos.z)
+   normal.sub(normal.clone().clamp(vec(-w,-b,-h),vec(w,b,h)))
+   const pen=r-normal.length()
+   if(pen<=0||pen<=hit?.pen)continue
+   if(!normal.lengthSq())normal.set(0,0,pos.z>=0?1:-1)
+   normal.normalize().applyAxisAngle(spinAxis,angle)
+   const point=pos.clone().addScaledVector(normal,-r).applyQuaternion(g.stationQ)
+   hit={point,pen,normal:normal.applyQuaternion(g.stationQ)}
+  }
+ }
+ return hit
+}
+export function collide(g,U,spinRate,hit){
+ const n=hit.normal,point=hit.point
+ const velocity=g.dockAxis.clone().cross(point).multiplyScalar(spinRate)
+ const relative=g.vel.clone().multiplyScalar(U).sub(velocity)
+ const speed=Math.max(0,-relative.dot(n))
+ g.pos.addScaledVector(n,(hit.pen+.055)/U)
+ g.vel.addScaledVector(n,(1.27*speed+.19)/U)
+ g.updatePort()
+ g.thrust=0
+ if(speed<safeSpeed||g.t-(g.damage.at(-1)?.t??-10)<1.6){
+  g.message('Contact · Separating',2);return
+ }
+ const power=Math.hypot(speed,.21*relative.length())
+ const strength=Math.min(1,power/18)
+ const pointWorld=g.body[1].clone().multiplyScalar(U).add(point)
+ const event={t:g.t,n,velocity,origin:pointWorld,stationQ:g.stationQ.clone(),shipQ:g.q.clone(),strength,
+  station:point.clone().applyQuaternion(g.stationQ.clone().invert()),
+  ship:pointWorld.clone().addScaledVector(g.pos,-U).applyQuaternion(g.q.clone().invert())}
+ localDamage(g,event,power,relative,U,spinRate)
+ g.damage.push(event)
+ g.integrity=Math.max(0,g.integrity-100*strength**1.45)
+ g.fuel=Math.max(0,g.fuel-5*strength)
+ g.omega.addScaledVector(vec(.17,.3,-.25),strength)
+ if(g.integrity>.01){
+  g.message('Impact · Hull '+Math.ceil(g.integrity)+'% · Controls responding',5)
+  return
+ }
+ g.stopAuto(true);g.interrupted=null;g.engine='off';g.spool=0;g.aboardWalk=g.walk=false;g.seatMove=null;g.view=2
+ const outward=vec(0,1,0).applyQuaternion(g.q)
+ const pos=g.pos.clone().multiplyScalar(U).addScaledVector(outward,2.5).addScaledVector(n,2)
+ const drift=g.vel.clone().multiplyScalar(U).add(g.stationVelocity).addScaledVector(n,1.1).addScaledVector(outward,2.2)
+ g.eva={pos,drift,oxygen:180,orientation:g.q.clone(),origin:g.pos.clone().multiplyScalar(U)}
+ g.message('Rapid decompression · Suit on emergency oxygen',5)
+}
+export function drift(g,dt,c,U){
+ const e=g.eva
+ e.oxygen=Math.max(0,e.oxygen-dt)
+ e.pos.addScaledVector(e.drift,dt)
+ e.orientation.multiply(new Quaternion().setFromEuler(new Euler((c.x||0)*dt,(c.y||0)*dt,((c.z||0)+.064)*dt,'YXZ')))
+ g.pos.addScaledVector(g.vel,dt)
+ g.q.multiply(new Quaternion().setFromEuler(new Euler(.19*dt,.31*dt,-.22*dt)))
+ if(!e.oxygen)g.dead=true
+}
+
+// Simplified inertial and pressure model. Use impulse in N s, distance in m,
+// angular momentum in kg m²/s. The spinning ring has different axial and
+// transverse moments. Storing angular momentum preserves free precession.
+const stationMass=1200000,shipMass=25000,Izz=stationMass*24**2,Ixy=Izz*.56
+const air=101.325
+function stationImpulse(g,arm,impulse,U){
+ const delta=impulse.clone().divideScalar(stationMass)
+ g.stationVelocity.add(delta)
+ if(!g.linked&&!g.eva)g.vel.addScaledVector(delta,-1/U)
+ g.momentum.add(arm.clone().cross(impulse))
+ g.stationSpin=g.momentum.dot(g.dockAxis)/Izz
+}
+export function localDamage(g,event,power,relative,U,spinRate){
+ const p=event.station,q=event.ship
+ const zone=Math.hypot(p.x,p.y)>17?(Math.round(Math.atan2(p.y,p.x)*6/Math.PI)+12)%12:p.x>5?13:12
+ const shipZone=q.z>4.5?(Math.abs(q.x)>1.55?q.x>0?3:2:1):Math.abs(q.x)>3.6?(q.x>0?5:4):0
+ const key='E'+zone,other='R'+shipZone
+ event.hits=[key,other]
+ if(!g.momentum){
+  g.anchor=g.body[1].clone()
+  g.momentum=g.dockAxis.clone().multiplyScalar(Izz*spinRate)
+ }
+ for(const id of event.hits){
+  const ranger=id[0]==='R'
+  const section=g.sections[id]??={integrity:100,pressure:ranger&&shipZone>1?null:air,area:0,
+   volume:ranger?(shipZone===0?78:13):zone===12?65:zone===13?100:350}
+  const before=section.integrity
+  section.integrity=Math.max(0,before-(ranger?100:83)*Math.min(1,power/18)**1.35)
+  if(section.integrity<=82&&section.pressure!==null){
+   section.area+=.0006+.18*((100-section.integrity)/100)**3
+   section.arm=(ranger?q:p).clone()
+   section.normal=event.n.clone().multiplyScalar(ranger?-1:1).applyQuaternion((ranger?event.shipQ:event.stationQ).clone().invert())
+  }
+ }
+ const arm=p.clone().applyQuaternion(event.stationQ)
+ const tangent=relative.clone().addScaledVector(event.n,-relative.dot(event.n))
+ const slip=tangent.clone().clampLength(0,power*.3)
+ g.vel.addScaledVector(slip,-1/U)
+ const impulse=event.n.clone().multiplyScalar(Math.min(0,relative.dot(event.n))*1.27-.19).add(slip).multiplyScalar(shipMass)
+ // The rupture impulse separates the craft. The subsequent outflow
+ // continues changing the spin until the breached compartment empties.
+ if(g.sections[key].area>0){
+  const blast=shipMass*.9*event.strength
+  impulse.addScaledVector(event.n,-blast)
+  g.vel.addScaledVector(event.n,blast/shipMass/U)
+ }
+ stationImpulse(g,arm,impulse,U)
+}
+export function pressureStep(g,dt,U,spinRate){
+ if(!g.momentum)return
+ for(const [id,s] of Object.entries(g.sections)){
+  if(!s.area||s.pressure<.001)continue
+  const p=s.pressure
+  // Isothermal choked outflow into vacuum. Integrate analytically to
+  // avoid a negative pressure during sleep or at accelerated time.
+  s.pressure=p*Math.exp(-dt*196*s.area/s.volume)
+  const lostMass=(p-s.pressure)*1000*s.volume/(287*292)
+  const station=id[0]==='E',rotation=station?g.stationQ:g.q
+  const impulse=s.normal.clone().applyQuaternion(rotation).multiplyScalar(-lostMass*318)
+  const arm=s.arm.clone().applyQuaternion(rotation)
+  if(station||g.linked)stationImpulse(g,arm,impulse,U)
+  else if(!g.surface&&!g.entry){
+   g.vel.addScaledVector(impulse,1/(shipMass*U))
+   g.omega.addScaledVector(arm.cross(impulse).applyQuaternion(g.q.clone().invert()),1/(shipMass*26))
+  }
+ }
+ if(!g.carrier){
+  const delta=g.stationVelocity.clone().multiplyScalar(dt/U)
+  g.anchor.add(delta)
+  // Port navigation uses velocities relative to the hub.
+  if(!g.surface&&!g.entry&&g.sol===g.stationSol&&(g.eva||g.docked||g.auto?.legs||g.range<4000))g.pos.add(delta)
+  const axis=g.momentum.clone().normalize()
+  const omega=g.momentum.length()/Ixy
+  const correction=new Quaternion().setFromAxisAngle(axis,omega*dt)
+  g.mount.premultiply(correction).multiply(new Quaternion().setFromAxisAngle(spinAxis,-omega*dt)).normalize()
+  // Dissipation in the ring damps nutation about the *new* momentum
+  // vector. It never restores the old pointing or the original rpm.
+  const current=spinAxis.clone().applyQuaternion(g.mount)
+  const lean=new Quaternion().setFromUnitVectors(current,axis)
+  g.mount.premultiply(new Quaternion().slerp(lean,1-Math.exp(-dt/19))).normalize()
+  g.stationSpin=g.momentum.dot(spinAxis.clone().applyQuaternion(g.mount))/Izz
+ }
+ g.spinBias+=dt*(g.stationSpin-spinRate)
+}

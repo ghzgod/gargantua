@@ -1,0 +1,87 @@
+// ZAMO launch conditions, separable photon equations (Mino parameter).
+// Inverse radius plus a unit vector on the sky keep axial rays regular.
+fn bend(x: vec4f,j: f32,k: f32,aa: f32,q: f32) -> vec4f {
+ let u=x.x; let m=x.z;
+ return vec4f(u*(aa-j+u*(3.0*k-2.0*aa*q*u)), -(j+2.0*aa*m*m)*x.yzw+vec3f(0,aa*m,0));
+}
+fn twistVec(v: vec2f,w: f32) -> vec2f {
+ let c=cos(w); let s=sin(w);
+ return vec2f(c*v.x+s*v.y,c*v.y-s*v.x);
+}
+fn distant(n0: vec3f)->vec3f{
+ let xy=twistVec(n0.xy,-.742);
+ let yz=twistVec(vec2f(xy.y,n0.z),.284);
+ let tex=vec2f(atan2(xy.x,-yz.y)*.15915494+.56,.5+asin(clamp(yz.x,-1.,1.))*.31830988);
+ let bg=textureSampleLevel(milky,smpLinearRepeat,tex,0.).rgb;
+ let y=dot(bg,vec3f(.3,.5,.2));
+ let dust=pow(y,2.1)*vec3f(.36,.44,.60)+bg*bg*bg*vec3f(.5,.4,.32);
+ let star=textureSampleLevel(points,smpLinearRepeat,tex,0.).rgb;
+ return dust*.6+star*star*.96+pow(y,6.)*.33;
+}
+fn field(v: vec2f)->f32{return textureSampleLevel(grain,smpLinearRepeat,v/512.,0.).r;}
+fn diskLight(hit: vec2f,b: f32,gain: f32)->vec4f{
+ let r=length(hit); let a=hole.spin;
+ let omega=1./(pow(r,1.5)+a);
+ let angle=atan2(hit.y,hit.x)-hole.t*omega*.65;
+ let p=vec2f(cos(angle),sin(angle));
+ let dr=log(r);
+ let swirl=dr+.009*field(p*4.+dr*17.)+.002*field(p*17.+dr*60.);
+ let w=sin(angle-2.*dr);
+ let variation=(field(vec2f(swirl*53.,w*1.7))-.5)*1.3+(field(vec2f(swirl*186.,w*4.4))-.5)*1.36+(field(vec2f(swirl*578.,w*12.))-.5)*1.28+(field(vec2f(swirl*1136.,w*25.))-.5)*.8;
+ let fade=smoothstep(hole.inner,hole.inner+1.4,r)*(1.-smoothstep(13.,29.,r));
+ let ring=exp(-abs(r-6.4)*.91);
+ let bright=(.014+2.8*ring+.71*exp(-abs(r-8.)*.38)+.2*exp(-abs(r-13.)*1.35))*smoothstep(3.2,5.2,r);
+ let g=sqrt(max(1.-3./r+2.*a/pow(r,1.5),.008))/(1.+a/pow(r,1.5))/max(.12,1.+omega*b);
+ let temp=9000.*pow(3.2/r,.73)*pow(max(1.-sqrt(hole.inner/r),.001),.25)*pow(g,.48);
+ let t=clamp(temp/5200.,.04,1.2);
+ let bb=mix(vec3f(1.,.09+.63*t,.028+.34*t*t),vec3f(.81,.9,1.),smoothstep(.97,1.3,t)*.45);
+ let radiance=bright*exp(variation*.91)*fade*pow(g,1.04);
+ let alpha=fade*(1.-smoothstep(7.85,13.,r));
+ return vec4f(bb*(radiance*gain),alpha);
+}
+fn fragment(input: FSIn)->vec4f{
+ let uv=input.uv+hole.jitter;
+ let d=normalize(hole.camera*vec3f((uv-.5)*hole.span,-1.));
+ let a=hole.spin; let r=hole.radius;
+ let c=cos(hole.latitude);let s=sin(hole.latitude);
+ let aa=a*a;let rr=r*r;let D=rr-2.*r+aa;let S=rr+aa*s*s;let A=(rr+aa)*(rr+aa)-aa*D*c*c;
+ let L=d.x*c*sqrt(A/S);let E=sqrt(D*S/A)+2.*a*r*L/A;
+ let b=L/E;let pt=sqrt(S)*d.y/E;
+ let q=pt*pt+s*s*(b*b/(c*c)-aa);
+ let j=q+b*b;let k=q+(b-a)*(b-a);
+ var x=vec4f(1./r,0.,s,c);
+ var v=vec4f(-d.z*sqrt(D*S)/(rr*E),b/c,pt*c,-pt*s);
+ let cap=1./(1.+sqrt(1.-aa));
+ let h=hole.delta*inverseSqrt(max(j+aa,.8));
+ var twist=0.;var travel=0.;var col=vec3f(0.);var transmit=1.;
+ var acc=bend(x,j,k,aa,q);var crossings=0;
+ for(var i=0;i<196;i++){
+   let old=x;
+   v+=acc*(.5*h);x+=v*h;
+   acc=bend(x,j,k,aa,q);v+=acc*(.5*h);
+   let u=.5*(old.x+x.x);
+   let drag=h*a*u*(2.-a*b*u)/max(1.-2.*u+aa*u*u,.006);
+   if(old.z*x.z<=0.){
+    let f=old.z/(old.z-x.z);
+    let inv=mix(old.x,x.x,f);
+    if(inv>.018 && inv<1./hole.inner){
+     let hit=twistVec(normalize(mix(old.yw,x.yw,f)),twist+drag*f)/inv;
+     var gain=mix(1.3,.14,smoothstep(.08,.155,-d.y));
+     if(hit.y>0. && d.y<-.01){gain*=smoothstep(.0,.36,abs(d.x))*.86+.14;}
+     let disk=diskLight(hit,b,select(gain,1.35,crossings>0));
+     col+=disk.rgb*transmit;transmit*=1.-disk.a;
+     crossings++;
+     if(transmit<.001||crossings>=3){break;}
+    }
+   }
+   twist+=drag;travel+=hole.delta;
+   if(x.x>=cap){break;}
+   if(x.x<=0.){
+    let n=normalize(mix(old.yzw,x.yzw,old.x/(old.x-x.x)));
+    let rotated=twistVec(n.xz,twist);
+    col+=distant(vec3f(rotated.x,n.y,rotated.y))*transmit;break;
+   }
+ }
+ col+=smoothstep(4.65,8.5,travel)*vec3f(.11,.045,.02);
+ return vec4f(min(col,vec3f(16.)),1.);
+}

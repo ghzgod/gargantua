@@ -1,0 +1,269 @@
+import {deckY,seatX,seatZ,floorPort,irisZ,transom} from './airframe'
+import {floorInterface,pressureFace} from './model'
+import {contactRange} from './rendezvous'
+import {walker} from './sable'
+import * as T from 'three'
+import {group,batch,white,dark,metal,amber,black,glow} from './model'
+import {secs,orbital} from './flight'
+import {V,clamp} from './render'
+import {chair,knobs,breakers,dial} from './panels'
+export function cabin(scene,av){
+ const room=group(scene),rack=batch(room),{box,rod,tor,cyl,finish}=rack
+ const seats=[]
+ function seat(x,z){
+  const pivot=group(room,x,.34,z),b=batch(pivot)
+  chair(b,0,-.34,0);b.finish();seats.push(pivot)
+  box(black,x,.082,z,.645,.11,.563,0,0,0,.033)
+  cyl(metal,x,.173,z,.23,.118,0,0,0,24)
+  for(const a of [-1,1])cyl(0xa6a7a5,x+.281*a,.268,z,.084,.093,0,0,Math.PI/2)
+ }
+ const lit=(x,y,z,w,h,d)=>box(0xffedd6,x,y,z,w,h,d,0,0,0,0,1)
+ const aluminum=0xa9a89f,gunmetal=0x323640
+ box(dark,0,-.08,.32,4,.16,6.1)
+ box(gunmetal,0,2.26,1.947,4,.15,2.86)
+ for(let a of [-1,1])box(dark,a*1.43,1.11,3.3,1.27,2.38,.2)
+ box(dark,0,2.11,3.3,1.61,.26,.23)
+ box(black,0,.4,-1.62,4,.82,.33)
+ // Longitudinal keel and the overhead instrument trunk.
+ box(0x161921,0,2.167,.49,.695,.23,4.27,0,0,0,.052)
+ box(0x16181d,0,1.46,-1.181,.538,1.39,.391,-.18,0,0,.05)
+ box(0x262930,0,1.446,-.91,.512,1.365,.218,0,0,0,.021)
+ for(let j=0;j<4;j++)av.array(room,0,.975+j*.273,-.724,[0,3,2,5][j],.267,.186)
+ breakers(rack,0,1.995,-.749,8)
+ knobs(rack,0,.777,-.732,6)
+ box(dark,0,.48,-.201,.473,.618,1.146,0,0,0,.058)
+ for(let j=0;j<7;j++){
+  box(black,0,.793,-.61+j*.139,.4,.023,.12)
+  for(let i=0;i<5;i++){
+   let x=(i-2)*.07,z=-.607+j*.139
+   cyl(i%2?metal:gunmetal,x,.825,z,.022,.04,0,0,0,10)
+   box((i+j)%3?white:amber,x,.848,z,.006,.003,.022,0,.3*j,0,0,1)
+  }
+ }
+ for(let s of [-1,1]){
+  let x=s*seatX
+  // Paired recessed side lights behind the flight consoles.
+  for(const [a,b] of [[-2.35,-.06],[1.36,3.27]])box(black,s*1.94,1.04,(a+b)/2,.225,2.44,b-a)
+  for(const y of [.812,1.482,2.152]){
+   box(0x9c988e,s*1.826,y,.65,.23,.123,1.42,0,0,0,.027)
+  }
+  for(const y of [1.147,1.817]){
+   for(const [r,w,col] of [[.135,.045,0x151617],[.112,.022,0xd7d3c5]]){
+    const pts=[]
+    for(let i=0;i<4;i++)for(let j=0;j<=5;j++){
+     const a=(i+j/5)*Math.PI/2
+     pts.push([s*(1.81+w),y+(i<2?.166:-.166)+r*Math.sin(a),.65+(i===0||i===3?.53:-.53)+r*Math.cos(a)])
+    }
+    for(let i=0;i<pts.length;i++)rod(col,pts[i],pts[(i+1)%pts.length],w)
+   }
+   for(const a of [-1,1]){
+    box(0xbab9af,s*1.843,y,.65+a*.684,.228,.61,.112,0,0,0,.027)
+    for(let i=-1;i<=1;i++)cyl(metal,s*1.719,y+.21*i,.65+a*.685,.011,.022,0,0,Math.PI/2)
+   }
+  }
+  box(metal,s*1.83,.41,.26,.23,.82,5.42)
+  for(let j=0;j<8;j++){
+   let z=-1.52+j*.62
+   if(j>4){
+    box(0xbbbab2,s*1.766,1.503,z,.14,1.21,.606,0,0,0,.041)
+    box(0x666863,s*1.692,1.567,z,.034,.782,.457,0,0,0,.012)
+    box(0x242732,s*1.665,1.567,z,.028,.659,.398)
+    box(metal,s*1.633,1.726,z,.058,.055,.23)
+    rod(white,[s*1.575,1.067,z-.229],[s*1.575,1.067,z+.229],.019)
+   }
+   box(0x818893,s*.968,.011,z,.994,.021,.587)
+   box(black,s*.968,.024,z,.86,.021,.481,0,0,0,.01)
+   if(j>2)lit(x,2.17,z,.18,.051,.47)
+  }
+  for(let side of [-1,1]){
+   let a=x+side*.543
+   rod(black,[a,.67,-1.494],[a,2.16,-.945],.052)
+   rod(0x737371,[a,.748,-1.441],[a,2.16,-.912],.017)
+   rod(dark,[a,2.133,-1.12],[a,2.133,2.67],.071)
+   for(let j=0;j<7;j++)cyl(metal,a,.982+j*.146,-1.309+.055*j,.009,.031)
+   if(side===1)for(let z of [-1.12,-.586,-.056,.474]){
+    box(black,x,2.148,z,1.072,.174,.118,0,0,0,.025)
+    box(0x747573,x,2.081,z,1.015,.031,.11)
+    lit(x,2.063,z,.741,.01,.026)
+   }
+   if(side===1)for(let j=0;j<4;j++)dial(room,rack,s*.211,1.008+j*.259,-.758,.036,j-1)
+  }
+  for(let j=0;j<3;j++){
+   let z=-.94+j*.56
+   box(metal,s*1.633,1.78,z,.102,.946,.095,0,0,s*.389,.024)
+   rod(0x656765,[s*1.443,2.023,z],[s*1.443,2.023,z+.436],.026)
+  }
+  box(dark,x,.61,-1.103,1.178,.651,.68,0,0,0,.047)
+  for(let a of [-1,1]){
+   let x0=x+a*.493
+   rod(0x555453,[x0,1.025,-1.207],[x0,1.098,-1.111],.012)
+   rod(0x5c5b58,[x0,1.098,-1.111],[x0-a*.143,1.098,-1.111],.012)
+   rod(0x555453,[x0-a*.143,1.098,-1.111],[x0-a*.143,1.025,-1.207],.012)
+  }
+  for(let j=-4;j<=4;j++){
+   box(black,x+j*.075,.968,-1.124,.069,.021,.203)
+   for(let k=0;k<6;k++)box(0x4d5053,x+j*.075,.98,-1.206+k*.032,.064,.007,.012)
+  }
+  box(black,x,.907,-1.1,1.18,.107,.678,0,0,0,.031)
+  for(let i=0;i<3;i++)av.array(room,x+(i-1)*.349,.841,-.66,[1,4,3,2,4,0][i+(s>0?3:0)],.256,.19,-.148)
+  for(let j=0;j<3;j++){
+   breakers(rack,x+(j-1)*.345,.628,-.693,5,j)
+   knobs(rack,x+(j-1)*.345,.503,-.685,4)
+  }
+  box(gunmetal,x,1.006,-.891,1.069,.069,.205,0,0,0,.012)
+  for(let i=-6;i<=6;i++){
+   let a=x+i*.077
+   box(black,a,1.011,-.787,.068,.046,.017)
+   box(i%5?0xcad3ca:amber,a,1.012,-.774,.032,.006,.008,0,0,0,0,1)
+  }
+  // Outboard electrical rack, analogue instruments and annunciator panel.
+  box(dark,s*1.632,1.062,-.85,.393,1.483,.512,0,0,0,.052)
+  for(let j=0;j<2;j++)for(let v=0;v<2;v++)dial(room,rack,s*(1.558+j*.156),1.112+v*.176,-.565,.074,j*2.7-v*1.63)
+  av.array(room,s*1.633,1.562,-.554,2,.26,.182)
+  for(let j=0;j<3;j++)breakers(rack,s*1.63,.66+j*.127,-.58,5,j)
+  av.array(room,x+s*.388,1.92,-.872,5,.181,.122,.29)
+  seat(x,seatZ);seat(x,1.76)
+  // Recessed overhead breakers and bus indication above the aisle.
+  for(let j=0;j<7;j++){
+   const z=-.57+.352*j
+   box(black,s*.169,2.04,z,.292,.05,.314,0,0,0,.013)
+   for(let k=0;k<4;k++){
+    const a=z+(k-1.5)*.069
+    cyl(metal,s*.118,2.003,a,.023,.042,0,0,0,8)
+    rod(white,[s*.118,1.985,a],[s*.14,1.954,a+.01],.008)
+    box(k===1?amber:k===2?0xa72a22:0x9acab9,s*.248,2.01,a,.052,.016,.028,0,0,0,0,1)
+   }
+  }
+  for(let j=0;j<12;j++){
+   let z=.176+j*.235
+   box(black,s*.184,.017,z,.333,.028,.213)
+   for(let k=0;k<5;k++)box(0x62605d,s*.184,.038,z+(k-2)*.038,.311,.014,.017)
+  }
+  for(let j=0;j<4;j++)for(let k=0;k<7;k++){
+   let u=s*(.892+j*.235),v=.22+.272*k
+   box((j+k)%3?0x8e8171:0x9c9081,u,v,3.051,.235,.268,.086,0,0,0,.041)
+   cyl(0x6a6158,u,v,3.004,.012,.007)
+  }
+  if(s<0){
+   const comm=group(room,-1.23,1.38,2.968);comm.rotation.y=Math.PI
+   av.array(comm,0,0,0,2,.427,.309)
+   const b=batch(comm);breakers(b,0,-.266,0,8);knobs(b,0,-.412,0,6);b.finish()
+  }
+  for(let i=0;i<5;i++){
+   const y=1.029+i*.212
+   box(0x25272a,s*1.548,y,3.006,.061,.16,.053)
+   lit(s*1.548,y,2.974,.025,.052,.01)
+  }
+  // Raised backlit switch plate alongside the cyan flight displays.
+  const pad=group(room,s*1.384,.914,-.542)
+  pad.rotation.set(-.21,-s*.32,0,'YXZ')
+  const keys=batch(pad)
+  keys.box(0x666560,0,0,0,.172,.291,.051,0,0,0,.011)
+  keys.box(black,0,0,.026,.153,.277,.01)
+  for(let i=-1;i<=1;i++)for(let j=-2;j<=2;j++){
+   let x=i*.046,y=j*.049
+   keys.box(0x3c3934,x,y,.041,.041,.043,.017,0,0,0,.004)
+   keys.box(j===2||j===-2&&i===1?amber:0xe9ebd2,x,y,.05,.028,.017,.002,0,0,0,0,1)
+   for(let k=0;k<2;k++)keys.box(black,x-.006+k*.011,y,.052,.003,.009,.001,0,0,(j+i)*.3)
+  }
+  keys.finish()
+  let hand=x+.285
+  rod(metal,[hand,.39,-.144],[hand,.786,-.197],.032)
+  for(let i=0;i<5;i++)cyl(black,hand,.573+.026*i,-.168,.069-.007*i,.03,0)
+  box(black,hand,.803,-.186,.097,.192,.126,.184,0,0,.029)
+  box(0xa32a19,hand,.902,-.187,.04,.027,.039)
+  cyl(metal,hand,.849,-.106,.02,.031)
+  box(0x393d43,s*1.17,1.38,3.14,.86,1.41,.13,0,0,0,.06)
+  for(let k=0;k<8;k++)box(black,s*1.17,1.8-k*.081,3.066,.63,.023,.064)
+ }
+ // Pressurized passage connects the moving iris to the outer ramp.
+ box(0x454749,0,-.041,5.64,1.77,.082,5.18)
+ box(0x676863,0,1.951,5.69,1.77,.076,4.96)
+ for(let side of [-1,1]){
+  box(0x97958c,side*.884,.952,5.67,.132,1.91,5)
+  rod(metal,[side*.718,.913,3.33],[side*.718,.913,8.11],.026)
+  for(let i=0;i<8;i++){
+   const z=3.41+i*.635
+   box(0x444642,side*.794,.953,z,.08,1.91,.083)
+   box(0xc3bfb0,side*.808,1.359,z+.302,.035,.507,.505,0,0,0,.017)
+   box(black,side*.799,.442,z+.302,.052,.377,.505,0,0,0,.026)
+   for(let j=0;j<5;j++)box(metal,side*.769,.306+j*.067,z+.302,.022,.028,.433)
+   box(0xbdbbb1,side*.667,1.792,z+.32,.37,.09,.59,0,0,-side*.75)
+   lit(side*.434,1.883,z+.32,.08,.066,.5)
+   for(let j=0;j<5;j++)if(Math.abs(z+j*.125-.041-floorPort.z)>.815)box(metal,side*.378,.007,z+j*.125-.041,.706,.021,.081)
+   box(amber,side*.682,.027,z+.14,.042,.021,.222,0,0,0,0,1)
+  }
+  box(dark,side*.845,.935,8.17,.119,1.989,.193)
+  box(white,side*.83,.925,8.25,.078,1.898,.062)
+  for(let j=0;j<9;j++)cyl(metal,side*.831,.113+.2*j,8.297,.018,.024)
+ }
+ box(dark,0,1.906,8.17,1.73,.107,.166)
+ lit(0,1.84,8.117,.612,.048,.095)
+ finish()
+ const floor=floorInterface(room,true)
+ const iris=group(room),shutter=batch(iris)
+ shutter.box(dark,0,1.02,irisZ,1.665,2.051,.111,0,0,0,.042)
+ shutter.tor(black,0,1.032,3.126,.815,.066)
+ shutter.tor(metal,0,1.032,3.08,.788,.032)
+ shutter.finish()
+ const inner=pressureFace(iris,true,true)
+ inner.rotation.y=Math.PI;inner.position.set(0,1.032,3.071)
+ const back=pressureFace(iris,true,true)
+ back.position.set(0,1.032,3.265)
+ const rear=group(room,0,0,transom),bulk=batch(rear)
+ bulk.box(0x33383d,0,.937,0,1.655,1.95,.083)
+ for(const i of [-1,1]){
+  bulk.box(0x666762,i*.766,.96,-.061,.069,1.846,.071)
+  for(let j=0;j<5;j++)bulk.box(0xffbe61,i*.758,.4+.241*j,-.105,.024,.088,.012,0,0,0,0,1)
+ }
+ bulk.finish()
+ const outer=pressureFace(rear,true,true)
+ outer.rotation.y=Math.PI;outer.position.set(0,-deckY,-.091)
+ let unit=walker(room),bot=unit.bot
+ bot.position.set(1.055,0,2.754);bot.rotation.y=Math.PI
+
+ let step=0
+ function update(g,sound,dt){
+  iris.position.x=1.86*T.MathUtils.smootherstep(Math.max(g.surface?.hatch||0,g.openPort,g.innerDoor||0),0,.61)
+  rear.visible=g.openPort<.01&&!(g.surface?.hatch>0)
+  bot.visible=!g.surface?.out&&!g.surface?.hatch
+  room.visible=(g.view===1||!!g.surface?.out)
+  if(!room.visible)return
+  room.position.copy(g.pos).multiplyScalar(840);room.quaternion.copy(g.q)
+  if(g.linked){
+   room.position.copy(g.body[1]).multiplyScalar(840).addScaledVector(g.dockAxis,contactRange)
+   room.quaternion.copy(g.stationQ);room.rotateY(Math.PI)
+  }
+  room.position.add(V(0,deckY,0).applyQuaternion(room.quaternion))
+  {
+   const pitch=clamp(-g.omega.x*.35-(g.surface?.pitch||0)*.18+g.thrust*.041,-.16,.22)
+   const bank=clamp(-g.omega.z*.29-(g.surface?.bank||0)*.44,-.15,.15)
+   for(const pivot of seats){
+    const f=1-Math.exp(-dt*3.2)
+    pivot.rotation.z+=(bank-pivot.rotation.z)*f;pivot.rotation.x+=(pitch-pivot.rotation.x)*f
+   }
+   const p=bot.position
+   let goal=g.called?V(.02,0,1.29):V(1.055,0,2.754)
+   if(g.called&&p.x>.055||!g.called&&p.z<2.71)goal=V(.02,0,2.754)
+   if(p.distanceTo(goal)>.015&&goal.distanceTo(V(g.walkPos.x,0,g.walkPos.z))>.45){
+    p.addScaledVector(goal.clone().sub(p).normalize(),Math.min(.5*dt,p.distanceTo(goal)));step+=dt*1.795
+    unit.pose(step,1,sound.level,true)
+    if(step>Math.PI*2){step-=Math.PI*2;sound.clunk(.32)}
+   }
+   const target=p.distanceTo(goal)>.015?Math.atan2(goal.x-p.x,goal.z-p.z):Math.PI
+   const delta=target-bot.rotation.y
+   bot.rotation.y+=clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-dt*2,dt*2)
+   if(p.distanceTo(goal)<=.016)unit.pose(0,0,sound.level)
+  }
+  unit.refresh(g,sound)
+ }
+ function eye(out,g){
+  out.copy(g.walkPos)
+  if(g.inRanger&&!g.walk&&!g.seatMove){
+   const seat=seats[0]
+   out.sub(seat.position).applyQuaternion(seat.quaternion).add(seat.position)
+  }
+  return out
+ }
+ return {room,update,bot,floor,iris,rear,seats,eye}
+}

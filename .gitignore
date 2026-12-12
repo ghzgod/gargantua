@@ -1,0 +1,6 @@
+HANDOFF.md
+new_version_source_files/
+.DS_Store
+node_modules/
+dist/
+checks.cjs

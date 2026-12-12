@@ -1,0 +1,187 @@
+import {crewLocation} from './sensors'
+import {manual,poweredFlight} from './poweredFlight'
+import {guidance,checkIce} from './ice'
+import {gravity as localGravity} from './gravity'
+import {V,clamp} from './render'
+import {service,floatHull,speed,weather} from './swell'
+import {Euler,MathUtils} from 'three'
+import {crewStep,boarding,localXZ} from './airlock'
+export {onHull,atPort} from './airlock'
+export const sampleRange=s=>Math.hypot(s.x-13,s.z+22)
+export const risk=s=>s.id===2?'Wave':''
+export function beginLanding(g,entry=null){
+ if(g.surface||g.carrier||g.docked||g.auto||g.sol||g.arrival<2||g.arrival>4)return
+ if(g.view>=7)g.view=2
+ const power=g.thrust
+ g.velocityHold();g.guided=false;g.thrust=power;g.scan=0;g.entry=null;g.guided=false
+
+ g.resumeClimb=false
+ const id=g.arrival,local=entry??g.localFrame()
+ g.surface={id,guided:entry?.guided??true,phase:'down',t:0,run:0,entry,h:entry?.height??650,x:2,z:12,out:false,left:Infinity,sample:false,
+  local,water:0,passes:0,waveOrigin:0,heave:0,heaveRate:0,swell:0,flood:null,spool:0,hatch:0,crewInside:true,inPassage:true,
+  yaw:0,yawRate:0,rollRate:0,pitchRate:0,pitch:0,orbitYaw:g.orbitYaw??0,orbitPitch:g.orbitPitch??.22,
+  attitude:local.attitude.clone(),move:0,pace:0,impact:0,sink:entry?.sink??54,vx:entry?.lateral??0,vz:entry?.longitudinal??0,shipZ:0,bank:0,bot:V(4,0,10),stride:0,robotSpeed:0,roll:0,heading:Math.PI,wind:0,touch:-100,warning:0,shipX:0}
+ weather(g,g.surface)
+ g.omega.set(0,0,0)
+}
+export function surfaceAct(g,k){
+ const s=g.surface
+ if(!s)return
+ if(k==='launch'&&s.phase==='up'){
+  if(s.manualLift){s.hold=null;s.free=s.manualLift=false;g.message('TARS · Climbing to orbit')}
+  else{manual(g);g.message('Manual flight')}
+  return
+ }
+ if(k==='launch'&&s.phase==='down'){
+  s.free=s.manualLift=false;s.hold=null
+  s.phase='up';s.run=0;s.abort=true;s.abortAttitude=s.attitude.clone()
+  g.message('Climbing out');return
+ }
+ if(s.phase!=='landed')return
+ if(!s.out&&s.flood&&s.flood!=='ready'){
+  if(k==='launch'||k==='exit')g.message('Intakes flooded · Complete engine recovery')
+  service(g,s,k);return
+ }
+ if(k==='exit'||k==='board'){
+  boarding(g)
+ }else if(k==='launch'&&!s.out){
+  if(s.hatch||!s.crewInside){g.message('Waiting for airlock seal');return}
+  if(g.engine!=='ready'){s.launchQueued=true;g.message('Launch queued · Starting engines');return}
+  s.heave=0;s.phase='up';s.free=s.manualLift=false;s.abort=false;s.guided=false;s.run=0;g.say('vtol')
+ }else if(k==='collect'&&s.out&&sampleRange(s)<3&&!s.sample){
+  s.sample=true;if(!g.scans.includes(s.id))g.scans.push(s.id)
+  g.message('Surface sample secured',4)
+ }
+}
+export function surfaceStep(g,dt,c){
+ const s=g.surface
+ s.t+=dt;s.run+=dt;s.gearHeight=.32*g.gearTravel;weather(g,s)
+ if(s.phase==='landed'){
+  crewStep(g,s,dt,c)
+  if(s.launchQueued&&!s.out&&!s.hatch){
+   if(g.engine==='off')g.engine='start'
+   if(g.engine==='ready'){s.launchQueued=false;surfaceAct(g,'launch')}
+  }
+ }
+ if(s.impact){s.impact+=dt;if(s.impact>3.1)g.dead=true;return}
+ const {drive=0,x=0,y=0,side=0,boost=false,brake=false,vtol=false}=c
+ if(vtol&&!s.out&&s.phase!=='up'){
+  if(s.hatch||!s.crewInside)g.message('Wait for the airlock seal',1)
+  else if(s.flood&&s.flood!=='ready')g.message('Clear the flooded intakes',1)
+  else if(g.engine!=='ready'||!g.fuel)g.message(g.fuel?'I · Start engines before liftoff':'Fuel exhausted',1)
+  else{
+   s.abort=s.phase==='down';s.abortAttitude=s.attitude.clone()
+   s.phase='up';s.run=0;s.manualLift=true;s.guided=false;s.hover=false
+   s.h=Math.max(0,s.h+s.heave);s.heave=s.heaveRate=0
+  }
+ }
+ const flying=s.phase!=='landed'
+ if(flying&&(drive||vtol||x||y||side||brake||s.phase==='down'&&!s.guided||s.phase==='up'&&s.manualLift))manual(g)
+ if(flying&&s.free){
+  poweredFlight(g,s,dt,c)
+
+ }else if(s.phase==='down'){
+  // Vertical velocity controller. Positive sink is down. Local gravity,
+  // drag and the lift jets are integrated instead of playing a timed descent.
+  const gravity=localGravity[s.id]
+  if(drive||x||y||side||brake)s.guided=false
+  const auto=s.id===3&&s.guided?guidance(s):null
+  const target=Math.min(96,Math.sqrt(4.65*s.h),.52+s.h*.83)
+  const climb=drive<-.05
+  const goal=brake||auto?.hold?0:climb?-Math.min(55,6+.12*s.h)*Math.abs(drive):
+     Math.min(110,target*(1+Math.max(0,drive)*.36))
+  const drag=.00051*s.sink*Math.abs(s.sink)*Math.exp(-s.h/3200)
+  const weight=gravity/(1+s.h/(s.local.radius*s.local.scale))**2
+  const lift=clamp(weight-drag+(s.sink-goal)*3.2,0,gravity+17)
+  s.sink+=dt*(weight-drag-lift)
+  s.h=Math.max(0,s.h-s.sink*dt)
+  if(brake&&Math.abs(s.sink)<.05)s.sink=0
+  s.hover=brake||auto?.hold
+  const authority=clamp(s.h/8,0,1)
+  // Angular inertia and lateral thrust are integrated in body axes.
+  s.yawRate+=(y*.37*authority-s.yawRate)*(1-Math.exp(-dt*2.7))
+  s.yaw+=dt*s.yawRate
+  const sn=Math.sin(s.yaw),cs=Math.cos(s.yaw)
+  const fwd=clamp(-1.6*s.shipZ-1.6*s.vz,-14,14)
+  const lateral=clamp(auto?(auto.lateral*cs-fwd*sn)/7:side-y,-1,1)*authority*7
+  const fore=clamp(auto?(auto.lateral*sn+fwd*cs)/8:x,-1,1)*authority*8
+  s.vx+=dt*(lateral*cs+fore*sn-s.vx*1.1)
+  s.vz+=dt*(fore*cs-lateral*sn-s.vz*1.1)
+  s.shipX+=s.vx*dt;s.shipZ+=s.vz*dt
+  // Keep the beacon and its collection zone clear of the landing footprint.
+  const dx=s.shipX-13,dz=s.shipZ+22,d=Math.hypot(dx,dz)
+  if(d<14&&s.h<24){
+   s.shipX=13+14*dx/Math.max(.001,d);s.shipZ=-22+14*dz/Math.max(.001,d)
+  }
+  s.waveOrigin=s.shipZ
+  if(s.id!==2){
+   const r=Math.hypot(s.shipX,s.shipZ)
+   const limit=31+Math.min(90,s.h*.22);if(r>limit){s.shipX*=limit/r;s.shipZ*=limit/r}
+  }
+  s.bank+=(clamp(-lateral*.049,-.4,.4)-s.bank)*Math.min(1,dt*2.8)
+  const dive=MathUtils.smoothstep(s.h,65,1800)
+  s.pitch+=(-1.32*dive-.095*authority+fore*.032-s.pitch)*Math.min(1,dt*3)
+
+  g.thrust=0;g.liftPower=lift/(gravity+17)
+  if(s.h>=1800&&s.sink<0){s.phase='up';s.abort=true;s.manualLift=true;s.run=0}
+  if(s.h<=.001&&s.sink>(g.gearTravel>.96?5:2.4)){
+   s.crash='Hard landing';s.impact=.01;g.thrust=g.liftPower=0
+   g.message('Impact · Insufficient braking distance',3)
+  }else if(s.h<=.001){
+   g.resumeClimb=false;s.waveOrigin=s.shipZ;s.phase='landed';s.abort=false;s.touch=s.t;s.run=0;s.h=0;s.sink=0;s.vx=s.vz=0;s.pitch=s.bank=0;g.liftPower=g.thrust=0
+   g.say(s.id===2?'wet':'ground')
+  }
+ }else{
+
+  if(s.phase==='up'){
+   if(s.id===3){
+    const steer=guidance(s)
+    s.vx+=dt*(steer.lateral-s.vx*1.1);s.shipX+=s.vx*dt
+    if(steer.hold&&s.sink<0)s.sink=Math.min(0,s.sink+dt*32)
+    else s.sink-=(s.sink>0?16:6.9)*dt
+   }else s.sink-=(s.sink>0?16:6.9)*dt
+   if(!s.manualLift){
+    s.h=Math.max(0,s.h-s.sink*dt);g.liftPower=1;g.thrust=0
+    s.bank*=Math.exp(-dt*2);s.pitch+=dt*2*(.49*MathUtils.smoothstep(s.h,1,440)-s.pitch)
+   }
+
+  }
+ }
+ if(s.id===2&&s.h<1250&&!s.impact)floatHull(g,s,dt)
+ if(s.id===2&&(s.phase==='landed'||s.h<45)&&!s.impact){
+  const time=s.id===2&&s.out?s.left+(s.z-s.shipZ)/speed:s.left
+  if(time<48&&!s.warning){s.warning=1;g.say('wave')}
+  if(time<22&&s.warning===1){s.warning=2;if(crewLocation(g)==='Outside')g.say('backnow')}
+  if(time<6&&s.warning===2&&s.phase!=='up'){s.warning=3;g.say('missed')}
+  if(s.swell>.83&&(crewLocation(g)==='Outside'||s.hatch>.01)){
+   s.impact=.01;g.thrust=0;g.alarm=''
+  }
+ }
+ if(flying&&!s.impact){
+  g.fuel=Math.max(0,g.fuel-dt*(.063*g.liftPower+.065*Math.abs(g.thrust)))
+  if(!g.fuel){g.engine='off';s.hold=null;manual(g);g.warn('empty')}
+ }else if(!s.out&&(!s.flood||s.flood==='ready')&&g.engine==='ready'&&!s.hatch){
+  g.thrust+=clamp((g.fuel?drive:0)-g.thrust,-3.8*dt,3.8*dt)
+  g.fuel=Math.max(0,g.fuel-dt*.065*Math.abs(g.thrust))
+ }else g.thrust=0
+ checkIce(s,g)
+ s.wind=s.flood==='riding'?1:s.id!==2?.12:clamp(1-s.left/78,0,1)*clamp((s.left+34)/22,0,1)
+ const {basis,normal,radius,scale,attitude}=s.local
+ // The pose and planet-relative location remain continuous at the change of scale.
+ s.attitude.setFromEuler(new Euler(s.pitch,s.yaw,s.bank,'YXZ'))
+ if(s.abortAttitude)s.attitude.slerp(s.abortAttitude,Math.exp(-s.run*1.6))
+ if(s.phase==='down'&&!s.free)s.attitude.slerp(attitude,MathUtils.smoothstep(s.h,1110,1800))
+ g.q.copy(basis).multiply(s.attitude)
+ const radial=V(s.shipX,radius*scale,s.shipZ).applyQuaternion(basis).normalize()
+ g.pos.copy(g.body[s.id]).addScaledVector(radial,radius+(s.h+s.heave)/scale)
+ g.altitude=s.h+s.heave
+ if(s.phase==='up'&&s.h>=1800){
+  g.surface=null;g.omega.set(0,0,0)
+  const velocity=radial.clone().multiplyScalar(-s.sink)
+  if(s.manualLift)velocity.add(V(s.vx,0,s.vz).applyQuaternion(basis).projectOnPlane(radial))
+  g.entry={id:s.id,alt:g.altitude,sink:s.sink,heat:0,velocity,departing:!s.manualLift,manualLift:!!s.manualLift,hold:s.hold}
+  g.guided=false
+  g.vel.copy(g.entry.velocity).divideScalar(scale);g.updateEnvironment()
+  g.orbitYaw=s.orbitYaw;g.orbitPitch=s.orbitPitch
+ }
+}

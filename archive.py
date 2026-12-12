@@ -1,0 +1,42 @@
+"""Generate the private source archive and a self-contained offline game."""
+from pathlib import Path
+import base64, json, zipfile
+
+out = Path('dist')
+app = (out/'app.js').read_text()
+css = (out/'styles.css').read_text()
+html = (out/'index.html').read_text()
+formats = {'.png':'image/png','.bin':'application/octet-stream','.webp':'image/webp','.jpg':'image/jpeg',
+           '.webm':'audio/webm','.m4a':'audio/mp4','.woff2':'font/woff2','.txt':'text/plain;charset=utf-8'}
+entries = []
+for p in sorted([*Path('assets').glob('*'),Path('CREDITS.txt')]):
+    if p.name.endswith('-LICENSE.txt') or p.name=='bright.bin':
+        continue
+    encoded = base64.b64encode(p.read_bytes()).decode('ascii')
+    entries.append([p.name,formats[p.suffix],encoded])
+bootstrap = """
+const files = globalThis.gargantuaFiles = {}
+for (const [file, type, data] of ENTRIES) {
+ const decoded = Uint8Array.fromBase64 ? Uint8Array.fromBase64(data) :
+    Uint8Array.from(atob(data), letter => letter.charCodeAt(0))
+ files[file] = URL.createObjectURL(new Blob([decoded], {type}))
+}
+const style = document.createElement('style')
+style.textContent = STYLE.replace(/url\\(assets\\/([^)]+)\\)/g, (_, key) => 'url(' + files[key] + ')')
+document.head.appendChild(style);
+""".replace('STYLE',json.dumps(css)).replace('ENTRIES',json.dumps(entries))
+html=html.replace('<link rel="stylesheet" href="styles.css">','')
+html=html.replace('<script src="app.js"></script>', '<script>'+bootstrap+'\n'+app.replace('</script','<\\/script')+'</script>')
+(out/'Gargantua.html').write_text(html)
+# Store each resource once alongside the compiled game and source.
+with zipfile.ZipFile(out/'Gargantua.zip','w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+    z.write(out/'app.js','Gargantua/app.js')
+    z.write(out/'Gargantua.html','Gargantua/Gargantua.html')
+    z.writestr('Gargantua/index.html',Path('index.html').read_text().replace('<html lang=', '<html data-local lang='))
+    for root in ['assets','src']:
+        for p in sorted(Path(root).rglob('*')):
+            if p.is_file() and p.name not in ['Gargantua.zip','Gargantua.html']:
+                z.write(p,'Gargantua/'+str(p))
+    for f in ['archive.py','styles.css','CREDITS.txt','build.js',
+              'README.md','package.json','package-lock.json']:
+        z.write(f,'Gargantua/'+f)
