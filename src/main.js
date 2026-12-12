@@ -113,7 +113,8 @@ function main(){
  addEventListener('blur',resetInputs)
  addEventListener('orientationchange',resetInputs)
  document.addEventListener('visibilitychange',()=>{resetInputs();if(document.hidden)sound.pause(true);else sound.pause(false)})
- addEventListener('pointerdown',()=>{sound.unlock();if(!sound.initialized){ui.syncSound();sound.initialized=true}},{capture:true})
+ // Touch input only grants audio permission on pointerup, touchend and click, never on pointerdown.
+ for(let type of ['pointerdown','pointerup','touchend','click'])addEventListener(type,()=>{sound.unlock();if(!sound.initialized){ui.syncSound();sound.initialized=true}},{capture:true})
  function gap(){let [p,q]=pointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
  canvas.oncontextmenu=e=>e.preventDefault()
  let head=null
