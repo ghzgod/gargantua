@@ -33,6 +33,9 @@ export function menus(g,sound,options){
   screenButton.setAttribute('aria-label',screenButton.title)
   screenButton.setAttribute('aria-pressed',String(on))
  }
+ // Launched from the Home Screen the game already fills the display.
+ const installed=navigator.standalone||matchMedia('(display-mode:fullscreen),(display-mode:standalone)').matches
+ screenButton.hidden=installed
  document.addEventListener('fullscreenchange',screenLabel)
  document.addEventListener('webkitfullscreenchange',screenLabel)
  screenLabel()
@@ -157,7 +160,7 @@ export function menus(g,sound,options){
    content='<small>Rotating Kerr black hole</small>'+line('Mass','100M M☉')+line('Altitude',Math.max(0,(g.r-horizon(g.spin))*147.66).toFixed(1)+'M km')+line('Orbital period',(orbital(g.r,g.spin).period/3600).toFixed(1)+' h')+'<hr>'+slider('Black hole spin','spin',g.spin,.998,.001)+line('Horizon radius','<span id="event">'+horizon(g.spin).toFixed(3)+'</span> GM/c²')+line('Innermost orbit','<span id="isco">'+isco(g.spin).toFixed(3)+'</span> GM/c²')+row(A('tour','Scenic tour',true),A('dive','Cross horizon'))+row(A('close','Back to flight'))
   }else if(panel==='settings'){
    title='Flight settings'
-   content=line('Sky renderer','<span id="engine">'+options.backend()+'</span>')+row(...['Economy','Adaptive','Ultra'].map(n=>A('profile-'+n.toLowerCase(),n,options.profile===n.toLowerCase())))+'<p class="profileNote" aria-live="polite">'+profileNotes[options.profile]+'</p>'+slider('Master volume','volume',Math.round(sound.volume*100))+slider('Music','music',Math.round(sound.music*100))+slider('Steering sensitivity','sense',options.sense,150)+slider('Black hole spin','spin',g.spin,.998,.001)+line('TARS height',row(A('tall','2.00 m',!g.propScale),A('prop','1.52 m',!!g.propScale)))+row(A('location','Black hole data'),A('full',icon('full')+'Fullscreen'))+row(A('hideHud','Hide HUD · H'),A('credits','Credits'),A('reset','Restart flight'))+row(A('close','Back to flight',true))
+   content=line('Sky renderer','<span id="engine">'+options.backend()+'</span>')+row(...['Economy','Adaptive','Ultra'].map(n=>A('profile-'+n.toLowerCase(),n,options.profile===n.toLowerCase())))+'<p class="profileNote" aria-live="polite">'+profileNotes[options.profile]+'</p>'+slider('Master volume','volume',Math.round(sound.volume*100))+slider('Music','music',Math.round(sound.music*100))+slider('Steering sensitivity','sense',options.sense,150)+slider('Black hole spin','spin',g.spin,.998,.001)+line('TARS height',row(A('tall','2.00 m',!g.propScale),A('prop','1.52 m',!!g.propScale)))+row(A('location','Black hole data'),installed?'':A('full',icon('full')+'Fullscreen'))+row(A('hideHud','Hide HUD · H'),A('credits','Credits'),A('reset','Restart flight'))+row(A('close','Back to flight',true))
   }else if(panel==='credits'){
    title='Credits'
    const portable=!!globalThis.gargantuaFiles
@@ -352,8 +355,10 @@ export function menus(g,sound,options){
    const root=document.documentElement
    const on=!!(document.fullscreenElement||document.webkitFullscreenElement)
    const change=on?document.exitFullscreen||document.webkitExitFullscreen:root.requestFullscreen||root.webkitRequestFullscreen
-   const unavailable=()=>{close();g.message('This browser blocks fullscreen · Open the game in its own tab',5)}
-   if(change)Promise.resolve(change.call(on?document:root)).catch(unavailable)
+   // iPhone Safari has no element fullscreen; a Home Screen launch is the full-screen path there.
+   const phone=/iPhone|iPod/.test(navigator.userAgent)
+   const unavailable=()=>{close();g.message(phone?'Full screen on iPhone · Share, Add to Home Screen, then open Gargantua from there':'This browser blocks fullscreen · Open the game in its own tab',phone?9:5)}
+   if(change)Promise.resolve(change.call(on?document:root,on?undefined:{navigationUI:'hide'})).catch(unavailable)
    else unavailable()
   }else if(k!=='stand'&&k!=='call')show(k)
  }
