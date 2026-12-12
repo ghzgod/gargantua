@@ -47,14 +47,27 @@ function main(){
  const damageView=breakup(scene)
  let av=instruments(),model=makeShip(scene),station=makeStation(scene),updateWorld=worlds(scene),interior=cabin(scene,av),updateDeck=deck(scene,av)
  // ?debug exposes live state for headless checks.
- if(new URLSearchParams(location.search).has('debug'))globalThis.__game={g,camera,model,station,sound}
+ if(new URLSearchParams(location.search).has('debug'))globalThis.__game={g,camera,model,station,sound,view}
  model.loaded.catch(e=>{console.error(e);let boot=$('boot');if(boot)boot.innerHTML='<b>GARGANTUA</b><div>Ranger data unavailable. Reload the page to retry.</div>'})
  // The sky is drawn in a separate pass. This depth occluder stops
  // foreground scene geometry on the far side from leaking through it.
  const shadow=new T.Mesh(new T.SphereGeometry(1,96,64),new T.MeshBasicMaterial({color:0,side:T.DoubleSide}))
  shadow.renderOrder=-100;shadow.material.colorWrite=false;scene.add(shadow)
  const chase=new T.Quaternion(),blackout=new T.Color(0)
- let tracking=false,shipWas=null
+ let tracking=false,shipWas=null,shipRadius=0
+ const sun=V(-4.3,5.6,-8.1),sunAxes=[V(0,1,0).cross(sun).normalize()];sunAxes.push(sun.clone().normalize().cross(sunAxes[0]))
+ // A cabin-scale near plane costs depth precision on distant hull plates, which then
+ // z-fight as the ring turns. Push it out to half the clearance to the nearest hull.
+ function nearPlane(){
+  if(g.entry||g.surface||g.fall||g.crossing||g.eva||!model.ready())return .025
+  if(!shipRadius){const s=new T.Box3().setFromObject(model.ship).getBoundingSphere(new T.Sphere());shipRadius=s.radius+s.center.distanceTo(model.ship.position)}
+  let gap=camera.position.distanceTo(model.ship.position)-shipRadius
+  if(station.visible){
+   const l=camera.position.clone().sub(station.position).applyQuaternion(station.quaternion.clone().invert())
+   gap=Math.min(gap,Math.hypot(Math.max(Math.hypot(l.x,l.y)-36,0),Math.max(Math.abs(l.z)-8,0)))
+  }
+  return clamp(gap*.5,.025,2)
+ }
  let keys=new Set(),pointers=new Map(),dx=0,dy=0,pinch=0,hide=false,look=0
  const pad=touchDeck(g,tapLift,()=>dispatch('KeyL'))
  let pressed=k=>Number(keys.has(k)||pad.down(k))
@@ -320,8 +333,11 @@ function main(){
    Object.assign(key.shadow.camera,{left:-box,right:box,top:box,bottom:-box,far:box*5+10})
    key.shadow.camera.updateProjectionMatrix()
   }
-  key.target.position.copy(cockpit?camera.position:g.carrier?station.position:model.ship.position)
-  key.position.copy(key.target.position).addScaledVector(V(-4.3,5.6,-8.1),cockpit?1:box*.2)
+  // Snap the shadow frustum to whole texels so shadow edges hold still while the ring turns.
+  const anchor=(cockpit?camera.position:g.carrier?station.position:model.ship.position).clone(),texel=2*box/extent
+  for(const axis of sunAxes){const d=anchor.dot(axis);anchor.addScaledVector(axis,Math.round(d/texel)*texel-d)}
+  key.target.position.copy(anchor)
+  key.position.copy(anchor).addScaledVector(sun,cockpit?1:box*.2)
   key.intensity=cockpit?3.14:4.7
   panelLight.intensity=cockpit?.084:0;lamp.intensity=cockpit?.78:g.view===8?3.7:0
   if(g.view===8)lamp.position.copy(camera.position).add(V(-1.6,2,-1.7).applyQuaternion(model.ship.quaternion))
@@ -333,6 +349,8 @@ function main(){
    const wind=g.entry.heat
    camera.rotateX(.007*Math.sin(g.t*18)*wind);camera.rotateZ(.012*Math.cos(g.t*15)*wind)
   }
+  const near=nearPlane()
+  if(Math.abs(camera.near-near)>1e-4){camera.near=near;camera.updateProjectionMatrix()}
   camera.updateMatrixWorld()
   roll+=(-.057+g.omega.y*.44-roll)*(1-Math.exp(-dt*3.1))
   const drift=g.docked||g.carrier?0:T.MathUtils.smoothstep(g.range,50,100)
