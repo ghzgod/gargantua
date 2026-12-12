@@ -1,5 +1,5 @@
 import * as T from 'three'
-export const asset=name=>globalThis.gargantuaFiles?.[name]||'assets/'+name
+export const asset=name=>globalThis.gargantuaFiles?.[name]||(name.startsWith('music/')?'':'assets/')+name
 let stars
 export function starMap(){
  if(!stars){

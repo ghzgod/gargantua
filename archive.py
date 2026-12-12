@@ -14,6 +14,8 @@ for p in sorted([*Path('assets').glob('*'),Path('CREDITS.txt')]):
         continue
     encoded = base64.b64encode(p.read_bytes()).decode('ascii')
     entries.append([p.name,formats[p.suffix],encoded])
+for p in sorted((out/'music').glob('*')):
+    entries.append(['music/'+p.name,'application/json' if p.suffix=='.json' else formats[p.suffix],base64.b64encode(p.read_bytes()).decode('ascii')])
 bootstrap = """
 const files = globalThis.gargantuaFiles = {}
 for (const [file, type, data] of ENTRIES) {
@@ -37,6 +39,8 @@ with zipfile.ZipFile(out/'Gargantua.zip','w',zipfile.ZIP_DEFLATED,compresslevel=
         for p in sorted(Path(root).rglob('*')):
             if p.is_file() and p.name not in ['Gargantua.zip','Gargantua.html']:
                 z.write(p,'Gargantua/'+str(p))
+    for p in sorted((out/'music').glob('*')):
+        z.write(p,'Gargantua/music/'+p.name)
     for f in ['archive.py','styles.css','CREDITS.txt','build.js',
               'README.md','package.json','package-lock.json']:
         z.write(f,'Gargantua/'+f)

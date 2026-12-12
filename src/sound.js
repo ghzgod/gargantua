@@ -4,8 +4,8 @@ import lines from './dialogue.json'
 import {clamp} from './render'
 import {voiceChain} from './voiceChain'
 export function audio(){
- let s={volume:.54,music:.38,muted:false,ready:false,caption:'',level:0,failed:false}
- let ac,master,floor,motor,score,vbank,voice,ana,pan,until=0,started=false,take=0,lastNote=0,note=0,queue
+ let s={volume:.54,music:.38,musicCredit:'',muted:false,ready:false,caption:'',level:0,failed:false}
+ let ac,master,floor,motor,score,vbank,voice,ana,pan,until=0,started=false,take=0,queue
  let wind,sea,roar,pulse,breath,low,texture,stepAt=0,beatAt=0,previous,touched,crashed
  let latch=0
  let meter=new Uint8Array(256)
@@ -57,11 +57,11 @@ export function audio(){
   ana=ac.createAnalyser();ana.fftSize=256;pan=ac.createStereoPanner()
   ana.connect(pan)
   let colour=voiceChain(ac);pan.connect(colour.input);colour.output.connect(master)
-  load()
+  load();loadMusic()
  }
- s.unlock=()=>{start();if(ac&&ac.state!=='running')ac.resume().catch(()=>{})}
+ s.unlock=()=>{start();if(ac&&ac.state!=='running')ac.resume().catch(()=>{});if(cur&&!halted&&cur.el.paused)cur.el.play().catch(()=>{})}
  s.retry=()=>{s.unlock();if(!s.ready)load()}
- s.pause=flag=>{if(!ac)return;if(flag)ac.suspend();else ac.resume()}
+ s.pause=flag=>{if(!ac)return;halted=!!flag;if(flag){ac.suspend();cur?.el.pause()}else{ac.resume();cur?.el.play().catch(()=>{})}}
  let automatic=false
  s.say=(k,auto=false)=>{
   automatic=auto
@@ -142,14 +142,48 @@ export function audio(){
   }
   if(hit&&!crashed){crashed=true;burst(3500,.8,.82);burst(290,2.1,1.59)}
  }
- // Original slow organ ostinato, with slowly detuned partials
- function play(m,d,v){
-  let now=ac.currentTime,f=440*2**((m-69)/12)
-  for(let [k,intensity] of [[1,1],[1.002,.63],[2,.29],[3,.08]]){
-   let g=gain(.00001,score),o=tone(f*k,g)
-   g.gain.linearRampToValueAtTime(v*intensity,now+d*.18)
-   g.gain.exponentialRampToValueAtTime(.0001,now+d);o.stop(now+d+.1)
-  }
+ // Music player: streams one file at a time through the score gain, crossfading into the next.
+ let tracks=[],deck=[],cur,halted=false,bad=0,nextAt=0
+ const FADE=2
+ function pick(){
+  if(!deck.length)deck=tracks.map((_,i)=>i).sort(()=>Math.random()-.5)
+  return tracks[deck.pop()]
+ }
+ function fade(g,to,t){g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(to,t+FADE)}
+ function next(){
+  if(!tracks.length||!ac)return
+  let el=new Audio(),ext=el.canPlayType('audio/webm; codecs=opus')?'webm':'m4a'
+  el.preload='auto';el.src=asset('music/'+pick().file+'.'+ext)
+  let g=gain(0,score),src=ac.createMediaElementSource(el),old=cur,t=ac.currentTime
+  src.connect(g);cur={el,g,src}
+  el.onplaying=()=>{bad=0}
+  let me=cur
+  el.onerror=()=>{kill(me);if(++bad<=tracks.length*2)setTimeout(next,600)}
+  el.onended=()=>kill(me)
+  if(!halted)el.play().catch(()=>{})
+  fade(g,1,t)
+  if(old){fade(old.g,0,t);setTimeout(()=>kill(old),FADE*1000+200)}
+  nextAt=0
+ }
+ function kill(d){
+  if(!d||d.dead)return
+  d.dead=true;d.el.pause();d.el.removeAttribute('src');d.el.load()
+  try{d.src.disconnect();d.g.disconnect()}catch{}
+ }
+ async function loadMusic(){
+  try{
+   let response=await fetch(asset('music/tracks.json'))
+   if(!response.ok)return
+   let data=await response.json()
+   tracks=data.tracks||[];s.musicCredit=data.credit||''
+   next()
+  }catch{}
+ }
+ function musicTick(){
+  if(!cur||halted||cur.dead)return
+  let el=cur.el
+  if(el.paused&&!el.ended&&el.readyState>0)el.play().catch(()=>{})
+  if(el.duration>FADE*3&&el.currentTime>el.duration-FADE&&!nextAt){nextAt=1;next()}
  }
  let impactEvent=null
  s.update=(g,panX=0)=>{
@@ -194,16 +228,10 @@ export function audio(){
   master.gain.setTargetAtTime(s.muted?0:s.volume,t,.04)
   motor.gain.setTargetAtTime((g.view===1||g.surface)?g.spool*.011+Math.max(Math.abs(g.thrust),g.liftPower)*.64:0,t,.15)
 
-  score.gain.setTargetAtTime((g.surface?.impact?0:g.surface?.32:1)*s.music*(s.caption?.2:1),t,.19)
+  score.gain.setTargetAtTime((g.surface?.impact?0:g.surface?.32:1)*s.music*(s.caption?.45:1),t,.19)
   pan.pan.setTargetAtTime(clamp(panX,-1,1)*.68,t,.06)
   ana.getByteTimeDomainData(meter);s.level=meter.reduce((p,v)=>p+Math.abs(v-128),0)/2304
-  if(t>lastNote){
-   let chords=[[38,45,57,62,64,69],[34,41,53,62,65,69],[41,48,57,60,67,72],[36,43,55,60,62,67],[31,38,53,58,62,69],[34,41,57,60,65,70],[38,45,53,57,64,69],[33,40,52,59,64,69]]
-   let ch=chords[Math.floor(note/8)%8]
-   if(note%8===0){play(ch[0],10,.12);play(ch[1],11,.052);play(ch[3],8,.032)}
-   play(ch[[2,4,3,5,4,2,3,4][note%8]],4.8,.047)
-   lastNote=t+.86;note++
-  }
+  musicTick()
  }
  return s
 }
