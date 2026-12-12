@@ -375,3 +375,10 @@ against the four snapshots. That solver runs only during testing.
 The game scales height and horizontal length independently for the scene.
 The benchmark cannot verify kilometre-scale breaking waves, pressure on
 the Ranger, or the real motion of a spacecraft riding a wave.
+
+## Music
+
+`node build.js` bundles a track set into `dist/music/`. `MUSIC=public node build.js` uses the
+committed Kevin MacLeod set (CC BY 4.0) in `music/public/`. The default set, `music/covers/`, is
+not in git. To get it locally, run `COVERS_SRC=/path/to/folder tools/music/fetch_covers.sh`
+with the six cover files (webm and m4a) in that folder. Music starts after the first key press or click.
