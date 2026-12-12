@@ -192,13 +192,13 @@ export function updateHud(g,camera,sound){
  const ap=()=>btn('autopilot',(g.assisting?'Autopilot off':'Autopilot on')+' '+key('T'),g.assisting?'Take manual control':'Engage TARS')
  let a=''
  if(g.auto)a=ap()
- else if(g.walk)a=''
+ else if(g.walk&&!g.linked)a=''
  else if(g.docked&&g.inRanger&&!g.aboardWalk)a=btn('undock','Undock Ranger')
  else if(st&&!g.sol&&!g.scans.includes(st))a=btn('scan',g.scan?'Scanning '+Math.floor(g.scan/3*100)+'%':'Scan '+destinations[st][0]+' '+key(st===5?'X':'Q'))
  else if(st===5)a=btn('transit',(g.sol?'Return through passage':'Travel to Saturn')+' '+key('X'))
  else if(g.view===1&&!g.linked&&!g.entry&&!assistedSeat)a=btn('stand','Leave seat '+key('F'))
  if(g.linked){
-  if(g.carrier&&!g.auto&&g.inRanger&&!g.aboardWalk)a+=btn('undock','Undock Ranger')
+  if(!g.auto&&!a.includes('data-do="undock"'))a+=btn('undock','Undock Ranger')
   if(g.view===1){
    put('status',g.walk?'On foot':g.auto?'Autopilot':'Docked')
    put('name',g.inRanger?'Ranger':'Endurance')
@@ -386,7 +386,7 @@ export function updateHud(g,camera,sound){
    +(g.auto?ap():btn('transit',(g.sol?'TARS · Fly back':'TARS · Fly through')+' '+key('X')))
   if(g.sol&&!g.auto)a+=btn('solMap','Planet telescope')
   else if(!g.auto&&!g.scans.includes(5))a+=btn('scan',g.scan?'Scanning '+Math.floor(g.scan/3*100)+'%':'Scan wormhole '+key('Q'))
-  if(g.carrier&&!g.auto&&g.inRanger&&!g.aboardWalk)a+=btn('undock','Undock Ranger')
+  if(g.carrier&&!g.auto)a+=btn('undock','Undock Ranger')
   if(!g.auto&&g.view===1&&!g.aboardWalk)a+=btn('stand','Leave seat '+key('F'))
   if(g.scope>=0){
    put('name',solarNames[g.scope]);put('class','Telescope · Drag to rotate')
