@@ -1,5 +1,13 @@
 GARGANTUA
-A personal, unofficial flight simulator inspired by Interstellar (2014).
+A free, non-commercial fan game inspired by Interstellar (2014).
+
+FAN PROJECT NOTICE
+
+Gargantua is made by fans of the film Interstellar (2014). It is not
+affiliated with, sponsored or endorsed by Paramount Pictures, Warner Bros.
+Pictures, Legendary Pictures, Syncopy or Lynda Obst Productions. Interstellar
+and its characters, ships, places and designs are the property of their
+respective owners. All rights reserved.
 
 WAVE MEASUREMENTS
 
