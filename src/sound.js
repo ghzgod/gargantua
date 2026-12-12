@@ -2,6 +2,7 @@ import {reportable} from './sensors'
 import {asset} from './assets'
 import lines from './dialogue.json'
 import {clamp} from './render'
+import {voiceChain} from './voiceChain'
 export function audio(){
  let s={volume:.54,music:.38,muted:false,ready:false,caption:'',level:0,failed:false}
  let ac,master,floor,motor,score,vbank,voice,ana,pan,until=0,started=false,take=0,lastNote=0,note=0,queue
@@ -12,7 +13,7 @@ export function audio(){
   s.failed=false
   for(let ext of ['webm','m4a']){
    try{
-    let response=await fetch(asset('sable.'+ext))
+    let response=await fetch(asset('tars.'+ext))
     if(!response.ok)continue
     vbank=await ac.decodeAudioData(await response.arrayBuffer())
     s.ready=true
@@ -52,9 +53,7 @@ export function audio(){
   for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
   ana=ac.createAnalyser();ana.fftSize=256;pan=ac.createStereoPanner()
   ana.connect(pan)
-  let resonance=filter(1360,1.3,'peaking',master);resonance.gain.value=3
-  pan.connect(resonance)
-  let echo=ac.createDelay(.3);echo.delayTime.value=.046;pan.connect(echo);echo.connect(gain(.175))
+  let colour=voiceChain(ac);pan.connect(colour.input);colour.output.connect(master)
   load()
  }
  s.unlock=()=>{start();if(ac?.state==='suspended')ac.resume()}

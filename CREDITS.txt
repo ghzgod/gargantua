@@ -64,8 +64,8 @@ are adjusted for the display. Planet surfaces and the disk are procedural.
 SOUND
 
 TARS speaks original dialogue rendered locally
-using Piper en_US-john-medium, trained on public-domain audiobook material.
-https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/john/medium
+using the Kokoro-82M text to speech model, voice am_onyx, Apache License 2.0.
+https://huggingface.co/hexgrad/Kokoro-82M
 The organ score, propulsion noise, cabin ambience and effects use Web Audio.
 There are no film recordings or soundtrack samples.
 
