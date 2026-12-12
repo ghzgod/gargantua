@@ -3,7 +3,9 @@ import {makeSky} from './sky'
 import coast from './coast.glsl'
 import * as T from 'three'
 import ray from './ray.glsl'
-import light from './light.glsl'
+import lightSource from './light.glsl'
+import {blackbodyGLSL,fluxNorm} from './disk'
+const light=lightSource.replace('//BLACKBODY',blackbodyGLSL)
 export const V=(...a)=>new T.Vector3(...a),clamp=T.MathUtils.clamp;
 export const horizon=a=>1+Math.sqrt(1-a*a)
 export function isco(a){
@@ -35,7 +37,7 @@ export function flightRenderer(canvas){
   let m=new T.ShaderMaterial({glslVersion:T.GLSL3,vertexShader,fragmentShader,uniforms,depthWrite:false,depthTest:false})
   let mesh=new T.Mesh(new T.PlaneGeometry(2,2),m);mesh.frustumCulled=false;return mesh
  }
- let trace=quad(ray),shade=quad(light,{disks:map.textures[0],skies:map.textures[1],galaxy,stars:field,grit})
+ let trace=quad(ray),shade=quad(light,{disks:map.textures[0],skies:map.textures[1],galaxy,stars:field,grit,norm:1,brightness:9})
  let home=new T.Matrix3().setFromMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(-.114,.072,-.145,'ZXY'))).transpose()
  let cached=quad(coast,{home,wide,field,exposure:1})
  let blur=quad(`in vec2 uv0;out vec4 color;uniform sampler2D src;uniform vec2 shift;
@@ -51,11 +53,14 @@ export function flightRenderer(canvas){
   vec3 x=texture(src,uv0).rgb;
   vec3 sharp=x-texture(b0,uv0).rgb;
   vec3 haze=texture(b0,uv0).rgb*.09+texture(b1,uv0).rgb*.08+texture(b2,uv0).rgb*.1+texture(b3,uv0).rgb*.12+texture(b4,uv0).rgb*.14+texture(b5,uv0).rgb*.17;
-  x=max(x+.15*sharp,0.)+max(haze-vec3(.006),vec3(0.))*vec3(.53,.43,.33)*smoothstep(.018,.125,haze.r);
-  x=1.-exp(-x*exposure);
-  x=pow(x,vec3(.58))*vec3(1.,.995,.98)+vec3(.012,.019,.036);
-  x*=1.-.56*dot(uv0-.5,uv0-.5);
-  color=vec4(x+(texture(grit,gl_FragCoord.xy/512.).r-.5)*.016,1.);
+  x=max(x+.15*sharp,0.)+haze*.35;
+  // ACES filmic fit, then the sRGB transfer curve
+  x=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*(x*exposure/.6);
+  x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081);
+  x=clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*x,0.,1.);
+  x*=1.-.3*dot(uv0-.5,uv0-.5);
+  x=mix(1.055*pow(x,vec3(1./2.4))-.055,x*12.92,vec3(lessThanEqual(x,vec3(.0031308))));
+  color=vec4(x+(texture(grit,gl_FragCoord.xy/512.).r-.5)*.008,1.);
  }`,{src:rgb.texture,grit,exposure:1.04,...Object.fromEntries(mips.map((m,i)=>['b'+i,m[1].texture]))})
  let profile='adaptive',active='Initializing',W,H,prev='',last=0,scale=slow?.34:.95
  function resize(){
@@ -102,6 +107,7 @@ export function flightRenderer(canvas){
   let change=key!==prev
   stable=change?0:stable+1
   let refine=stable===2&&!low&&!ultra
+  shade.material.uniforms.norm.value=fluxNorm(a)
   let u=common;u.a.value=a;u.inner.value=isco(a);u.r0.value=r;u.time.value=t;u.elev.value=el
   if(change||refine||force){
    let k=refine||force?Math.min(1.,(slow?900:2300)/W):ultra?1:slow?Math.min(.4,scale):fraction
