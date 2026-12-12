@@ -38,8 +38,11 @@ export function audio(){
   let src=ac.createBufferSource();src.buffer=buffer;src.loop=true;src.connect(filter(f,q,type,g));src.start()
  }
  function start(){
-  if(!window.AudioContext||started)return
-  ac=new AudioContext();started=true
+  const Context=window.AudioContext||window.webkitAudioContext
+  if(!Context||started)return
+  // Play through the iPhone ring/silent switch like a media app.
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+  ac=new Context();started=true
   master=gain(s.muted?0:s.volume,ac.destination)
   floor=gain(.036);motor=gain(.001);score=gain(s.music)
   tone(47,floor);tone(48.4,floor);tone(83.2,gain(.008))
@@ -56,7 +59,7 @@ export function audio(){
   let colour=voiceChain(ac);pan.connect(colour.input);colour.output.connect(master)
   load()
  }
- s.unlock=()=>{start();if(ac?.state==='suspended')ac.resume()}
+ s.unlock=()=>{start();if(ac&&ac.state!=='running')ac.resume().catch(()=>{})}
  s.retry=()=>{s.unlock();if(!s.ready)load()}
  s.pause=flag=>{if(!ac)return;if(flag)ac.suspend();else ac.resume()}
  let automatic=false
