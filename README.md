@@ -1,0 +1,376 @@
+# Gargantua
+
+Fly the Ranger, explore Endurance and survey the Gargantua system. The first
+key press or click enables audio. Use a phone, tablet or desktop browser with WebGL 2 and graphics
+acceleration. On slower devices select Economy in Settings. WebGPU uses a secure context or localhost.
+
+## Play
+
+Use Flight menu in the top right and choose Credits & downloads.
+Save offline game downloads Gargantua.html. Open it directly in a modern desktop browser.
+Download source saves the editable project and a standalone copy.
+The square-corners button beside Pause toggles fullscreen on supported browsers.
+Press H to hide instruments. Use H again or tap the small restore label.
+If you are using the source archive, extract it, open a terminal in its
+Gargantua folder and run the following command.
+
+    python3 -m http.server 3000 --bind 127.0.0.1
+
+Then open http://localhost:3000/. The compiled game and assets are included.
+There are no external services or accounts to configure.
+
+## Touch controls
+
+Rotate the phone for a wider view, or fly in portrait. Open Flight menu and select Controls.
+Use the four camera icons at the top for cockpit, chase, free and mounted
+views. Tap the last icon repeatedly to cycle through the mounts.
+
+| Gesture | Result |
+| --- | --- |
+| Move the left stick | Steer while seated, move on foot or move the free camera in space |
+| Drag the scene | Look around the cockpit or turn on foot. Tap Face forward to recenter while seated |
+| Hold Main or Reverse | Forward or reverse thrust |
+| Hold a curved arrow | Roll in space or bank in the atmosphere |
+| Hold Lift | Climb vertically |
+| Slide from Main onto Lift | Keep forward power and add lift with one thumb. Slide back to Main for forward power alone |
+| Double-tap Lift | Hold altitude. Press Lift again to climb |
+| Hold Brake or Drag | Brake or add aerodynamic drag |
+| Tap Gear | Extend or retract the landing gear |
+| Tap Fine near Endurance | Toggle precision thrust |
+| Tap RCS near Endurance | Switch the stick to lateral and vertical translation. Tap again to steer |
+| Hold Run and move the stick | Move faster outdoors or along the station ring |
+| Tap Jump outdoors | Jump in local gravity |
+
+Touch controls appear on touch devices and narrow windows. On a phone,
+use Map to select a destination and TARS to choose assisted flight.
+Tap Leave seat and walk aft to exit. Walk back to the seat to sit down.
+If you see a key in the instructions, tap the corresponding action on screen.
+
+## Flight
+
+| Control | Action |
+| --- | --- |
+| C | Cycle cockpit, chase, free cam and three mounted views, plus docking and underside views in space. On foot, cycle helmet, third person and free cam |
+| 1, 2, 3 | Cockpit, chase, free camera |
+| 4, 5, 6 | Ranger wing, aft, nose or Endurance rim, berth, drives |
+| I | Start or shut down the Ranger when landed or in free flight |
+| W, S, Shift | Forward thrust, reverse thrust, boost |
+| Arrows or drag | Pitch and yaw |
+| A, D | Roll or strafe on foot |
+| 7 | Watch the seals and hooks during docking |
+| 8 | Inspect the sealed underside port in space |
+| T | Toggle autopilot or select a task |
+| Space | Lift in local flight, jump on foot, brake in space or restart after signal loss |
+| Double-tap Space | Engage altitude hold in local flight |
+| B | Brake and arrest sink in local flight, or show the deck map aboard Endurance |
+| L | Extend or retract the landing gear |
+| Z | Add aerodynamic drag or use precision thrust near a docking port |
+| J, K, U, N | Left, right, up and down translation near the port |
+| Drag in cockpit | Look around from a pilot seat |
+| V or double-click | Recenter the seated view |
+| F | Stand up or take the pilot seat |
+| WASD, drag, Shift | Walk, look around and run |
+| G, E | System map, TARS |
+| Q, X | Planet scan, contextual action |
+| M, H | Mute sound, hide instruments |
+| Esc, / | Pause, controls |
+
+## Rendezvous
+
+Press E and choose Fly to Endurance and dock, or use G, Endurance, Auto dock.
+Allow about 2 minutes 9 seconds from the default start through pressure equalization at 1×.
+Open the time control to choose a speed. At 16× the same maneuver takes about 8 seconds.
+Use 1× to watch the initial burn. Press F or tap Leave seat while TARS flies.
+Walking and looking around leave the course active. Return to the pilot seat and use F to sit.
+
+| Phase | What to look for |
+| --- | --- |
+| Alignment | TARS turns toward the staging point and cancels existing drift. |
+| Acceleration | TARS commands W and Boost. The rear engines light and spool up to 100%. |
+| Coast | Long approaches reach the 100.8 m/s local speed limit. The HUD shows coasting and the time until braking. |
+| Braking | Reverse thrust stops the Ranger about 90 m short of the contact point. |
+| Spin match | The aft collar turns toward Endurance. Spin synchronization begins about 43 s after departure and takes 24 s. |
+| Final approach | Translation jets control alignment. Closure slows to 0.115 m/s for the last 75 cm. |
+
+At the standard start, docking consumes about half the Ranger’s tank.
+Range, drift, available fuel, the ring and braking distance constrain the burn.
+Very short maneuvers may use just the reaction control system (RCS).
+A full-power translation jet provides much less acceleration than a main engine.
+
+Press 7 to watch the jaws close. After contact the hooks
+engage in sequence, the collar tightens and pressure equalizes. These 12 seconds
+are included in the estimate. The hatch stays locked until this finishes.
+
+For a manual approach use S in short pulses to back toward the port. D rolls
+in the direction of the ring. A counters it. The station spins at 5.6 rpm.
+Aim for less than 0.15 m/s closing speed, 22 cm lateral offset, 4 degrees
+of aim error, 6 degrees of roll error and 2 degrees per second of spin error.
+A missed latch keeps the hatch closed and pushes the Ranger away.
+
+After docking you remain in the Ranger. Press F to stand and walk down
+the aisle with W. Continue through the round aft opening and along the
+hub passage to Command. B displays a diagram. F at the pilot station
+takes the helm. Retrace the passage and sit in the Ranger to undock.
+The aft adapter sits on the closed loading hatch. It retracts for ramp
+access on the surface. The other circular hatch is in the airlock floor.
+Press 8 outside or look down while walking aft to see its two faces.
+It stays sealed. Use the aft port to transfer to Endurance.
+
+The Ranger is attached ahead of the hub, with its aft hatch facing the ring.
+The ring and Ranger exhausts point in the same direction. 2 shows a rear
+quarter view. Use arrows to aim and A/D to trim the spin. The end of each
+roll input returns the spin rate to its nominal value. The chase camera
+follows pitch and yaw while leaving axial spin visible. Free camera controls
+move the camera alone. Use C to return to a piloting view.
+
+## Expeditions
+
+Press G, choose a destination and select Plan flight. TARS compares direct
+flight with available gravity assists. The estimate includes docking, both
+powered legs for a flyby and braking into orbit. Each craft has its own tank.
+TARS checks both before departure. A faster exit from a flyby can still
+mean a longer trip and more fuel overall. The Ranger docks first, then
+Endurance takes over. Deploy the Ranger in orbit to reach the surface.
+
+During docking, transfers and scenic orbits, choose 1×, 2×, 4×, 8× or
+16× above the flight view. A manual override returns the clock to 1×.
+After you release the controls TARS offers to replan from your new
+position or cancel. Free camera movement leaves autopilot engaged.
+The scenic orbit circles a nearby planet or, in open space, Gargantua.
+
+Normal transfers on the system map run on ship time. The estimated flight
+can take days. Crew sleep is optional during interplanetary flight only.
+With local browser storage enabled, refresh resumes the latest frame, including
+the camera, clocks, position, fuel, walking, current course, gear, damage,
+pressure, oxygen, surface weather, time speed, audio and graphics preferences.
+The simulation waits for assets to load. Reopening an active interplanetary cruise
+after closing the tab allows travel at 1× while away. Held buttons are released.
+Use one tab per game. Saves belong to the browser and site or local file,
+so downloading the game does not transfer your progress. Private browsing,
+disabled storage and restrictions on file URLs may prevent persistence.
+Use Flight settings and Restart flight for a fresh mission.
+
+### Collision and pressure
+
+A failed latch at low speed separates the ships. Hitting a rotating module,
+spine, central hub or port at speed damages the sections in contact. Select
+the damage readout to see the affected locations, integrity, pressure, station
+rotation and drift. An off-center impulse changes angular momentum. The ring
+can wobble around its new axis. Leaks vent gas, adding recoil as pressure falls.
+Pressure is tracked separately in each isolated volume. The exposed engines
+and wings have no pressurized cabin volume. An engine hit can reduce thrust.
+
+A survivable impact leaves you in control. A catastrophic breach ejects the
+suited pilot. Use arrows or the touch stick to look around as you drift.
+The three-minute emergency oxygen reserve is a gameplay setting. The impact
+model uses approximate hull bounds, simplified masses and an isothermal gas
+model. The debris uses detached parts and triangles of the rendered vessels.
+The flash and vent effects are simulated light and gas.
+
+### Atmosphere and surface
+
+In orbit, choose guided or manual descent from the arrival prompt. You can also stay in orbit. Fly manually from orbit or ask
+TARS to guide you. W builds forward thrust. Watch the entry bands and use
+B to slow before the cloud deck. Keep room to brake. At 100 m/s downward,
+even 17 m/s² of net upward acceleration needs about 294 metres to arrest
+the descent without drag. Steer between the shelves on Mann’s Planet.
+T hands control back without ordering an ascent. E opens the TARS panel
+with sensor readings and assisted flight commands.
+
+Hold Space to apply vertical thrust. Combine it with W to build speed.
+Look for the forward flight indicator before easing off Space. Pitch up
+to flare and use Z for extra drag. The lifting body needs power and airspeed
+to sustain flight. Without power it loses altitude. Double-tap Space to
+hold height. Yaw with left and right arrows. Press Space again to resume
+manual lift. Release movement controls in a hold to brake drift. Allow stopping distance near terrain. Hover consumes fuel. Keep wings level for touchdown.
+
+| Contact | Maximum sink | Maximum ground speed |
+| --- | --- | --- |
+| Gear retracted | 2.4 m/s | 7 m/s |
+| Gear fully extended | 5 m/s | 13 m/s |
+
+Normal touchdown leaves the engines idling. I shuts them down or starts
+them. F leaves the seat and opens the ramp. Walk down the aisle and out
+the back. C changes view. Press Space to jump. TARS surveys independently.
+Use E to ask him to follow, hold, return or take samples. X collects the
+amber sensor. Walk back up the ramp, through the cabin to the front seats
+and press F. Wait for the crew and seal before takeoff.
+
+### Surviving Miller’s Planet
+
+The wave train follows the ship clock even while off-world. The local
+period is 250 seconds. Arriving near a wave can leave very little time.
+On Miller, one local hour equals seven Earth years at the surface. Both clocks
+remain visible on the HUD. A flooded Ranger slides down the incoming face with
+no engine power. Recovery controls appear only when their action is available.
+Mann has frozen cloud shelves. Mann and Edmunds have no timed fatal weather.
+Crashes and high-speed ground impacts can still end a flight.
+
+1. Return to your seat and seal the hatch before the wave hits. Watch the
+   height and speed as the Ranger rises, pitches over and slides down.
+2. When the hull settles, press X to open the drains. Wait for gravity
+   drainage to finish. Residual water needs pressure pulses.
+3. Press X once per pulse. Wait for full pressure between pulses. Each
+   valve opening spends 0.75 percentage points of propellant. Short
+   intervals can waste gas without removing much water.
+4. When the intakes read dry, wait for at least 78% pressure. Press X to ignite. Wait for
+   the engines to stabilize. Hold Space to lift off or use E to request
+   a guided ascent. Another wave can flood the engines again.
+
+## Survey
+
+Visit Miller’s Planet, Mann’s Planet, Edmunds’ Planet and the wormhole.
+Use Q for scans or collect the surface sensors. Hold position for three seconds
+to finish scanning. Return all four scans to Endurance.
+
+### Wormhole and Solar System
+
+Open G, select Wormhole and plan a flight. Endurance completes the long journey.
+At the mouth, aim at the center and hold W, or press X for TARS to fly through.
+TARS can also fly back through the same throat. Manual control preserves your
+exit speed, so brake if you want to linger near Saturn. The 1 km throat radius
+comes from James, von Tunzelmann, Franklin and Thorne, Visualizing Interstellar’s
+Wormhole (https://arxiv.org/abs/1502.03809). The lens effect and crossing
+geometry are simplified. Saturn appears at an illustrative distance of 180,000 km.
+
+Use G or Planet telescope on the Saturn side to see all eight planets.
+Drag to turn the globe and select Exit telescope to return to flight.
+The planets are observation only. The maps, lighting and cloud layers
+illustrate planetary features. They do not represent a live sky or ephemeris.
+
+## Simulation
+
+Settings identifies the active sky renderer. Adaptive adjusts tracing to frame
+times. Economy lowers rendering resolution. Ultra increases the pixel budget,
+uses finer ray steps, 2048-pixel ship shadow maps and extra ocean reflections.
+The settings page shows the current drawing resolution. Device caps still apply. Switch back to Adaptive if you experience slow controls.
+On compatible hardware starfield
+runs the WebGPU sky passes, including numerical Kerr photon tracing, temporal
+accumulation, sharpening and bloom. Three.js draws the vessels, interiors and
+worlds in WebGL 2. The WebGL sky solver uses the same photon equations with
+separate geometry and lighting passes. Software graphics normally reproject
+a precomputed sky for the default spin. Devices without renderable floating
+point textures use the cache if WebGPU is unavailable. WebGL 2 is required
+for the flight layer.
+
+Long courses use a fixed route with 2 g proper acceleration and midpoint
+braking. Destinations stay fixed in the chart frame. Coasting uses a simplified,
+central force model with the prograde Kerr circular frequency.
+This is a fictional propulsion model. TARS uses a 4 t Ranger tank and
+a 100 t Endurance tank. The Ranger docking estimate depends on changes in
+speed and maneuver time. Endurance uses a 100 t dry mass and an effective
+exhaust speed of 185,000 km/s. Flybys use a patched-conic estimate with
+assumed planetary velocities and an 8.8 km/s excess speed. The speed change
+is applied at the encounter between two modeled legs. These estimates do
+not propagate a moving planetary system or price every course correction.
+The route excludes landing and the return trip. A resumed course starts
+a new estimate from the current position. Docking uses a separate local meter scale. The three local flight zones use effective
+radii of 12, 13.5 and 14.7 km. At 1,800 m the game switches coordinate
+frames inside a shared cloud layer. It carries the ship’s pose, altitude
+and velocity into local flight. The dry landing sites have a limited flat
+approach area. The 1.13 km nominal breaker is a traveling analytic profile.
+Five probes drive buoyancy and attitude. Gravity projected onto the
+slope, horizontal flow and drag drive hull motion. Seven short waves use
+finite-depth dispersion. A 128 by 128 shallow-water grid adds local wakes.
+The breaker does not resolve three-dimensional fluid flow or hull damage.
+The game assumes 1.30 g on Miller, 0.80 g on Mann and 1 g on Edmunds. The buoyancy model, purge cost and ignition sequence are gameplay
+approximations. Oxygen is an oxidizer, and the game counts its use against
+the combined propellant reserve. The approximate clocks, wave timing,
+spin matching, six capture hooks and pressure sequence are game models.
+
+To try the one-way cinematic descent use G, Gargantua and Cross horizon.
+If docked, both vessels descend together. During inward free fall near the
+horizon the game aligns the nose with the center. Crossing is irreversible.
+The blackout and eight seconds of tidal stretching represent signal loss
+and destruction in compressed time. Gravity alone would not steer a spacecraft
+this way, and a supermassive black hole need not tear a craft apart at the
+horizon. The view is an artistic treatment of the event.
+
+The helmeted suit uses a skeleton, weighted fabric, a procedural gait
+and leg inverse kinematics. Foot placement samples the ground and ramp.
+There is no full cloth or muscle simulation.
+
+The interiors are reconstructions. The displays change during flight.
+Individual switches and analog dials are decorative. Endurance movement
+uses a standing collision footprint against the rendered room solids.
+The cabin uses a stabilized frame. Interior paths simplify the exterior
+geometry and the change in gravity along the spoke.
+
+## Rendering budget
+
+The game prepares terrain during entry. On the surface the main loop
+skips orbital updates and sky tracing, retires the sky history and bloom
+buffers and drops the station and its detailed deck collision mesh. It
+keeps shared assets, sky source images and compiled pipelines available.
+On ascent it rebuilds the station and releases terrain buffers when clear.
+Adaptive and Economy also adjust the surface drawing resolution.
+
+## Development
+
+Use Node.js 20 or later, npm and Python 3. Run npm ci, then npm test and
+npm run package. This builds dist, the standalone HTML and the source ZIP.
+Run npm start after building to serve dist locally. Gameplay modules are in src. The two
+light solvers are src/kerr.wgsl and src/ray.glsl with src/light.glsl.
+See CREDITS.txt for provenance and license texts. This personal build includes
+supplied meshes whose redistribution terms have not been verified.
+
+## Build checklist
+
+- [x] Keep all three graphics descriptions on one line and preserve the position of the flight settings when changing presets.
+- [x] Add an expandable Flight menu, time selector, fullscreen button and HUD restore label.
+- [x] Restore offline game and source downloads in the hosted credits panel.
+- [x] Save manual and automatic flight, pressure, damage, surface state and camera locally.
+- [x] Change drawing resolution, ray steps, shadows and water with the quality preset.
+- [x] Use available boost, then brake and synchronize with the ring before final capture.
+- [x] Keep cockpit seating and the arrival prompt usable while TARS flies.
+- [x] Maintain VTOL across atmosphere boundaries and show both clocks on the surface.
+- [x] Keep one moving wave train, use an unpowered slide and gate X by recovery state.
+- [x] Remove timed deaths on dry planets and check extended surface stays.
+- [x] Cross the wormhole manually or with TARS and observe all eight Solar System planets.
+- [x] Break off model pieces, track pressure per compartment, apply recoil and simulate emergency oxygen.
+
+- [x] Add a touch stick, multi-touch thrust and lift, gear, braking, roll, docking trim, camera control and EVA actions. Check phone layouts in Chromium emulation.
+- [x] Rework the supplied Ranger hull, close the aft underside and attach all four lift nozzles.
+- [x] Use common attitude and translation inputs for manual and assisted docking, with thrust, RCS and coast indicators.
+- [x] Watch both collar faces and capture hooks on camera 7. Stay seated in the Ranger after docking.
+- [x] Walk the connecting passage in both directions. Let the pilot look around and return to forward view.
+- [x] Offer fuel comparisons, time controls and a nonblocking course prompt.
+- [x] Support manual atmospheric entry and reversal, hazard guidance, independent VTOL and main power, altitude hold, air braking and manual gear.
+- [x] Retain engine state on routine touchdown. Provide a separate manual pressure and ignition sequence after flooding.
+- [x] Track Miller’s wave train on mission time. Connect tide motion to hull position and rotation.
+- [x] Show sensor readings, suppress return calls inside the cabin and separate robot field tasks from player movement.
+- [x] Exercise lifting, coasting, docking, walking, landing, recovery and hazard cases in the simulation checks.
+- [x] Compare the default TARS burn to manual W input and test throttle continuity after reloading the flight.
+- [x] Inspect the visible cabin, seat and pressure door features in the supplied stills. Rebuild the paired side windows, seat bolsters, stitching and control plates. Move the seated camera with the chair.
+- [x] Register the floor hatch to the ventral collar. Check opposite normals, center lines, rim coverage and the walkable path past the sealed hatch.
+- [x] Fit and test the traveling wave profile against laboratory measurements. Test the separate hull response, drainage, oxygen pulses, failed ignition and relaunch in the game.
+
+## What the measurements establish
+
+The uploaded Ranger mesh has 25,846 triangles. Scaling its length to
+18.50 m gives a mesh width of 9.796 m. Both floor hatch faces sit 5.56 m
+aft of the model origin, 0.251 m apart. The opposing aft seal planes
+meet at a 15 m center separation. These are measurements of the game.
+The visual review used stills 19, 21–23, 26, 32, 40–41 and 47 for cabin,
+silhouette, seating and hatch details. Exact production dimensions, hidden
+surfaces and one-to-one instrument positions remain unverified.
+
+For Miller’s Planet, src/measurements.js compares the wave shape with 299
+samples of a breaking solitary wave from NOAA’s Synolakis benchmark.
+The comparison aligns the measured crest position and amplitude in each
+frame. Error is root mean square deviation as a percentage of peak height.
+
+| Dimensionless time | Samples | Previous shape | Revised shape |
+| --- | --- | --- | --- |
+| 15, used to fit widths | 82 | 14.65% | 1.95% |
+| 20 | 67 | 17.61% | 10.26% |
+| 25 | 73 | 39.44% | 30.08% |
+| 30 | 77 | 27.78% | 16.85% |
+
+The largest mismatch occurs as water runs up the beach. The model uses
+the crest displacement between times 15 and 20 to set the travel speed.
+The test suite also runs a separate one-dimensional shallow-water solver
+against the four snapshots. That solver runs only during testing.
+The game scales height and horizontal length independently for the scene.
+The benchmark cannot verify kilometre-scale breaking waves, pressure on
+the Ranger, or the real motion of a spacecraft riding a wave.

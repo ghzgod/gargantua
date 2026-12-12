@@ -1,0 +1,709 @@
+import {structureHit,collide,drift,pressureStep} from './impacts'
+import {actuate,aimInputs,dockInputs,portMotion} from './controls'
+import {engineStep} from './power'
+import {entryInputs,approachPlanet,altitude,frame} from './approach'
+import {rendezvous,approach,spinRamp,sealTime,contactRange,receiver,rangerFace} from './rendezvous'
+import {route,travel,flightPower,burnCost,dockCost,assistRoute} from './transfers'
+import {beginLanding,surfaceStep} from './landing'
+import {coast,velocity,orbitalFrame} from './orbit'
+import {rangerEye,commandEye,transom} from './airframe'
+import {nodes,roomAt} from './layout'
+import * as T from 'three'
+import {V,horizon,isco,clamp} from './render'
+const TAU=Math.PI*2
+export const Q=()=>new T.Quaternion(),euler=(x,y,z,order='YXZ')=>Q().setFromEuler(new T.Euler(x,y,z,order))
+export const look=(dir,up=V(0,1,0))=>Q().setFromRotationMatrix(new T.Matrix4().lookAt(V(),dir,up))
+const aft=euler(0,Math.PI,0)
+export const homeQ=euler(-.125,.072,-.145,'ZXY')
+const axes=euler(-.09,0,0).multiply(homeQ)
+export const up=V(0,1,0).applyQuaternion(axes.clone().invert())
+const start=V(0,0,29).applyQuaternion(homeQ.clone().invert())
+export const U=840,spinRate=TAU*5.6/60
+const stationOffset=V(466,-44,-810).divideScalar(U)
+export const portQ=look(stationOffset),port=V(0,0,1).applyQuaternion(portQ)
+export const solarNames=['Mercury','Venus','Earth','Mars','Jupiter','Saturn','Uranus','Neptune']
+export const destinations=[
+ ['Gargantua','Kerr black hole','A hundred million solar masses. Survey the lensing arcs from a stable orbit, or take the guided tour.'],
+ ['Endurance','Interstellar craft','Match the rotating port to dock, refuel and deliver your surveys. Automatic docking is available.'],
+ ['Miller’s Planet','Ocean world','Water from horizon to horizon. Scan the giant tidal fronts from above the cloud layer.'],
+ ['Mann’s Planet','Frozen world','An atmosphere of suspended ice. Map fractures in the luminous blue cloud deck.'],
+ ['Edmunds’ Planet','Rocky world','Iron-rich highlands and silicate deserts. Scan the surface for possible landing sites.'],
+ ['Wormhole','The Passage','A spherical window to the rings of Saturn. Record its gravitational signature and travel through.']
+]
+export const secs=n=>[Math.floor(n/3600),Math.floor(n/60)%60,Math.floor(n)%60].map(v=>String(v).padStart(2,'0')).join(':')
+const coord=(r,phi,y)=>V(r*Math.sin(phi),r*y,r*Math.cos(phi)).applyQuaternion(axes.clone().invert())
+export const radii=[0,26/U,.34,.82,1.14,1000/U]
+export function targets(t,spin){
+ const positions=[V(),start.clone().add(stationOffset),coord(10.3,-1.11,.34),coord(20,1.45,-.08),coord(40,-.85,.13),coord(61,1.78,-.04)]
+ // Fixed positions in the navigation frame during long transfer burns.
+ return positions
+}
+// The fictional Miller ratio is prescribed, independent of the enlarged
+// map radius. Blend into it on entry and reverse that path on departure.
+export const millerRate=7*365.25*24
+export function timeRate(r,a){
+ let z=Math.max(isco(a),r)
+ let orbit=(1+a/z**1.5)/Math.sqrt(Math.max(.0000001,1-3/z+2*a/z**1.5))
+ return Math.min(61362,orbit*(z-horizon(a))/Math.max(.000001,Math.min(z,r)-horizon(a)))
+}
+export function orbital(r,a){
+ return {speed:299792.458*r/(r**1.5+a),period:TAU*492.55*(r**1.5+a),rate:timeRate(r,a)}
+}
+export class Flight{
+ constructor(say=()=>{}){
+  this.say=say;this.spin=.94;this.reset()
+ }
+ reset(){
+  Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,gateZone:false,scope:-1,precision:false,liftAxis:null,innerDoor:0,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),endFuel:100,warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,fuel:100,local:0,far:0,t:0,auto:null,fall:0,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
+  this.updateEnvironment()
+ }
+ updateEnvironment(){
+  this.r=this.pos.length()
+  if(!this.frame||this.frame.spin!==this.spin||this.auto||this.docked||this.vel.lengthSq()===0&&this.r>isco(this.spin))this.frame=orbitalFrame(this.pos,up,this.spin)
+  this.speed=this.auto?.curve?this.auto.kps||0:this.sol||this.gateZone?this.vel.length()*U/1000:velocity(this.pos,this.vel,this.frame)
+  this.body=targets(this.t,this.spin)
+  if(this.carrier){
+   this.anchor=this.pos.clone();this.mount.copy(this.q).multiply(aft);this.stationSol=this.sol
+  }
+  if(this.anchor)this.body[1]=this.anchor
+  this.dockAxis.set(0,0,1).applyQuaternion(this.mount)
+  this.roll=this.t*spinRate+this.spinBias
+  this.stationQ=this.mount.clone().multiply(euler(0,0,this.roll))
+  this.updatePort()
+  this.arrival=0
+  for(let i=2;i<=5;i++)if(this.pos.distanceTo(this.body[i])<radii[i]*5.4)this.arrival=i
+  if(this.arrival===5&&!this.auto||this.sol)this.gateZone=true
+  if(this.gateZone&&this.pos.distanceTo(this.body[5])*U<12000)this.arrival=5
+  this.altitude=this.arrival>=2&&this.arrival<=4?altitude(this,this.arrival,radii[this.arrival]):null
+  this.rate=this.sol?1:timeRate(this.r,this.spin)
+  if(!this.sol&&this.arrival===2&&!this.linked&&!this.auto){
+   this.rate=T.MathUtils.lerp(millerRate,this.rate,T.MathUtils.smoothstep(this.altitude,1800,12000))
+  }
+ }
+ updatePort(){
+  let p=this.pos.clone().sub(this.body[1]),d=p.length()
+  this.range=this.carrier?Infinity:d*U
+  this.offset=p.clone().addScaledVector(this.dockAxis,-p.dot(this.dockAxis)).length()*U
+  this.closing= -p.normalize().dot(this.vel)*U
+  this.alignment=V(0,0,-1).applyQuaternion(this.q).angleTo(this.dockAxis)*180/Math.PI
+  this.phase=Math.acos(clamp(V(0,1,0).applyQuaternion(this.q).dot(V(0,1,0).applyQuaternion(this.stationQ)),-1,1))*180/Math.PI
+  this.spinError=Math.abs(this.omega.z+this.stationSpin)*180/Math.PI
+ }
+ sky(q,camPos=this.pos){
+  let p=camPos.clone().applyQuaternion(axes).normalize()
+  let el=Math.asin(clamp(p.y,-.998,.998))
+  let orient=euler(el,0,0).multiply(euler(0,-Math.atan2(p.x,p.z),0)).multiply(axes).multiply(q)
+  return [Math.max(horizon(this.spin)+.013,camPos.length()),this.spin,el,orient]
+ }
+ message(text,n=3){this.notification=text;this.until=this.t+n}
+ warn(id){if(!this.seen[id]){this.say(id);this.seen[id]=true}}
+ resumeSeat(){this.inRanger=true;this.seatMove=null;this.aboardWalk=this.walk=false;this.pitch=this.yaw=0;this.walkPos.set(...rangerEye)}
+ viewAs(i){
+  if(this.fall)return
+  if(this.walk&&this.view===1)this.aboardWalk=true
+  this.walk=i===1&&this.aboardWalk
+  if(!this.walk&&!this.aboardWalk)this.yaw=this.pitch=0
+  this.view=i
+  if(i===3){this.freePos.copy((this.carrier?V(32,26,82):V(6,6,23)).applyQuaternion(this.q)).addScaledVector(this.pos,U);this.freeQ.copy(this.q).multiply(this.carrier?euler(-.28,.37,0):euler(-.18,.19,0))}
+ }
+ board(){
+  if(!this.docked)return
+  this.carrier=true;this.docked=false;this.pos.copy(this.body[1]);this.q.copy(this.mount).multiply(aft)
+  this.omega.set(0,0,0);this.velocityHold();this.updateEnvironment()
+ }
+ velocityHold(){this.stopAuto(true);this.vel.set(0,0,0);this.thrust=0}
+ teleport(i){
+  if(!this.carrier||this.fall)return
+  this.inRanger=false;this.aboardWalk=this.walk=true;this.view=1
+  this.walkPos.copy(nodes[i]);this.walkPos.y=1.54;this.yaw=-i*Math.PI/6;this.pitch=-.042
+  this.deck=i
+  if(i===0)this.walkPos.z+=1.75
+  if(i===12){this.walkPos.z=1.32;this.yaw=0}
+ }
+ helm(){
+  if(!this.carrier||this.fall)return
+  this.inRanger=false;this.aboardWalk=this.walk=false;this.view=1;this.pitch=this.yaw=0
+  this.walkPos.set(...commandEye)
+ }
+ ranger(){
+  if(!this.carrier||this.fall)return
+  this.velocityHold();this.updateEnvironment()
+  this.carrier=false;this.docked=true;this.resumeSeat();this.viewAs(1)
+  this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U);this.q.copy(this.stationQ).multiply(aft)
+
+ }
+ get assisting(){
+  const s=this.surface
+  if(s)return !!(s.launchQueued||s.phase==='down'&&s.guided||s.phase==='up'&&!s.manualLift)
+  return !!(this.auto||this.guided||this.entry?.departing)
+ }
+ interrupt(){
+  const a=this.auto
+  if(!a)return
+  this.interrupted={...(a.next||{id:a.id,type:a.type,via:a.passed?0:a.via||0}),arc:a.arc*(1-a.elapsed/a.duration)||0,released:0}
+  this.until=0;this.warp=1;this.auto=null
+ }
+ // Moving around the pressure cabin never opens the exterior hatch.
+ get canStand(){
+  if(this.dead||this.eva||this.fall||this.aboardWalk||this.walk||this.seatMove)return false
+  if(this.surface)return this.assisting&&this.surface.phase!=='landed'&&!this.surface.impact
+  return !this.entry||this.assisting
+ }
+ get inPlanetOrbit(){
+  return this.linked&&this.arrival>=2&&this.arrival<=4&&!this.auto&&!this.sol&&!this.seal&&!this.interrupted&&!this.fall&&!this.dead
+ }
+ get offerEntry(){return this.inPlanetOrbit&&this.entryOffer===this.arrival}
+ get linked(){return this.docked||this.carrier}
+ get openPort(){return this.linked?T.MathUtils.smoothstep(this.t-this.securedAt,.12,1.81):0}
+ // Both decks exist in the same rotating frame. Across the gasket the
+ // coordinate axes reverse, while the world-space eye and direction stay put.
+ crossPort(){
+  const p=this.walkPos
+  p.x=-p.x;p.z=contactRange-p.z
+  this.inRanger=!this.inRanger
+  this.yaw+=this.inRanger?Math.PI:-Math.PI
+  this.deck=-1
+
+ }
+ walkRanger(v,dt){
+  const p=this.walkPos
+  const forward=p.z+v.z*dt*1.56,open=this.openPort>.99
+  const width=z=>z<2.34?.28:z<2.84?.53:z<7.56?.451:.32
+  p.x=clamp(p.x+v.x*dt*1.56,-width(p.z),width(p.z))
+  if(Math.abs(p.x)<=width(forward))p.z=clamp(forward,.88,open?9.5:this.innerDoor>=.6?transom-.36:2.79)
+  if(p.z>=rangerFace)this.crossPort()
+ }
+ seatChange(sit){
+  if(this.seatMove||this.fall||this.dead||this.surface?.out||(!sit&&!this.canStand))return
+  const r=this.inRanger
+  if(!sit)this.view=1
+  this.walk=this.aboardWalk=true
+  const chair=r?V(...rangerEye):V(...commandEye)
+  const aisle=r?V(0,1.575,1.47):V(0,1.54,-24.94)
+  this.seatMove={sit,time:0,chair,aisle:sit?this.walkPos.clone():aisle,yaw:sit?Math.atan2(Math.sin(this.yaw),Math.cos(this.yaw)):Math.PI,pitch:sit?this.pitch:-.079,start:sit?0:this.yaw,tilt:sit?0:this.pitch}
+  this.called=false
+ }
+ moveSeat(dt){
+  const m=this.seatMove
+  m.time+=dt
+  const s=T.MathUtils.smootherstep(m.time,0,1.32),t=m.sit?1-s:s
+  this.walkPos.lerpVectors(m.chair,m.aisle,t)
+  // Step around the Command headrest when getting up from the chair.
+  if(!this.inRanger){
+   const around=m.aisle.x<0?-1:1
+   this.walkPos.x+=around*.469*Math.sin(Math.PI*t)
+   this.walkPos.y+=.205*Math.sin(Math.PI*t)
+  }
+  if(this.inRanger)this.walkPos.x=T.MathUtils.lerp(m.chair.x,m.aisle.x,T.MathUtils.smoothstep(t,0,.53))
+  this.yaw=m.start+(m.yaw-m.start)*t;this.pitch=m.tilt+(m.pitch-m.tilt)*t
+  if(s===1){
+   this.seatMove=null
+   if(m.sit){
+    if(this.inRanger)this.resumeSeat()
+    else{if(this.docked)this.board();this.helm()}
+   }
+  }
+ }
+ walkDeck(v,dt,boost){
+  let p=this.walkPos,k=dt*(boost?5.8:2.55)/Math.max(1,v.length())
+  if(Math.abs(p.x)<1.02&&p.z>2.66)k=Math.min(k,dt*1.56)
+  if(this.deckMove)this.deckMove(p,k*v.x,k*v.z)
+  else p.addScaledVector(v,k)
+  this.deck=roomAt(p)
+ }
+ stopAuto(quiet=false){
+  if(this.auto&&!quiet)this.say('cancel')
+  this.auto=null;this.omega.set(0,0,0);this.translation.set(0,0,0)
+ }
+ plan(id,via=0){
+  if(id===1)return null
+  const from=this.carrier?this.pos:this.body[1]
+  const target=this.body[id]
+  const end=id===0?start:target.clone().addScaledVector(from.clone().sub(target).normalize(),radii[id]*3.26)
+  if(end.distanceTo(from)<.00001)return null
+  if(via&&via===id)return null
+  const p=via?assistRoute(from,end,up,this.body,radii,via):route(from,end,up)
+  if(!p)return null
+  const docking=this.carrier||this.docked?null:rendezvous(this.pos,this.body[1],this.dockAxis,U,false,this.vel,this.q,this.fuel)
+  p.rangerCost=docking?dockCost(docking):0;p.dockingTime=docking?.duration||0
+  p.cost=burnCost(this.endFuel,p.duration)
+  p.allowed=this.endFuel>=p.cost&&this.fuel>=p.rangerCost
+  return p
+ }
+ options(id){
+  const all=[0,2,3,4].map(v=>this.plan(id,v)).filter(Boolean)
+  return [all[0],...all.slice(1).sort((a,b)=>a.cost-b.cost)]
+ }
+ resume(){
+  const req=this.interrupted
+  this.interrupted=null
+  if(req){
+   this.go(req.id,req.type,req.via,true)
+   if(this.auto?.type==='tour'&&req.arc){
+    this.auto.arc=req.arc
+    this.auto.duration*=req.arc/TAU
+   }
+  }
+ }
+ startDescent(guided=true){
+  if(this.eva||this.surface||this.auto||this.sol||this.fall||this.arrival<2||this.arrival>4)return
+  if(this.engine!=='ready'){this.message('Press I to start engines before descent');return}
+  if(!this.inRanger||this.aboardWalk){this.message('Return through the hub to the Ranger pilot seat');return}
+  const view=this.view>=7?2:this.view
+  if(this.carrier)this.ranger()
+  if(this.docked){
+   this.undock(true)
+   if(view!==1)this.viewAs(view===3?2:view)
+  }
+  if(this.entry){this.entry.hold=null;this.entry.departing=false;this.entry.manualLift=false}
+  this.updateEnvironment()
+  this.resumeSeat();if(this.view===3)this.viewAs(2)
+  this.scan=0;this.omega.set(0,0,0);this.guided=guided
+  this.manualEntry=!guided
+  if(!guided)this.message('Manual entry · Aim at the planet and hold W')
+ }
+ localFrame(){return frame(this,this.arrival,radii[this.arrival])}
+ practice(id,orbit=false){
+  this.reset()
+  this.pos.copy(this.body[id]).addScaledVector(V(0,.15,1).normalize(),radii[id]*3.26)
+  this.anchor=this.pos.clone().add(stationOffset)
+  this.q.copy(look(this.body[id].clone().sub(this.pos)))
+  this.updateEnvironment();if(!orbit)beginLanding(this)
+ }
+ sleep(seconds=Infinity){
+  const a=this.auto
+  if(!a?.curve&&!((a?.legs||a?.type==='tour')&&Number.isFinite(seconds)))return
+  const remain=Math.min(a.duration-a.elapsed,seconds)
+  if(remain<=0)return
+  const n=Math.min(512,Math.ceil(remain))
+  for(let i=0;i<n&&this.auto===a;i++)this.step(Math.min(remain/n,a.duration-a.elapsed+.000001),{x:0,y:0,z:0,drive:0,side:0})
+  if(this.auto===a&&a.duration-a.elapsed<.001)this.step(.001,{})
+  this.updateEnvironment()
+  if(Number.isFinite(seconds)&&seconds>remain&&this.auto&&a!==this.auto)this.sleep(seconds-remain)
+ }
+ go(id,type='fly',via=0,resuming=false){
+  if(this.surface||this.seal||this.eva)return
+  if(type==='passage'){this.transit();return}
+  if(this.sol&&!(id===1&&this.stationSol)){this.message('Cross the wormhole to return to Gargantua');return}
+  if(this.engine!=='ready'){this.message('Press I to start engines before departure');return}
+  if(id===1&&this.auto?.id===1&&(type==='approach')===(this.auto.type==='approach'))return
+  if(!resuming&&this.arrival===id&&id>=2&&!this.auto&&!this.docked&&!via){this.message('Already in orbit');return}
+  if(this.fall>0)return
+  const transfer=id!==1&&type==='fly'
+  const selected=transfer?this.plan(id,via):null
+  if(transfer&&!selected){this.message('No transfer needed or flyby unavailable');return}
+  if(selected&&!selected.allowed){this.message('Insufficient propellant for this transfer',5);return}
+  this.interrupted=null;this.entryOffer=0;this.liftAxis=null
+  this.entry=null;this.guided=this.manualEntry=false
+  if(transfer&&!this.carrier){
+   if(!this.docked){
+    if(!this.auto?.legs||this.auto.type==='approach')this.go(1)
+    if(this.auto?.legs){this.auto.next={id,type,via};this.message('TARS · Docking before departure',5)}
+    return
+   }
+   this.board()
+  }
+  if(this.docked&&(type==='tour'||type==='dive'))this.board()
+  if(this.carrier&&id===1){this.message('Ranger already docked');return}
+  if(this.docked)this.undock(true)
+  // A transfer can be commanded remotely from the Ranger. Keep crew and camera in place.
+  this.gateZone=false;this.scope=-1
+  this.sol=id===1?this.stationSol:false
+  if(this.view===3)this.viewAs(2)
+  if(!this.carrier&&!this.aboardWalk)this.resumeSeat()
+  this.stopAuto(true);if(id!==1||selected)this.vel.set(0,0,0)
+  this.scan=0;this.thrust=0
+  const plan=selected
+  if(!plan&&id!==1&&type==='fly'){this.message('Already in orbit');return}
+  let duration=plan?.duration??(type==='tour'?orbital(Math.max(this.r,isco(this.spin)),this.spin).period:type==='dive'?14:Math.max(30,Math.sqrt(this.range)*1.23+24))
+  let a=this.auto={id,type,elapsed:0,duration,from:this.pos.clone(),fromQ:this.q.clone()}
+  if(id===1&&!plan){
+   Object.assign(a,rendezvous(this.pos,this.body[1],this.dockAxis,U,type==='approach',this.vel,this.q,this.fuel))
+   a.center=this.body[1].clone();a.portAttitude=this.mount.clone()
+   a.rangerCost=dockCost(a);a.startFuel=this.fuel
+   if(a.rangerCost>this.fuel){this.stopAuto(true);this.message('Insufficient Ranger fuel for rendezvous');return}
+  }
+  if(plan){Object.assign(a,plan);a.startFuel=this.endFuel;this.say('transfer');return}
+  if(type==='tour'){
+   const i=this.arrival
+   a.arc=TAU
+   a.center=V()
+   if(i>=2&&i<=4){
+    // Use full-size planet parameters to time the orbit, even on the scaled chart.
+    const r=[0,0,6340000,6400000,6371000][i]+Math.max(0,this.altitude)
+    a.duration=TAU*Math.sqrt(r**3/[0,0,5.12e14,3.54e14,3.99e14][i])
+    a.center.copy(this.body[i]);a.world=i
+   }
+   a.fromV=this.pos.clone().sub(a.center)
+   a.axis=orbitalFrame(a.fromV,up,this.spin).axis
+  }
+  if(a.world){this.message('Scenic orbit · '+destinations[a.world][0]);return}
+  this.say(type==='tour'?'tour':id===1?'auto':type==='dive'?'warn':id===0?'home':'auto')
+ }
+ undock(quiet=false){
+  this.entryOffer=0
+  const releasing=this.docked
+  this.docked=false
+  if(!releasing)this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,49/U)
+  this.vel.copy(this.dockAxis).multiplyScalar((releasing?.23:1.68)/U)
+  this.updateEnvironment()
+  if(!quiet)this.message('Ranger released')
+ }
+ // Both mouths share the same chart origin. Crossing maps the incoming
+ // normal onto the far side of the throat and preserves inertial velocity.
+ transit(){
+  if((this.arrival!==5&&!this.sol&&!this.gateZone)||this.auto||this.docked||this.seal||this.eva)return
+  if(this.engine!=='ready'){this.message('Start engines before transit');return}
+  this.scope=-1;this.interrupted=null
+  this.auto={type:'passage',id:5,elapsed:0,stage:'Line up',through:false}
+ }
+ flyGate(dt){
+  const a=this.auto
+  a.elapsed+=dt;a.boost=true
+  const to=this.body[5].clone().sub(this.pos),range=to.length()*U
+  const axis=to.normalize().multiplyScalar(a.through?-1:1)
+  const forward=V(0,0,-1).applyQuaternion(this.q)
+  const aim=Q().setFromUnitVectors(forward,axis).multiply(this.q)
+  const aligned=forward.dot(axis)>.998
+  const speed=this.vel.length()*U
+  const fuel=this.carrier?this.endFuel:this.fuel
+  if(!fuel){this.stopAuto(true);this.message('Propellant depleted');return}
+  const brake=(!aligned&&speed>.18)||a.through&&range>3100
+  const drive=!aligned||brake?0:a.through?0:speed<96?1:0
+  a.stage=brake?'Braking':!aligned?'Aligning':a.through?'Clearing throat':drive?'Accelerating':'Coasting'
+  actuate(this,dt,{...aimInputs(this,dt,aim),drive,boost:true,brake},false)
+  this.vel.addScaledVector(forward,dt*this.thrust*flightPower(true)/U)
+  if(brake)this.vel.multiplyScalar(Math.exp(-1.6*dt))
+  this.pos.addScaledVector(this.vel,dt)
+  if(this.carrier)this.endFuel=Math.max(0,fuel-burnCost(fuel,dt*(Math.abs(this.thrust)+Number(brake)),true))
+  else this.fuel=Math.max(0,fuel-dt*(Math.abs(this.thrust)+Number(brake))*1.38)
+  if(a.through&&brake&&speed<.1&&range>3099){
+   this.velocityHold();this.message(this.sol?'Saturn · G to view Solar System':'Gargantua system · Transit complete',6)
+  }
+ }
+ gateContact(before){
+  const origin=this.body[5],r=radii[5]
+  const n=before.clone().sub(origin),delta=this.pos.clone().sub(before)
+  const along=n.dot(delta),d2=delta.lengthSq()
+  if(along>=0||!d2||n.lengthSq()<r*r-1e-8)return
+  const discriminant=along*along-d2*(n.lengthSq()-r*r)
+  if(discriminant<=0)return
+  const u=(-along-Math.sqrt(discriminant))/d2
+  if(u<-.00001||u>1)return
+  n.addScaledVector(delta,u)
+  this.pos.addScaledVector(n,-2)
+  if(this.view===3)this.freePos.addScaledVector(n,-2*U)
+  this.sol=!this.sol;this.scope=-1;this.interrupted=null;this.frame=null;this.scan=0
+  if(this.sol)this.solarAxis=this.vel.clone().normalize()
+  this.solarUp=V(0,1,0).applyQuaternion(this.q)
+  this.crossing=this.t
+  if(this.auto?.type==='passage')this.auto.through=true
+  this.message(this.sol?'Solar System · Saturn rings':'Gargantua · Wormhole exit',5)
+  this.updateEnvironment()
+ }
+ autopilot(dt){
+  let a=this.auto,{type,id,duration,from,fromQ}=a
+  a.elapsed=Math.min(a.duration,a.elapsed+dt)
+  let u=clamp(a.elapsed/duration,0,1),v=u*u*(3-2*u),prev=this.pos.clone(),target=this.body[id]
+  let endQ=Q()
+  if(a.curve){
+   this.pos.copy(travel(a))
+   this.endFuel=Math.max(0,a.startFuel-burnCost(a.startFuel,a.elapsed))
+   endQ=id===1?this.mount.clone():id===0?Q():look(target.clone().sub(this.pos),up).multiply(euler(-.09,-.06,0))
+  }else if(type==='tour'){
+   const n=a.fromV.clone().applyAxisAngle(a.axis,a.arc*u)
+   this.pos.copy(n).add(a.center)
+   endQ=look(n.clone().negate(),a.axis).multiply(euler(-.13,.08,-.14*Math.sin(TAU*u)))
+   if(!a.world)for(let [i,line] of ['first','second','third','fourth','fifth'].entries())if(u>=(i+.5)/5&&(a.elapsed-dt)/duration<(i+.5)/5)this.say(line)
+  }else if(type==='dive'){
+   this.pos.copy(from).setLength(T.MathUtils.lerp(from.length(),.45,Math.pow(u,1.65)))
+   endQ=look(this.pos.clone().negate(),up)
+  }else if(id===1){
+   a.goal=approach(a)
+   if(this.momentum&&a.center){
+    // Aim at the moving hub. Correct for axis precession in the last
+    // alignment leg without imposing a spin on the whole transfer.
+    const delta=this.mount.clone().multiply(a.portAttitude.clone().invert())
+    const weight=T.MathUtils.smoothstep(a.elapsed-a.spinStart,-19,0)
+    a.goal.sub(a.center).applyQuaternion(Q().slerp(delta,weight)).add(this.body[1])
+    a.velocity.applyQuaternion(Q().slerp(delta,weight))
+   }
+   endQ.copy(this.mount)
+   // The Ranger faces away from the station. Synchronize both roll rate
+   // and phase at stand-off, then track the port throughout final braking.
+   if(type!=='approach'&&a.elapsed>=a.spinStart){
+    const t=clamp((a.elapsed-a.spinStart)/spinRamp,0,1)
+    const phase=this.roll+(a.spinStart+spinRamp-a.elapsed)*this.stationSpin
+    const correction=phase-.5*spinRamp*this.stationSpin
+    const roll=spinRamp*this.stationSpin*t**3*(1-.5*t)+Math.atan2(Math.sin(correction),Math.cos(correction))*t**3*(10+t*(-15+6*t))
+    endQ.multiply(euler(0,0,t===1?this.roll:roll))
+    if(t<1)a.stage='Matching spin'
+   }
+   endQ.multiply(aft)
+  }
+  const turn=clamp(a.elapsed/(a.legs?21:type==='tour'?Math.max(12,fromQ.angleTo(endQ)*38):6),0,1)
+  const aim=Q().slerpQuaternions(fromQ,endQ,turn*turn*(3-2*turn))
+  if(a.legs){
+   const line=a.cruise
+   if(line&&a.elapsed<=a.spinStart){
+    const toward=line.pointing||look(line.dir,Math.abs(line.dir.dot(up))>.97?V(1,0,0):up)
+    const source=fromQ
+    if(a.elapsed<=line.finish)aim.slerpQuaternions(source,toward,T.MathUtils.smoothstep(a.elapsed-line.turnStart,0,line.turnSeconds-.25))
+    else aim.slerpQuaternions(toward,endQ,T.MathUtils.smoothstep(a.elapsed-line.finish,0,Math.min(21,a.spinStart-line.finish)))
+   }
+   const input=dockInputs(this,dt,a,aim,U)
+   actuate(this,dt,input,true)
+   portMotion(this,dt,input,U)
+   if(a.drive===1)a.peakThrust=Math.max(a.peakThrust||0,this.thrust)
+   this.updatePort()
+   a.spinLocked=type!=='approach'&&a.elapsed>=a.spinStart+spinRamp&&this.spinError<.5&&this.phase<1&&this.alignment<1
+   if(a.spinLocked&&a.stage!=='Soft capture')a.stage='Spin locked'
+   if(type!=='approach'&&a.elapsed>=a.contact){
+    if(this.offset>=.22||this.alignment>=4||this.phase>=6||this.spinError>=2||Math.abs(this.range-contactRange)>.16||Math.abs(this.closing)>.15){
+     this.stopAuto(true);this.thrust=0;this.message('Capture missed · Reacquire port',5);return
+    }
+    this.seal=Math.max(.001,a.elapsed-a.contact)
+    a.stage='Capture hooks';a.rate=0;this.thrust=0;this.translation.set(0,0,0)
+   }
+  }else{
+   // Long-haul translation follows the analytic 2 g chart solution.
+   // The same rate limits and flight controls point the ship on live frames.
+   if(dt<=.4)actuate(this,dt,{...aimInputs(this,dt,aim),drive:a.curve?1:0,boost:!!a.curve},false)
+   else{this.q.copy(aim);this.omega.set(0,0,0);this.thrust=a.curve?1:0}
+   this.vel.subVectors(this.pos,prev).multiplyScalar(1/dt)
+  }
+  if(u>=1){
+   this.stopAuto(true);this.vel.set(0,0,0);this.thrust=0;this.frame=null
+   if(id===1&&a.curve){this.updateEnvironment();this.go(1,type)}
+   else if(id===1&&type!=='approach'){
+    this.lock()
+    if(a.next)this.go(a.next.id,a.next.type,a.next.via)
+   }
+   else if(id>=2&&id<=4){
+    if(a.curve&&this.linked){this.entryOffer=id;this.until=0}
+    else this.message(destinations[id][0]+' · Orbit established',5)
+   }
+   else this.say(type==='tour'?'endtour':id===5?'gate':'arrive')
+  }
+ }
+ lock(){
+  this.translation.set(0,0,0);this.seal=0;this.securedAt=this.t;this.docked=true;this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U);this.q.copy(this.stationQ).multiply(aft);this.omega.set(0,0,-this.stationSpin);this.thrust=0;this.vel.set(0,0,0);this.fuel=100
+  if(this.scans.length===4&&!this.won){this.won=true;this.message('Survey delivered  /  Mission complete',12)}
+  else this.message(this.aboardWalk?'Hard seal confirmed · Passage opening':'Hard seal confirmed · F to leave seat',5)
+ }
+ // Intersect the actual displacement with the horizon. A long step may
+ // enter and leave the sphere even if both endpoints are outside it.
+ captureHorizon(before){
+  if(this.sol||this.fall)return false
+  const h=horizon(this.spin),delta=this.pos.clone().sub(before)
+  if(before.length()>h+delta.length())return false
+  const a=delta.lengthSq(),b=before.dot(delta),c=before.lengthSq()-h*h
+  if(c>0){
+   const disc=b*b-a*c
+   if(a===0||disc<0||b>=0)return false
+   const hit=c/(-b+Math.sqrt(disc))
+   if(hit>1)return false
+   this.pos.copy(before).addScaledVector(delta,hit)
+  }else this.pos.copy(before)
+  if(this.pos.lengthSq()<1e-14)this.pos.set(0,0,.001)
+  this.velocityHold();this.fall=.001;this.alarm='';this.scan=0
+  this.docked=false;this.view=2;this.walk=false;this.aboardWalk=false
+  this.pitch=this.yaw=0;this.say('fall');this.updateEnvironment()
+  return true
+ }
+ faceInward(dt,strength){
+  const dir=this.pos.clone().normalize().negate()
+  const nose=V(0,0,-1).applyQuaternion(this.q)
+  const target=Q().setFromUnitVectors(nose,dir).multiply(this.q)
+  this.q.slerp(target,1-Math.exp(-dt*strength))
+ }
+ // Evaluate cabin input before all flight modes, including the capture
+ // interlock and local terrain. The crew clock stays at walking speed in warp.
+ cabinStep(dt,c){
+  const {x=0,y=0,drive=0,side=0,boost=false}=c
+  if(!this.walk)return
+  this.yaw+=y*dt*1.5;this.pitch=clamp(this.pitch+x*dt*1.5,-1.28,1.28)
+  let v=V(side,0,-drive).applyQuaternion(euler(0,this.yaw,0)),p=this.walkPos
+  if(this.seatMove)this.moveSeat(dt)
+  else if(this.inRanger)this.walkRanger(v,dt)
+  else{
+   this.walkDeck(v,dt,boost&&p.z<2)
+   if(p.z>2.95&&Math.abs(p.x)<1.02){
+    p.x=clamp(p.x,-.32,.32)
+    if(p.z>=receiver)this.crossPort()
+   }
+  }
+ }
+ step(dt,c){
+  if(this.dead||dt<=0)return
+  if(this.eva){
+   this.t+=dt;this.local+=dt;this.far+=dt*this.rate;this.alarm=''
+   pressureStep(this,dt,U,spinRate);drift(this,dt,c,U);this.updateEnvironment();return
+  }
+  if(!this.auto&&!this.surface&&!this.carrier&&this.range<80&&dt>.017){
+   const parts=Math.ceil(dt*60)
+   for(let j=0;j<parts;j++)this.step(dt/parts,c)
+   return
+  }
+  if((this.auto?.legs||this.auto?.type==='passage')&&dt>.125){
+   const parts=Math.ceil(dt/.125)
+   for(let j=0;j<parts;j++)this.step(dt/parts,c)
+   return
+  }
+  const plan=this.auto
+  if(plan?.legs&&!this.seal){
+   const leg=plan.legs.find(l=>l.time+l.seconds>plan.elapsed+1e-8)
+   const left=leg?leg.time+leg.seconds-plan.elapsed:Infinity
+   if(dt>left+1e-8){this.step(left,c);this.step(dt-left,c);return}
+  }
+  const onFoot=this.aboardWalk
+  if(onFoot){
+   this.cabinStep(dt*(c.crewRate??1),c)
+   // Free camera consumes its own inputs and never steers the ship.
+   if(this.view!==3||this.surface)c={}
+  }
+  const enter=this.inRanger&&this.aboardWalk&&this.walkPos.z>1.92
+  this.innerDoor=clamp(this.innerDoor+dt*(enter?1.38:-.86),0,1)
+  this.translation.set(0,0,0);this.liftPower=0;this.precision=false
+  this.gearTravel+=clamp((+this.gear)-this.gearTravel,-dt*.55,dt*.55)
+  if(this.surface)this.rate=this.surface.id===2?millerRate:timeRate(this.pos.length(),this.spin)
+  this.t+=dt;this.local+=dt;this.far+=dt*this.rate;this.alarm=''
+  pressureStep(this,dt,U,spinRate)
+  engineStep(this,dt)
+  if(this.surface){surfaceStep(this,dt,c);return}
+  this.updateEnvironment()
+  if(this.seal){
+   this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U)
+   this.q.copy(this.stationQ).multiply(aft)
+   this.vel.set(0,0,0);this.omega.set(0,0,-this.stationSpin)
+   this.seal+=dt
+   if(this.auto)this.auto.elapsed=Math.min(this.auto.duration,this.auto.elapsed+dt)
+   this.updatePort()
+   if(this.seal>=sealTime){
+    const next=this.auto?.next
+    this.stopAuto(true);this.lock()
+    if(next)this.go(next.id,next.type,next.via)
+   }
+   return
+  }
+  if(this.fall){
+   this.fall+=dt;this.pos.setLength(Math.max(.001,this.r*Math.exp(-dt*.5)))
+   this.faceInward(dt,3.8);this.updateEnvironment()
+   if(this.fall>4.2)this.warn('stress')
+   if(this.fall>=8)this.dead=true
+   return
+  }
+  const before=this.pos.clone()
+  if(!this.sol&&this.r<=horizon(this.spin)){this.captureHorizon(before);return}
+  let {x=0,y=0,z=0,drive=0,boost=false,brake=false,side=0}=c
+  if(this.entry&&this.arrival!==this.entry.id){
+   if(c.vtol)this.liftAxis=this.pos.clone().sub(this.body[this.entry.id]).normalize()
+   this.vel.copy(this.entry.velocity).divideScalar(147660000000);this.frame=orbitalFrame(this.pos,up,this.spin)
+   this.entry=null;this.guided=false
+  }
+  if(this.view===3){
+   this.freeQ.multiply(euler(x*dt,y*dt,z*dt))
+   let d=V(side,0,-drive).applyQuaternion(this.freeQ)
+   this.freePos.addScaledVector(d,dt*(boost?270:12))
+   if(!this.sol&&this.freePos.length()<U*horizon(this.spin)+.5)this.freePos.setLength(U*horizon(this.spin)+.5)
+  }else if(this.auto&&(x||y||z||drive||brake||c.lift||c.strafe)){
+   this.interrupt()
+  }
+  if(this.interrupted){
+   const req=this.interrupted
+   req.released=(x||y||z||drive||brake||c.lift||c.strafe)?0:req.released+dt
+   if(req.released>.45)req.prompt=true
+  }
+  if(this.docked){this.q.copy(this.stationQ).multiply(aft);this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U)}
+  else if(this.auto?.type==='passage')this.flyGate(dt)
+  else if(this.auto)this.autopilot(dt)
+  else{
+   let steer=this.view!==3&&!onFoot&&!this.walk
+   if(this.engine!=="ready"){if(drive)this.message("Engines offline · I to start",1);drive=0;brake=false}
+   if(!steer){x=y=z=drive=0;brake=false}
+   if(steer&&(x||y||z||drive||brake||c.vtol)){
+    this.guided=false
+    if(this.entry)this.entry.departing=false
+   }
+   if(this.liftAxis&&!c.vtol)this.liftAxis=null
+   if(this.liftAxis&&steer&&!brake&&this.engine==='ready'&&this.fuel>0){
+    this.liftPower=1
+    this.vel.addScaledVector(this.liftAxis,dt*flightPower(true)/147660000000)
+    this.fuel=Math.max(0,this.fuel-dt*.063)
+   }
+   let near=!this.liftAxis&&!this.carrier&&this.sol===this.stationSol&&this.range<4000
+   const input={x,y,z,drive,boost,brake,precision:near&&c.precision,strafe:steer?c.strafe:0,lift:steer?c.lift:0}
+   const planet=!this.sol&&!this.carrier&&this.arrival>=2&&this.arrival<=4
+   if(planet&&this.guided)Object.assign(input,entryInputs(this,this.arrival,radii[this.arrival],dt))
+   actuate(this,dt,input,near)
+   if(this.carrier)this.endFuel=Math.max(0,this.endFuel-burnCost(this.endFuel,dt*Math.abs(this.thrust),boost))
+   else if(!near||planet)this.fuel=Math.max(0,this.fuel-dt*Math.abs(this.thrust)*(planet?(boost?.16:.065):(boost?1.38:.32)))
+   if(this.fuel<15)this.warn('fuel')
+   if(!this.fuel)this.warn('empty')
+   let forward=V(0,0,-1).applyQuaternion(this.q)
+   if(planet&&approachPlanet(this,this.arrival,radii[this.arrival],dt,forward,drive,boost,brake,steer&&c.vtol,steer&&c.precision)){
+    if(this.surface)return
+    this.updateEnvironment()
+   }else{
+   if((this.gateZone||this.sol)&&!near){
+    this.vel.addScaledVector(forward,dt*this.thrust*flightPower(boost)/U)
+    if(brake&&this.engine==='ready')this.vel.multiplyScalar(Math.exp(-1.6*dt))
+    this.pos.addScaledVector(this.vel,dt)
+   }else if(near)portMotion(this,dt,input,U)
+   else{
+   this.vel.addScaledVector(forward,dt*this.thrust*flightPower(boost)/147660000000)
+   if(brake){this.vel.multiplyScalar(Math.exp(-4.4*dt));this.thrust=0}
+   this.vel.clampLength(0,near?.12:.0019)
+   // Port and proximity maneuvers use local distances in meters.
+   if(this.sol||near)this.pos.addScaledVector(this.vel,dt)
+   else{
+    if(this.r<isco(this.spin))this.vel.addScaledVector(this.pos,-dt*.29/this.r**3)
+    if(this.vel.lengthSq()>0)coast(this.pos,this.vel,this.frame,dt)
+   }
+   if(brake&&this.vel.length()<(near?.00012:1e-12))this.vel.set(0,0,0)
+   }
+   }
+   if(!this.entry&&!this.carrier&&this.sol===this.stationSol&&this.range<125){
+    this.updatePort()
+    const hit=structureHit(this,U)
+    if(hit){collide(this,U,this.stationSpin,hit);return}
+    if(this.closing>.15){this.alarm='Reduce closing speed';this.warn('fast')}
+    else if(this.offset>.22||this.alignment>4){this.alarm='Align with port';this.warn('align')}
+    else if(this.phase>6||this.spinError>2){this.alarm='Match station roll';this.warn('spin')}
+    if(this.range<=contactRange+.01&&this.offset<3.6&&this.closing>=0&&this.pos.clone().sub(this.body[1]).dot(this.dockAxis)>0){
+     if(this.closing<=.15&&this.closing>=0&&this.offset<.22&&this.phase<6&&this.alignment<4&&this.spinError<2&&this.pos.clone().sub(this.body[1]).dot(this.dockAxis)>0){
+      this.seal=.001;this.thrust=0;this.vel.set(0,0,0)
+     }
+     else{
+      const normal=this.pos.clone().sub(this.body[1]).normalize()
+      collide(this,U,this.stationSpin,{point:normal.clone().multiplyScalar(receiver),normal,pen:Math.max(0,contactRange-this.range)})
+     }
+    }
+   }
+   if(!this.sol&&this.carrier&&this.arrival>=2&&this.arrival<=4){
+    const i=this.arrival,off=this.pos.clone().sub(this.body[i])
+    if(altitude(this,i,radii[i])<2600){
+     this.vel.set(0,0,0);this.pos.copy(this.body[i]).add(off.setLength(radii[i]*1.23))
+     this.message('Orbit hold · Deploy Ranger to descend')
+    }
+   }
+  }
+  if((this.gateZone||this.sol)&&!this.docked&&!this.auto?.curve)this.gateContact(before)
+  if(this.captureHorizon(before))return
+  this.r=this.pos.length()
+  if(!this.sol&&this.r<isco(this.spin)&&!this.auto&&!this.docked){
+   const depth=clamp((isco(this.spin)-this.r)/(isco(this.spin)-horizon(this.spin)),0,1)
+   if(this.pos.dot(this.vel)<0)this.faceInward(dt,.3+3.8*depth)
+  }
+  if(this.carrier)this.updateEnvironment()
+  if(this.r<horizon(this.spin)+1.2&&!this.sol){this.warn('warn');this.alarm='Event horizon proximity'}
+  if(this.auto&&this.rate>1.5&&!this.sol)this.warn('fourth')
+  if(!this.auto)this.warp=1
+  if(this.carrier&&this.scans.length===4&&!this.won){this.won=true;this.message('Survey delivered  /  Mission complete',12)}
+  if(this.scan&&(!this.arrival||this.auto))this.scan=0
+  if(this.scan){
+   this.scan+=dt
+   if(this.scan>=3){this.scan=0;this.scans.push(this.arrival);this.message('Survey stored • '+this.scans.length+' / 4')}
+  }
+ }
+}

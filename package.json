@@ -1,0 +1,20 @@
+{
+  "name": "gargantua",
+  "version": "1.0.0",
+  "description": "Browser flight simulator with a Kerr geodesic renderer",
+  "scripts": {
+    "test": "esbuild src/checks.js --bundle --platform=node --loader:.wgsl=text --loader:.glsl=text --outfile=checks.cjs && node checks.cjs",
+    "build": "node build.js",
+    "start": "python3 -m http.server 3000 --bind 127.0.0.1 --directory dist",
+    "package": "node build.js && python3 archive.py"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/martian-mono": "^5.3.1",
+    "@fontsource/michroma": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "three": "^0.180.0"
+  },
+  "private": true
+}

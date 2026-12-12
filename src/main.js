@@ -1,0 +1,399 @@
+import {breakup} from './breakup'
+import {touchDeck} from './touch'
+import {deckOffset} from './airframe'
+import {reportable} from './sensors'
+import {lockHeight} from './poweredFlight'
+import {contactRange} from './rendezvous'
+import {mounted,dockCam,ventralCam} from './mounts'
+import {exhaust} from './power'
+import {cloudDeck} from './clouds'
+import {logbook} from './logbook'
+import {groundRenderer} from './ground'
+import {asset} from './assets'
+import * as T from 'three'
+import {flightRenderer,V,clamp,horizon} from './render'
+import {makeStation,makeShip} from './model'
+import {Flight,U,euler} from './flight'
+import {setup,updateHud,$} from './hud'
+import {deck} from './endurance'
+import {instruments} from './panels'
+import {cabin} from './cabin'
+import {worlds} from './worlds'
+import {menus} from './menu'
+import {audio} from './sound'
+function fail(){
+ $('boot').innerHTML='<b>GARGANTUA</b><div>WebGL 2 is unavailable. Enable graphics acceleration to fly.</div>'
+ $('boot').style.background='linear-gradient(#05070b55,#05070bc9),url('+asset('orbit.webp')+') center/cover'
+}
+function main(){
+ let canvas=$('space'),view
+ try{view=flightRenderer(canvas)}catch(e){console.error(e);return fail()}
+ let {scene,camera}=view,sound=audio(),options={profile:'adaptive',setProfile:view.profile,backend:view.backend,sense:100,refresh:true},g=new Flight(k=>{if(reportable(g,k))sound.say(k,true)})
+ setup()
+ let ui=menus(g,sound,options)
+ let key=new T.DirectionalLight(0xffdfb1,4.7);key.position.set(-5,5,-9);scene.add(key)
+ // The sun key is centered on the current room to keep shadow precision local.
+ scene.add(key.target)
+ key.shadow.mapSize.set(1024,1024)
+ Object.assign(key.shadow.camera,{left:-3.86,right:3.86,top:3.86,bottom:-3.86,near:.1,far:23})
+ key.shadow.camera.updateProjectionMatrix();key.shadow.bias=-.00026;key.shadow.normalBias=.007
+ view.renderer.shadowMap.enabled=!view.slow
+ view.renderer.shadowMap.type=T.PCFSoftShadowMap
+ let panelLight=new T.PointLight(0x9fe5fc,0,2.1,2),lamp=new T.PointLight(0xffe6c6,0,4.1,2)
+ scene.add(panelLight,lamp)
+ let fill=new T.DirectionalLight(0xb9cfe9,.82);fill.position.set(1,2,5);scene.add(fill)
+ scene.add(new T.HemisphereLight(0xc8d7f0,0x514b44,1.34))
+ ui.syncSound()
+ const damageView=breakup(scene)
+ let av=instruments(),model=makeShip(scene),station=makeStation(scene),updateWorld=worlds(scene),interior=cabin(scene,av),updateDeck=deck(scene,av)
+ model.loaded.catch(e=>{console.error(e);let boot=$('boot');if(boot)boot.innerHTML='<b>GARGANTUA</b><div>Ranger data unavailable. Reload the page to retry.</div>'})
+ // The sky is drawn in a separate pass. This depth occluder stops
+ // foreground scene geometry on the far side from leaking through it.
+ const shadow=new T.Mesh(new T.SphereGeometry(1,96,64),new T.MeshBasicMaterial({color:0,side:T.DoubleSide}))
+ shadow.renderOrder=-100;shadow.material.colorWrite=false;scene.add(shadow)
+ const chase=new T.Quaternion(),blackout=new T.Color(0)
+ let tracking=false
+ let keys=new Set(),pointers=new Map(),dx=0,dy=0,pinch=0,hide=false,look=0
+ const pad=touchDeck(g,tapLift,()=>dispatch('KeyL'))
+ let pressed=k=>Number(keys.has(k)||pad.down(k))
+ function resetInputs(){pad.reset();lastSpace=-Infinity;keys.clear();pointers.clear();dx=dy=pinch=0;document.querySelectorAll('.held').forEach(el=>el.classList.remove('held'))}
+ let lastSpace=-Infinity,previousHold=false
+ function tapLift(){
+  if(!g.surface&&!g.entry)return false
+  const now=performance.now()
+  if(now-lastSpace<=390){
+   lastSpace=-Infinity
+   if(previousHold){(g.surface||g.entry).hold=null;g.message('Altitude hold off',1.6)}
+   else lockHeight(g)
+   return true
+  }
+  previousHold=(g.surface||g.entry).hold!=null;lastSpace=now;return false
+ }
+ function dispatch(k){
+  if(g.dead){if(k==='Space')ui.act('confirm');return}
+  if(k==='Escape'){if(ui.collapse(true))return;if(ui.state.panel)ui.close();else if(hide)toggleHud();else ui.show('pause');return}
+  if(k==='KeyM'){ui.act('sound');return}
+  if(ui.state.panel){
+   if(({KeyG:'map',KeyE:'copilot',KeyP:'pause',Slash:'help'})[k]===ui.state.panel)ui.close()
+   return
+  }
+  if(k==='Space'&&!g.aboardWalk&&(g.entry||g.surface&&!g.surface.out)&&tapLift())return true
+  if(k==='KeyH')toggleHud()
+  if(k==='KeyV')centerHead()
+  
+  if(k==='KeyI')ui.act('engine')
+  if(k==='KeyT')ui.act('autopilot')
+  if(k==='KeyL')ui.act('gear')
+  if(k==='KeyX'&&(g.entry||g.assisting||g.surface&&g.surface.phase!=='landed')){ui.act('autopilot');return}
+  if(k==='KeyB'&&(g.entry||g.surface))return
+  if(k==='KeyX'&&g.offerEntry&&g.inRanger&&!g.aboardWalk){ui.act('land');return}
+  if(k==='KeyX'&&g.carrier&&!$('seatPrompt').hidden){ui.act('stand');return}
+  if(k==='KeyX')Array.from($('actions').querySelectorAll('button')).find(b=>b.querySelector('kbd')?.textContent==='X')?.click()
+  if(k==='KeyQ')$('actions').querySelector('[data-do="scan"]')?.click()
+  if(k==='KeyC')ui.act('view'+(g.view%(g.surface?.out?3:g.surface?6:8)+1))
+  let a={Digit1:'view1',Digit2:'view2',Digit3:'view3',Digit4:'view4',Digit5:'view5',Digit6:'view6',Digit7:'view7',Digit8:'view8',KeyR:'reset',KeyP:'pause',KeyF:'stand',KeyE:'copilot',KeyB:'deck',KeyG:'map',Slash:'help'}[k]
+  if(a)ui.act(a)
+ }
+ function toggleHud(){
+  ui.collapse();hide=!hide;$('hud').hidden=hide;$('showHud').hidden=!hide
+  if(hide)pad.reset()
+ }
+ $('showHud').onclick=toggleHud
+ options.toggleHud=toggleHud
+ addEventListener('keydown',e=>{
+  if(e.target.matches('input')&&e.code!=='Escape')return
+  if(e.altKey||e.ctrlKey||e.metaKey)return
+  if(['Space','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(e.code))e.preventDefault()
+  sound.unlock();ui.syncSound()
+  if(e.repeat)return
+  if(dispatch(e.code))return
+  if(!ui.state.panel)keys.add(e.code)
+ })
+ addEventListener('keyup',e=>keys.delete(e.code))
+ addEventListener('blur',resetInputs)
+ addEventListener('orientationchange',resetInputs)
+ document.addEventListener('visibilitychange',()=>{resetInputs();if(document.hidden)sound.pause(true);else sound.pause(false)})
+ addEventListener('pointerdown',()=>{sound.unlock();if(!sound.initialized){ui.syncSound();sound.initialized=true}},{capture:true})
+ function gap(){let [p,q]=pointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
+ canvas.oncontextmenu=e=>e.preventDefault()
+ let head=null
+ const save=logbook(g,{
+  read:()=>({profile:options.profile,sense:options.sense,volume:sound.volume,music:sound.music,muted:sound.muted,
+   hide,panel:ui.state.panel,id:ui.state.id,humor:ui.state.humor,honesty:ui.state.honesty}),
+  write:p=>{
+   if(['economy','adaptive','ultra'].includes(p.profile)){options.profile=p.profile;view.profile(p.profile)}
+   if(p.sense!=null)options.sense=p.sense
+   for(const k of ['volume','music','muted'])if(p[k]!=null)sound[k]=p[k]
+   for(const k of ['id','humor','honesty'])if(p[k]!=null)ui.state[k]=p[k]
+   ui.syncSound()
+   if(p.hide)toggleHud()
+   if(p.panel&&['damage','settings','credits','pause','map','help','copilot','mounts','deck','end'].includes(p.panel))ui.show(p.panel)
+  }
+ })
+ function centerHead(){if(g.view===1&&!g.walk)head={yaw:0,pitch:0}}
+ canvas.ondblclick=centerHead
+ $('centerHead').onclick=centerHead
+ canvas.onpointerdown=e=>{
+  if(ui.state.panel){ui.close();return}
+  canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,origin:[e.clientX,e.clientY],look:e.button===2,t:performance.now()})
+  if(pointers.size===2)pinch=gap()
+ }
+ canvas.onpointermove=e=>{
+  let p=pointers.get(e.pointerId);if(!p)return
+  const mx=e.clientX-p.x,my=e.clientY-p.y
+  p.x=e.clientX;p.y=e.clientY
+  if(g.sol&&g.scope>=0){g.scopeTurn=(g.scopeTurn||0)-mx/850;return}
+  if(pointers.size===1){
+   if(g.view===1&&!g.walk){
+    const f=.0046*options.sense/100
+    head??={yaw:g.yaw,pitch:g.pitch}
+    head.yaw=clamp(head.yaw-mx*f,-2.14,2.14)
+    head.pitch=clamp(head.pitch-my*f,-1.23,1.31)
+   }else{dx+=mx;dy+=my}
+  }
+ }
+ canvas.onpointerup=e=>{
+  let p=pointers.get(e.pointerId)
+  if(!p||!g.inRanger||g.view!==1||!g.walk||performance.now()-p.t>290)return
+  let ray=new T.Raycaster();ray.setFromCamera(new T.Vector2(p.x/innerWidth*2-1,-p.y/innerHeight*2+1),camera)
+  if(ray.intersectObject(interior.bot,true).length)ui.act('copilot')
+ }
+ canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinch=0}
+ function controls(dt){
+  const axes=pad.axes()
+  let drive=pressed('KeyW')-pressed('KeyS'),side=pressed('KeyD')-pressed('KeyA')
+  if(pointers.size===2&&!pad.enabled.matches)drive=clamp((gap()-pinch)/64,-1,1)
+  let steer=g.walk||g.view===3?1.6:1
+  let x=pressed('ArrowUp')-pressed('ArrowDown'),y=pressed('ArrowLeft')-pressed('ArrowRight')
+  if(axes){
+   drive=clamp(drive+axes.drive,-1,1);side=clamp(side+axes.side,-1,1)
+   x+=axes.x;y+=axes.y
+  }
+  const seatedLook=g.view===1&&!g.walk
+  if(!seatedLook)head=null
+  else if(head){
+   const f=1-Math.exp(-13*dt)
+   g.yaw+=(head.yaw-g.yaw)*f;g.pitch+=(head.pitch-g.pitch)*f
+   if(Math.hypot(g.yaw-head.yaw,g.pitch-head.pitch)<.00015){g.yaw=head.yaw;g.pitch=head.pitch;head=null}
+  }
+  if(pointers.size===1&&!g.walk&&g.view!==3&&!seatedLook){
+   let p=pointers.values().next().value
+   let f=options.sense*.01
+   if(!p.origin)p.origin=[p.x,p.y]
+   x-=clamp((p.y-p.origin[1])*f/72,-1,1);y-=clamp((p.x-p.origin[0])*f/72,-1,1)
+  }
+  if((seatedLook||g.walk||g.view===3)&&(dx||dy)){
+   const f=.0038*options.sense/100
+   if((g.surface||g.entry)&&g.view===3){
+    const rig=g.surface||g
+    rig.orbitYaw-=dx*f;rig.orbitPitch=clamp(rig.orbitPitch+dy*f,-1.25,1.35)
+   }else if(g.walk){g.yaw-=dx*f;g.pitch=clamp(g.pitch-dy*f,-1.23,1.23)}
+   else g.freeQ.multiply(euler(-dy*f,-dx*f,0))
+  }
+  dx=dy=0
+  const localLift=(g.surface&&!g.surface.out||g.entry||g.liftAxis)&&!g.walk&&!g.aboardWalk
+  return {vtol:!!localLift&&!!pressed('Space'),precision:pressed('KeyZ')||axes?.precision,strafe:clamp(pressed('KeyK')-pressed('KeyJ')+(axes?.strafe||0),-1,1),lift:clamp(pressed('KeyU')-pressed('KeyN')+(axes?.lift||0),-1,1),x:clamp(x,-1,1)*steer,y:clamp(y,-1,1)*steer,z:g.view===3?0:-side,drive,boost:pressed('ShiftLeft')||pressed('ShiftRight'),brake:localLift?pressed('KeyB'):pressed('Space'),side}
+ }
+ const clouds=cloudDeck()
+ let roll=-.058,ground,local=false
+ function prepare(id){
+  ground??=groundRenderer(view,model,interior,clouds)
+  ground.prepare(id)
+ }
+ function draw(dt){
+  if(g.surface){
+   if(model.ready()&&$('boot'))$('boot').remove()
+   view.surfaceSize(true)
+   if(!local){
+    prepare(g.surface.id);local=true
+    view.suspend()
+    updateDeck.release(g)
+    scene.remove(station)
+    station.traverse(o=>{o.geometry?.dispose();if(o.isSprite)o.material.dispose()})
+    station=null
+   }
+   if(!station&&g.surface.phase==='up'&&g.surface.h>600)station=makeStation(scene)
+   if(g.view===1||g.surface.out)av.update(g)
+   ground(g,sound,dt);updateHud(g,camera,sound)
+   return
+  }
+  if(local){
+   local=false;view.surfaceSize(false);ground.release()
+  }
+  if(!station)station=makeStation(scene)
+  if(g.entry&&!g.entry.departing&&g.entry.alt<5100)prepare(g.entry.id)
+  else if(ground&&(!g.entry||g.entry.alt>6800))ground.release()
+  const tidal=1+Math.pow(g.fall/8,2.4)*7,squeeze=1/Math.sqrt(tidal)
+  station.scale.set(squeeze,squeeze,tidal)
+  model.ship.scale.set(squeeze,squeeze,tidal)
+  station.userData.actuate(g)
+  model.ship.position.copy(g.pos).multiplyScalar(U);model.ship.quaternion.copy(g.q)
+  model.ship.visible=g.view!==1;station.visible=(g.sol===g.stationSol||g.carrier)&&!(g.view===1&&g.linked)
+  station.position.copy(g.body[1]).multiplyScalar(U);station.quaternion.copy(g.stationQ)
+  if(g.carrier||g.docked){
+   if(g.carrier)station.position.copy(g.pos).multiplyScalar(U)
+   model.ship.position.copy(station.position).add(V(0,0,contactRange*tidal).applyQuaternion(g.mount))
+   model.ship.quaternion.copy(g.stationQ).multiply(euler(0,Math.PI,0))
+  }
+  interior.update(g,sound,dt)
+  let free=g.view===3
+  camera.quaternion.copy(g.q)
+  let scale=Math.max(1,.74/camera.aspect)
+  if(!g.carrier||g.view!==2)tracking=false
+  if(g.view===8)ventralCam(camera,model.ship)
+  else if(g.view===7)dockCam(camera,g,station,model.ship)
+  else if(g.view>=4)mounted(camera,g,g.carrier?station:model.ship)
+  else if(g.view===2){
+   let y=(pad.enabled.matches&&camera.aspect<1?(innerHeight<730?2.16:3.18):5.57)+Math.sin(g.t*.5)*.077-3.1*g.liftPower
+   if(g.carrier){
+    // Parallel transport the chase frame with pitch/yaw. Leave rotation about
+    // the thrust axis on the spacecraft so the pilot can see roll changes.
+    if(!tracking){chase.copy(g.q);tracking=true}
+    const old=V(0,0,-1).applyQuaternion(chase),now=V(0,0,-1).applyQuaternion(g.q)
+    chase.premultiply(new T.Quaternion().setFromUnitVectors(old,now)).normalize()
+    camera.quaternion.copy(chase).multiply(euler(-.18-.08*g.fall,.51+.081*g.fall,0))
+    camera.position.copy(V(0,0,(106+g.fall*6)*scale).applyQuaternion(camera.quaternion)).add(station.position)
+   }else if(g.fall){
+    camera.quaternion.multiply(euler(-.11-.032*g.fall,.14+.102*g.fall,0))
+    camera.position.copy(V(0,0,(34+g.fall*8)*scale).applyQuaternion(camera.quaternion)).add(model.ship.position)
+   }
+   else{
+    // Keep the hub in view as the Ranger yaws through 180 degrees.
+    // The camera orbits to port for a clear view of both docking collars.
+    const facing=V(0,0,-1).applyQuaternion(g.q).dot(g.dockAxis)
+    const close=!g.entry&&!g.manualEntry&&g.sol===g.stationSol?(g.auto?.legs?T.MathUtils.smoothstep(190-g.range,0,70):T.MathUtils.smoothstep(125-g.range,0,52)):0
+    const weight=close*(g.auto?.legs||g.docked?1:T.MathUtils.smoothstep(facing,-.6,.7))
+    const offset=T.MathUtils.smoothstep(54-g.range,0,37)*weight
+    camera.quaternion.slerp(g.mount,weight)
+    camera.position.copy(V(0,y*scale,31.2).applyQuaternion(camera.quaternion)).add(model.ship.position)
+    if(offset){
+     const closeup=T.MathUtils.smoothstep(contactRange+3-g.range,0,2.4)*(g.docked?1-T.MathUtils.smoothstep(g.t-g.securedAt,1,7):1)
+     camera.quaternion.multiply(euler(-.18*offset,(-1.03-.36*closeup)*offset,0))
+     camera.position.copy(V(0,y*scale*(1-offset),(31.2-26.2*closeup)*scale).applyQuaternion(camera.quaternion)).add(model.ship.position).addScaledVector(g.dockAxis,-(6+2.98*closeup)*offset)
+    }
+   }
+  }else if(free&&g.entry){
+   const relative=V(0,0,26).applyEuler(new T.Euler(-g.orbitPitch,g.orbitYaw,0,'YXZ')).applyQuaternion(g.q)
+   camera.position.copy(model.ship.position).add(relative)
+   camera.quaternion.setFromRotationMatrix(new T.Matrix4().lookAt(relative,V(),V(0,1,0).applyQuaternion(g.q)))
+   g.freePos.copy(camera.position);g.freeQ.copy(camera.quaternion)
+  }else if(free){
+   camera.position.copy(g.freePos);camera.quaternion.copy(g.freeQ)
+   let off=camera.position.clone().sub(model.ship.position)
+   if(off.length()<9.2)camera.position.copy(model.ship.position).add(off.setLength(9.2))
+   let local=camera.position.clone().sub(station.position).applyQuaternion(station.quaternion.clone().invert())
+   if(station.visible&&Math.abs(local.z)<7&&Math.hypot(local.x,local.y)<35){
+    local.z=Math.sign(local.z||1)*7;camera.position.copy(station.position).add(local.applyQuaternion(station.quaternion))
+   }
+  }else{
+   const frame=g.inRanger?model.ship:station
+   camera.quaternion.copy(frame.quaternion)
+   interior.eye(camera.position,g)
+   camera.position.y+=deckOffset(g.inRanger)
+   if(g.linked&&g.walk){
+    const z=g.inRanger?contactRange-g.walkPos.z:g.walkPos.z
+    // Duck under the circular seals, lifting the eye again as the passage opens.
+    const tuck=T.MathUtils.smoothstep(z,1.81,3.07)*(1-T.MathUtils.smoothstep(z,6.81,8.19))
+    camera.position.y=T.MathUtils.lerp(camera.position.y,0,tuck)
+   }
+   camera.position.applyQuaternion(frame.quaternion).add(frame.position)
+   camera.quaternion.multiply(euler(g.walk?g.pitch:g.pitch-.052,g.yaw,0))
+  }
+  let cockpit=g.view===1
+  key.castShadow=options.profile==='ultra'||(cockpit&&!view.slow&&options.profile!=='economy')
+  const box=cockpit?3.86:g.carrier?40:12
+  const extent=options.profile==='ultra'?2048:1024
+  view.renderer.shadowMap.enabled=key.castShadow
+  if(key.shadow.mapSize.x!==extent){
+   key.shadow.mapSize.set(extent,extent)
+   key.shadow.map?.dispose();key.shadow.map=null
+  }
+  if(key.shadow.camera.right!==box){
+   Object.assign(key.shadow.camera,{left:-box,right:box,top:box,bottom:-box,far:box*5+10})
+   key.shadow.camera.updateProjectionMatrix()
+  }
+  key.target.position.copy(cockpit?camera.position:g.carrier?station.position:model.ship.position)
+  key.position.copy(key.target.position).addScaledVector(V(-4.3,5.6,-8.1),cockpit?1:box*.2)
+  key.intensity=cockpit?3.14:4.7
+  panelLight.intensity=cockpit?.084:0;lamp.intensity=cockpit?.78:g.view===8?3.7:0
+  if(g.view===8)lamp.position.copy(camera.position).add(V(-1.6,2,-1.7).applyQuaternion(model.ship.quaternion))
+  if(cockpit){
+   panelLight.position.copy(V(g.inRanger?-.86:0,1.083+deckOffset(g.inRanger),g.inRanger?-.326:-27.38).applyQuaternion(g.inRanger?model.ship.quaternion:station.quaternion)).add(g.inRanger?model.ship.position:station.position)
+   lamp.position.copy(camera.position).add(V(.29,.674,.25).applyQuaternion(g.q))
+  }
+  if(g.entry){
+   const wind=g.entry.heat
+   camera.rotateX(.007*Math.sin(g.t*18)*wind);camera.rotateZ(.012*Math.cos(g.t*15)*wind)
+  }
+  camera.updateMatrixWorld()
+  roll+=(-.057+g.omega.y*.44-roll)*(1-Math.exp(-dt*3.1))
+  const drift=g.docked||g.carrier?0:T.MathUtils.smoothstep(g.range,50,100)
+  if(g.view>=4)model.body.rotation.set(0,0,0)
+  else model.body.rotation.set(drift*(-.023+g.omega.x*.22),0,drift*roll)
+  model.update(g.t,exhaust(g),g.carrier||g.docked||g.seal||g.fall||g.eva?null:g.omega,1,null,null,g.translation,g.carrier||g.docked||g.seal?0:g.range-contactRange,g.liftPower,g.precision)
+  if(cockpit)av.update(g)
+  updateDeck(g)
+  damageView(g,model.ship,station,camera,model.ready())
+  let [r,a,el,o]=g.sky(camera.quaternion,free?g.freePos.clone().divideScalar(U):g.pos)
+  updateWorld(g,camera);clouds(scene,camera,g)
+  if(g.sol){
+   r=110;o.copy(camera.quaternion)
+   if(g.scope>=0){model.ship.visible=false;station.visible=false}
+  }
+  shadow.visible=!g.sol&&!g.fall
+  shadow.material.colorWrite=g.r<horizon(g.spin)+.36
+  shadow.scale.setScalar(U*horizon(g.spin))
+  if(g.fall){
+   // Cut both sky backends and every external object, including markers.
+   // Keep the vessel lit briefly to show radial stretching and compression.
+   station.visible=g.carrier
+   key.intensity*=Math.exp(-g.fall*.25)
+   scene.background=blackout
+   view.renderer.setRenderTarget(null);view.renderer.clear();view.renderer.render(scene,camera)
+   scene.background=null
+  }else view.render(g.t,r,a,el,o,g.sol?1:T.MathUtils.smoothstep(r-horizon(a),0,1.5),false,g.sol)
+  canvas.style.opacity=String(1-T.MathUtils.smoothstep(g.fall,5.6,8))
+  for(const other of canvas.parentNode.querySelectorAll('canvas[data-ready]'))if(other!==canvas)other.style.visibility=g.fall?'hidden':'' 
+  updateHud(g,camera,sound)
+  if(model.ready()&&view.ready()&&$('boot'))$('boot').remove()
+ }
+ let last=0,avg=.017,lastSample=0,quality=.95
+ function tick(now){
+  let lastGap=last?(now-last)/1000:0,dt=Math.min(.4,lastGap);last=now
+  pad.sync()
+  let paused=!!$('boot')||ui.state.panel&&ui.state.panel!=='location'
+  if(paused){resetInputs();ui.poll();if($('boot'))last=0}
+  else{
+   let c=controls(dt)
+   const manual=(c.x||c.y||c.z||c.drive||c.brake||c.lift||c.strafe)&&!g.walk&&!g.aboardWalk&&g.view!==3
+   if(g.auto&&!manual){
+    const scale=g.auto.type==='dive'?1:g.warp
+    if((g.auto.curve||g.auto.legs||g.auto.type==='tour')&&lastGap>dt)g.sleep((lastGap-dt)*scale)
+    c.crewRate=1/scale
+    dt*=scale
+   }
+   let count=Math.ceil(dt*60)
+   let walking=g.walk
+   for(let i=0;i<count;i++){
+    g.step(dt/count,c)
+    if(walking&&!g.walk){walking=false;resetInputs();c={crewRate:c.crewRate}}
+   }
+   if(count)pad.consume()
+   if(g.dead&&ui.state.panel!=='end')ui.show('end')
+  }
+  dt=Math.min(.4,lastGap);save();sound.update(g,g.walk?Math.sin(g.yaw)*.4:0)
+  if(!paused||options.refresh||$('boot')){draw(dt);options.refresh=false}
+  if(!paused&&!view.slow){
+   avg+=.06*(dt-avg)
+   if(now-lastSample>1600){
+    lastSample=now;quality=clamp(quality+(avg>.025?-.09:avg<.018?.06:0),.48,1);view.quality(quality)
+   }
+  }
+  requestAnimationFrame(tick)
+ }
+ document.addEventListener('click',()=>options.refresh=true)
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ui.show('pause')})
+ canvas.addEventListener('webglcontextrestored',()=>{view.restore();options.refresh=true})
+ requestAnimationFrame(tick)
+}
+main()

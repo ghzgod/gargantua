@@ -1,0 +1,145 @@
+// Map each contact to a held command. Lifting a finger cannot release a
+// different finger or a physical key. Ship dynamics live in the flight loop.
+export function touchDeck(g,tapLift,toggleGear){
+ const root=document.createElement('div')
+ root.id='touchDeck'
+ root.innerHTML='<button id="stick" aria-label="Steer"><span></span><b>Steer</b></button><div id="trim"></div><div id="powerPad"></div>'
+ document.getElementById('hud').appendChild(root)
+ const stick=root.firstChild,knob=stick.firstChild
+ const contacts=new Map(),pending=new Set()
+ let axisX=0,axisY=0,pointer=null,mode='',fine=false,rcs=false
+ const enabled=matchMedia('(any-pointer:coarse),(max-width:600px)')
+ function down(code){
+  for(const entry of contacts.values())if(entry.keys.includes(code))return true
+  return pending.has(code)
+ }
+ function center(){
+  pointer=null;axisX=axisY=0
+  knob.style.transform=''
+  stick.classList.remove('held')
+ }
+ function release(id){
+  if(id===pointer)center()
+  const cmd=contacts.get(id)
+  if(!cmd)return
+  contacts.delete(id)
+  for(const k of cmd.keys)if(!down(k))root.querySelector('[data-hold="'+k+'"]')?.classList.remove('held')
+  if(!down(cmd.button.dataset.hold))cmd.button.classList.remove('held')
+ }
+ function reset(){
+  pending.clear()
+  for(const id of contacts.keys())release(id)
+  center()
+  root.querySelectorAll('.held').forEach(b=>b.classList.remove('held'))
+ }
+ function move(e){
+  if(pointer!==e.pointerId)return
+  let r=stick.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2
+  const max=r.width*.33,d=Math.hypot(x,y),amount=Math.max(0,Math.min(1,(d/max-.14)/.86))
+  axisX=x/(d||1)*amount;axisY=-y/(d||1)*amount
+  if(Math.abs(axisX)<.055)axisX=0
+  if(Math.abs(axisY)<.055)axisY=0
+  knob.style.transform='translate('+axisX*max+'px,'+(-axisY*max)+'px)'
+ }
+ stick.onpointerdown=e=>{
+  if(pointer!=null)return
+  e.preventDefault();pointer=e.pointerId;stick.setPointerCapture(pointer);stick.classList.add('held');move(e)
+ }
+ stick.onpointermove=move
+ root.oncontextmenu=e=>e.preventDefault()
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(name,e=>release(e.pointerId))
+ function button(parent,k,label,aria=label){
+  const el=document.createElement('button')
+  el.type='button';el.dataset.hold=k;el.textContent=label;el.setAttribute('aria-label',aria);parent.append(el)
+  if(['gear','fine','rcs'].includes(k)){
+   el.onclick=()=>{
+    if(k==='gear')toggleGear()
+    if(k==='fine')fine=!fine
+    if(k==='rcs')rcs=!rcs
+    sync()
+   }
+   return el
+  }
+  el.onpointerdown=e=>{
+   e.preventDefault()
+   if(k==='Space'&&mode==='air'&&tapLift()){pending.delete(k);return}
+   el.setPointerCapture(e.pointerId)
+   contacts.set(e.pointerId,{keys:[k],button:el})
+   if(k==='Space'&&mode==='foot')pending.add(k)
+   el.classList.add('held')
+  }
+  // With the other thumb steering, slide across to add lift or thrust.
+  if(k==='KeyW'||k==='Space')el.onpointermove=e=>{
+   const cmd=contacts.get(e.pointerId)
+   if(!cmd||mode!=='air')return
+   const other=k==='KeyW'?'Space':'KeyW'
+   const sibling=root.querySelector('[data-hold="'+other+'"]')
+   const r=sibling.getBoundingClientRect()
+   if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){
+    if(cmd.keys.length===1)cmd.keys.push(other)
+    sibling.classList.add('held')
+   }else if(cmd.keys.length>1){
+    cmd.keys.pop()
+    if(!down(other))sibling.classList.remove('held')
+   }
+  }
+  return el
+ }
+ function sync(){
+  if(!enabled.matches)return
+  const next=g.walk?'foot':g.view===3&&!g.surface&&!g.entry?'camera':g.aboardWalk||g.docked||g.seal?'linked':g.surface||g.entry||g.liftAxis?'air':!g.carrier&&g.sol===g.stationSol&&g.range<4000?'dock':'space'
+  const trim=root.children[1],power=root.children[2]
+  if(mode!==next){
+   // The stick, roll, main and reverse controls keep pointer capture across
+   // the atmosphere boundary. Space changes meaning there and must release.
+   const flying=m=>m==='dock'||m==='space'||m==='air'
+   const sameDeck=flying(next)&&flying(mode)
+   if(sameDeck){
+    for(const [id,cmd] of contacts){
+     if(!['KeyW','KeyS','KeyA','KeyD'].includes(cmd.keys[0]))release(id)
+     else cmd.keys.length=1
+    }
+    for(const el of [...trim.children,...power.children]){
+     if(!['KeyW','KeyS','KeyA','KeyD'].includes(el.dataset.hold))el.remove()
+     else el.classList.toggle('held',down(el.dataset.hold))
+    }
+   }else reset()
+   mode=next;rcs=fine=false;root.dataset.mode=mode
+   if(!sameDeck){trim.replaceChildren();power.replaceChildren()}
+   if(next==='foot'||next==='camera'){
+    if(g.surface?.out)button(power,'Space','Jump')
+    button(power,'ShiftLeft',next==='foot'?'Run':'Fast')
+   }else if(next!=='linked'){
+    if(!sameDeck){button(trim,'KeyA','↶','Roll left');button(trim,'KeyD','↷','Roll right')}
+    if(mode==='air'){
+     button(trim,'gear','Gear','Toggle landing gear')
+     button(trim,'KeyZ','Drag','Air brake')
+    }else if(mode==='dock'){
+     button(trim,'fine','Fine','Precision thrust')
+     button(trim,'rcs','RCS','Translate with joystick')
+    }
+    if(!sameDeck)button(power,'KeyW','Main','Main thrust')
+    if(mode==='air')button(power,'Space','Lift','Lift or double tap to hold altitude')
+    else button(power,'ShiftLeft','Boost')
+    if(!sameDeck)button(power,'KeyS','Reverse')
+    button(power,mode==='air'?'KeyB':'Space','Brake')
+   }
+  }
+  root.hidden=next==='linked'||!!g.fall||!!g.dead||!!(g.surface?.flood&&g.surface.flood!=='ready')
+  const label=rcs?'Move':mode==='foot'?'Walk':mode==='camera'?'Move':'Steer'
+  if(stick.lastChild.textContent!==label){stick.lastChild.textContent=label;stick.setAttribute('aria-label',label)}
+  for(const [key,on] of [['fine',fine],['rcs',rcs],['gear',g.gear],['Space',mode==='air'&&(g.surface||g.entry)?.hold!=null]]){
+   const b=root.querySelector('[data-hold="'+key+'"]')
+   if(b&&b.getAttribute('aria-pressed')!==String(on))b.setAttribute('aria-pressed',String(on))
+  }
+ }
+ function axes(){
+  if(!enabled.matches)return null
+  const move=mode==='foot'||mode==='camera'
+  return {x:move||rcs?0:axisY,y:move||rcs?0:-axisX,drive:move?axisY:0,side:move?axisX:0,
+   strafe:rcs?axisX:0,lift:rcs?axisY:0,precision:fine}
+ }
+ enabled.onchange=()=>{reset();mode='';sync()}
+ sync()
+ return {enabled,down,reset,axes,sync,consume:()=>pending.clear()}
+}
