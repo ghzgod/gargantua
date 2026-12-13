@@ -15,7 +15,9 @@ import {V,horizon,isco,clamp} from './render'
 const TAU=Math.PI*2
 export const Q=()=>new T.Quaternion(),euler=(x,y,z,order='YXZ')=>Q().setFromEuler(new T.Euler(x,y,z,order))
 export const look=(dir,up=V(0,1,0))=>Q().setFromRotationMatrix(new T.Matrix4().lookAt(V(),dir,up))
-const aft=euler(0,Math.PI,0)
+// Docked aft-first with the wings across the spoke, as on the stat sheet: the Ranger's up is the
+// station's -X, away from the spoke.
+export const aft=Q().setFromAxisAngle(V(0,0,1),Math.PI/2).multiply(euler(0,Math.PI,0)),aftUp=V(0,1,0).applyQuaternion(aft)
 export const homeQ=euler(-.125,.072,-.145,'ZXY')
 const axes=euler(-.09,0,0).multiply(homeQ)
 export const up=V(0,1,0).applyQuaternion(axes.clone().invert())
@@ -152,7 +154,7 @@ export class Flight{
   this.offset=p.clone().addScaledVector(this.dockAxis,-p.dot(this.dockAxis)).length()*U
   this.closing= -p.normalize().dot(this.vel)*U
   this.alignment=V(0,0,-1).applyQuaternion(this.q).angleTo(this.dockAxis)*180/Math.PI
-  this.phase=Math.acos(clamp(V(0,1,0).applyQuaternion(this.q).dot(V(0,1,0).applyQuaternion(this.stationQ)),-1,1))*180/Math.PI
+  this.phase=Math.acos(clamp(V(0,1,0).applyQuaternion(this.q).dot(aftUp.clone().applyQuaternion(this.stationQ)),-1,1))*180/Math.PI
   this.spinError=Math.abs(this.omega.z+this.stationSpin)*180/Math.PI
  }
  sky(q,camPos=this.pos){
@@ -245,8 +247,8 @@ export class Flight{
  // reverse (the Ranger docks aft-first); the eye stays on the axis of the throat.
  crossPort(){
   const p=this.walkPos
-  if(this.inRanger){p.set(-p.x,0,contactRange-p.z-.01);this.zone='float';this.deck=12}
-  else{p.set(-p.x,1.575,contactRange-p.z-.01);this.deck=-1}
+  if(this.inRanger){p.set(0,-p.x,contactRange-p.z-.01);this.zone='float';this.deck=12}
+  else{p.set(-p.y,1.575,contactRange-p.z-.01);this.deck=-1}
   this.inRanger=!this.inRanger
   this.yaw+=this.inRanger?Math.PI:-Math.PI
  }
@@ -322,7 +324,7 @@ export class Flight{
    p.addScaledVector(look,dt*(boost?2.6:1.35))
    if(!(this.openPort>.99))p.z=Math.min(p.z,hub.front+.6)
    floatClamp(p)
-   // Keep the eye on the same point while up swings from the hub's +Y to the spin axis.
+   // Keep the eye on the same point as the float frame turns.
    view.applyQuaternion(frameAt(p,'float').invert())
    if(Math.hypot(view.x,view.z)>1e-4)this.yaw=Math.atan2(-view.x,-view.z)
    this.pitch=clamp(Math.asin(clamp(view.y,-1,1)),-1.55,1.55)

@@ -14,7 +14,7 @@ import {asset} from './assets'
 import * as T from 'three'
 import {flightRenderer,V,clamp,horizon} from './render'
 import {makeStation,makeShip} from './model'
-import {Flight,U,euler,cockpitPitch} from './flight'
+import {Flight,U,euler,cockpitPitch,aft} from './flight'
 import {setup,updateHud,$} from './hud'
 import {deck} from './endurance'
 import {instruments} from './panels'
@@ -262,7 +262,7 @@ function main(){
   if(g.carrier||g.docked){
    if(g.carrier)station.position.copy(g.pos).multiplyScalar(U)
    model.ship.position.copy(station.position).add(V(0,0,contactRange).applyQuaternion(g.mount))
-   model.ship.quaternion.copy(g.stationQ).multiply(euler(0,Math.PI,0))
+   model.ship.quaternion.copy(g.stationQ).multiply(aft)
   }
   g.cabinInView=camera.position.distanceTo(model.ship.position)<160
   interior.update(g,sound,dt)

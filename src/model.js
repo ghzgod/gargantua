@@ -7,7 +7,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {V} from './render'
 import {hullCeiling,cutMaterials} from './hullfit'
-import {floorR,pitch,spokeZ,spokeRadius,hub,roomRadius,connector,windows,windowRooms} from './layout'
+import {floorR,pitch,spokeZ,spokeRadius,hub,roomRadius,connector,windows,windowRooms,hull,driveModules} from './layout'
 import {paintedMetal} from './surface'
 export const dark=0x1b2029,metal=0x575f6b,white=0xe6e1d6,amber=0xf0993a,black=0x070b12
 const mats=[paintedMetal(),new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false})]
@@ -320,7 +320,7 @@ const ringCut=`
   float bay=k<.5?${f(windows[0])}:(${windowRooms.slice(1).map(r=>`abs(k-${r}.)<.5`).join(`||`)})?${f(windows[1])}:0.;
   cut=cut||d<${f(roomRadius-.09)};
   cut=cut||abs(vCut.z)<1.22&&h<2.42&&abs(du)>3.;
-  cut=cut||bay>0.&&d<4.3&&h>.66&&h<2.2&&vCut.z<0.&&abs(atan(du,-vCut.z))<bay;
+  cut=cut||bay>0.&&abs(du)<bay&&h>.66&&h<2.2&&vCut.z<0.&&vCut.z>${f(-hull.depth-.4)};
  }
  if(cut)discard;`
 export function makeStation(scene){
@@ -333,61 +333,65 @@ export function makeStation(scene){
   let a=i*Math.PI/6,co=Math.cos(a),si=Math.sin(a)
   let point=(r,w,z)=>[r*co-w*si,r*si+w*co,z]
   let block=(c,r,w,z,d,l,h,b=0,emit=0)=>box(c,...point(r,w,z),d,l,h,0,0,a,b,emit)
-  let thruster=[1,5,7,11].includes(i),solar=i%3===0
-  // Project the plan's square, wide and tall families onto a 64 m ring.
-  let wide=i===0||i===6,width=thruster?11.74:wide?11.68:6.78
-  let tip=thruster?5.95:wide?3.84:4.83
-  let R=Math.sqrt(32**2-(width*.5)**2)-tip
-  block(dim,24,0,0,3.8,7.36,6.31,.45)
-  block(pale,R,0,0,tip*2,width,6.74,.34)
-  if(thruster||wide)for(let side of [-1,1]){
+  let thruster=driveModules.includes(i),solar=i%3===0
+  // Radial center R and half extents: tip along the radius, hw along the ring, D along the axis.
+  const R=(hull.inner+hull.outer)/2,tip=(hull.outer-hull.inner)/2,hw=thruster?hull.driveHalf:hull.half,D=hull.depth
+  block(pale,R,0,0,tip*2,hw*2,D*2,.34)
+  if(thruster)for(let side of [-1,1]){
    for(let j=0;j<4;j++){
     const r=R-tip+(.5+j)*tip*.5
-    block(j%2?gray:pale,r,side*4.54,3.39,tip*.48,2.25,.16,.031)
-    block(dim,r,side*4.54,-3.39,tip*.48,2.21,.16)
-    for(let k=0;k<4;k++)block(0x77797c,r,side*(3.74+.51*k),-3.51,tip*.39,.36,.15)
+    block(j%2?gray:pale,r,side*(hw-1.2),D+.02,tip*.48,2.25,.16,.031)
+    block(dim,r,side*(hw-1.2),-D-.02,tip*.48,2.21,.16)
+    for(let k=0;k<4;k++)block(0x77797c,r,side*(hw-1.95+.51*k),-D-.14,tip*.39,.36,.15)
    }
-   for(let j=0;j<10;j++)block(j%3?pale:gray,R-tip+tip*(j+.5)/5,side*width*.5,0,tip*.188,.18,6.21)
-   cyl(dim,...point(R,side*4.66,3.56),.75,.53)
-   tor(0x968577,...point(R,side*4.66,3.89),.59,.094,0,0,0,24)
+   for(let j=0;j<10;j++)block(j%3?pale:gray,R-tip+tip*(j+.5)/5,side*hw,0,tip*.188,.18,D*2-.53)
+   cyl(dim,...point(R,side*(hw-1.2),D+.19),.75,.53)
+   tor(0x968577,...point(R,side*(hw-1.2),D+.52),.59,.094,0,0,0,24)
   }
+  // Fore and aft faces: service rails, the solar or radiator panel and the lamps toward the hub.
+  const panel=tip*2-2.3,row=(hw*2-.56)/3
   for(let s of [-1,1]){
-   block(gray,R-tip+1.4,0,s*3.35,.27,6.31,.19)
-   block(0xebe6d9,R-tip+2.25,0,s*3.39,1.12,6.36,.16)
-   block(dim,R-tip+2.18,s*2.35,s*3.5,.57,.58,.13)
-   block(solar||thruster?dark:0xb8b7b1,R+(wide?0:1.1),0,s*3.398,wide?6.7:7.34,6.22,.13)
+   block(gray,R-tip+1.4,0,s*(D-.02),.27,hw*2-.47,.19)
+   block(0xebe6d9,R-tip+2.25,0,s*(D+.02),1.12,hw*2-.42,.16)
+   block(dim,R-tip+2.18,s*(hw-1.04),s*(D+.13),.57,.58,.13)
+   block(solar||thruster?dark:0xb8b7b1,R+1.1,0,s*(D+.03),panel,hw*2-.56,.13)
    for(let j=-1;j<2;j++){
-    block(solar||thruster?0x485d72:white,R+(wide?0:1.09),j*2.036,s*3.499,wide?6.44:7.07,1.83,.12)
-    if(solar||thruster)for(let k=0;k<8;k++)block(0x8194a1,R-(wide?3.12:1.96)+k*.87,j*2.036,s*3.584,.04,1.72,.035)
+    block(solar||thruster?0x485d72:white,R+1.09,j*row,s*(D+.13),panel-.27,row-.2,.12)
+    if(solar||thruster)for(let k=0;k<12;k++)block(0x8194a1,R+1.09-panel/2+(k+.5)*panel/12,j*row,s*(D+.21),.04,row-.31,.035)
    }
    for(let k=0;k<4;k++){
-    block(k===2&&i%2?0xa78a60:0xc2c4c0,R+tip*(k-1.5)*.49,s*3.403,0,2.2,.15,5.75)
-    block(dim,R+tip*(k-1.5)*.49,s*3.51,1.86,.52,.18,.72)
+    block(k===2&&i%2?0xa78a60:0xc2c4c0,R+tip*(k-1.5)*.49,s*(hw+.01),0,2.2,.15,D*2-.99)
+    block(dim,R+tip*(k-1.5)*.49,s*(hw+.05),D*.55,.52,.1,.72)
    }
-   for(let j=0;j<4;j++)block(0xffdfae,R-tip+.18,(j-1.5)*1.13,s*2.98,.32,.5,.31,0,1)
+   for(let j=0;j<4;j++)block(0xffdfae,R-tip+.18,(j-1.5)*1.13,s*(D-.39),.32,.5,.31,0,1)
   }
   if(thruster){
-   block(dim,R+2,0,-3.97,3.54,6.43,1.32,.16)
+   // Film still 14: a bevelled box frame stands off the face and the three bells sit inside it.
+   block(black,R+2,0,-D-.1,3.2,6.6,.2)
+   for(let e of [-1,1]){
+    block(dim,R+2+e*1.65,0,-D-.6,.36,7,1.2,.08)
+    block(dim,R+2,e*3.32,-D-.6,3.3,.36,1.2,.08)
+   }
    for(let k of [-1,0,1]){
-    cyl(0x9e6643,...point(R+2,k*2.08,-4.89),.81,1.44,Math.PI/2,0,a,24,1)
-    cyl(black,...point(R+2,k*2.08,-5.62),.93,.11)
-    for(let n=0;n<3;n++)tor(n?0x924e2c:0xc28454,...point(R+2,k*2.08,-5.69),.93-n*.18,.042,0,0,0,24)
-    drives.push(glow(station,...point(R+2,k*2.08,-5.86),3.22,3.22,0xc0eaff,.24))
+    cyl(0x9e6643,...point(R+2,k*2.08,-D-.65),.81,1,Math.PI/2,0,a,24,1)
+    cyl(black,...point(R+2,k*2.08,-D-.22),.8,.06)
+    for(let n=0;n<3;n++)tor(n?0x924e2c:0xc28454,...point(R+2,k*2.08,-D-1.15),.93-n*.18,.042,0,0,0,24)
+    drives.push(glow(station,...point(R+2,k*2.08,-D-1.3),3.22,3.22,0xc0eaff,.24))
    }
   }
   for(let sign of [-1,1]){
    for(let k=0;k<8;k++){
-    block(k%3?gray:dim,R-tip+(.5+k)*tip*.25,sign*3.47,0,1.14,.14,3.32)
-    block(dim,R-tip+(.5+k)*tip*.25,sign*3.55,-.49,.18,.04,1.1)
+    block(k%3?gray:dim,R-tip+(.5+k)*tip*.25,sign*(hw+.04),0,1.14,.08,3.32)
+    block(dim,R-tip+(.5+k)*tip*.25,sign*(hw+.08),-.49,.18,.04,1.1)
    }
    for(let k=0;k<7;k++){
-    block(k%3?pale:0xb1b1aa,R+tip+.04,sign*(.26+.44*k),0,.1,.414,5.87)
+    block(k%3?pale:0xb1b1aa,R+tip+.04,sign*(.26+.44*k),0,.1,.414,D*2-.87)
    }
-   block(0x797875,R-tip+.23,sign*1.65,-3.55,1.65,2.95,.32,.05)
-   for(let k=0;k<6;k++)block(dim,R-tip-.4+.23*k,sign*1.65,-3.73,.11,2.39,.085)
+   block(0x797875,R-tip+.23,sign*1.65,-D-.18,1.65,2.95,.32,.05)
+   for(let k=0;k<6;k++)block(dim,R-tip-.4+.23*k,sign*1.65,-D-.36,.11,2.39,.085)
   }
-  // Connector tubes are wide enough for the walkway inside them and open at the
-  // module walls, so the corridor runs straight through into each room.
+  // Connector drums stand along the axis between the modules; the tubes through them are wide
+  // enough for the walkway and open at the module walls, so the corridor runs straight into each room.
   let aa=a+Math.PI/12,C=connector
   let P=(r,w,z)=>[r*Math.cos(aa)-w*Math.sin(aa),r*Math.sin(aa)+w*Math.cos(aa),z]
   const sleeve=(c,r,w0,w1,n=20)=>{
@@ -395,33 +399,52 @@ export function makeStation(scene){
    geo.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,1,0),q.clone().sub(p).normalize()))
    add(geo,c,...p.lerp(q,.5).toArray())
   }
-  sleeve(metal,1.95,-3.6,3.6)
+  sleeve(metal,1.95,-3.3,3.3)
   for(let k of [-1,1]){
    sleeve(pale,2.08,k*1.15,k*2.57)
    sleeve(dim,2.16,k*1.83,k*2.14)
-   rod(metal,P(C-1.4,-3.6,k*1.4),P(C-1.4,3.6,k*1.4),.121)
+   rod(metal,P(C-1.4,-3.3,k*1.4),P(C-1.4,3.3,k*1.4),.121)
   }
-  cyl(pale,...P(C,0,0),2.3,4.7,Math.PI/2,0,0,12)
+  cyl(pale,...P(C,0,0),2.4,4.7,Math.PI/2,0,0,12)
   cyl(dim,...P(C,0,2.45),1.9,.22)
   tor(gray,...P(C,0,2.66),1.4,.17)
   cyl(dim,...P(C,0,-2.36),1.88,.36)
   cyl(gray,...P(C,0,-2.57),1.6,.12)
   tor(pale,...P(C,0,-2.65),1.25,.067,0,0,0,24)
   for(let k=0;k<6;k++)box(dim,...P(C-.61+k*.237,0,-2.66),.13,1.12,.09,0,0,aa)
-  if(i%3===0)rod(pale,P(C,0,0),P(C+3.9,0,0),1.17,12)
+  // Four drums carry an outboard docking port, as on the stat-sheet plan.
+  if(hull.pods.includes(i)){
+   rod(pale,P(C+1.5,0,0),P(26.6,0,0),1.3,12)
+   cyl(pale,...P(28.6,0,0),1.1,4.2,0,0,aa-Math.PI/2,16,1.9)
+   for(const [r,rad,h,c] of [[29.1,1.26,.18,dim],[30.75,1.05,.3,gray],[30.95,.62,.12,black]])cyl(c,...P(r,0,0),rad,h,0,0,aa-Math.PI/2,20)
+  }
  }
  // The spoke rises from the hub beside the docking throat and carries the ladder down to Command.
- rod(gray,[2.3,0,spokeZ],[22.5,0,spokeZ],1.53,12)
+ const spokeTop=hull.inner+.2,step=(spokeTop-.4-3.2)/5
+ rod(gray,[2.3,0,spokeZ],[spokeTop,0,spokeZ],1.7,12)
  for(let i=0;i<5;i++){
-  rod(i===1?dim:pale,[3.2+i*3.78,0,spokeZ],[6.76+i*3.78,0,spokeZ],1.78,16)
-  rod(dim,[4+i*3.78,0,spokeZ],[4.32+i*3.78,0,spokeZ],1.81,16)
+  rod(i===1?dim:pale,[3.2+i*step,0,spokeZ],[3.2+(i+.94)*step,0,spokeZ],1.95,16)
+  rod(dim,[3.4+i*step,0,spokeZ],[3.72+i*step,0,spokeZ],1.98,16)
  }
  for(let s of [-1,1]){
-  box(dim,0,s*4.29,-1.23,7.18,4,7.81,0,0,0,.7)
-  box(pale,0,s*4.29,-1.23,6.75,4.42,6.24,0,0,0,.41)
+  box(dim,0,s*4.29,-1.23,9,4,7.81,0,0,0,.7)
+  box(pale,0,s*4.29,-1.23,8.6,4.42,6.24,0,0,0,.41)
   for(let j=0;j<6;j++)box(gray,-2.62+j*1.04,s*4.3,1.98,.88,3.77,.3)
-  rod(metal,[3,s*1.51,1+spokeZ],[21,s*1.51,1+spokeZ],.17)
+  rod(metal,[3,s*1.6,1.25+spokeZ],[spokeTop-.7,s*1.6,1.25+spokeZ],.17)
+  // Aft of the hub, the two faceted cradle arms of the Lander bay span the hub across the spoke.
+  box(0x6b6f75,0,s*7.3,-7.2,10.4,2.6,6.2,0,0,0,.3)
+  box(dim,0,s*7.3,-7.2,9.6,2.9,4.6,0,0,0,.2)
+  for(let x of [-1,1]){
+   box(0x6b6f75,x*6,s*5.7,-7.2,2.9,5,6.2,0,0,-x*s*.5,.3)
+   box(gray,x*3.6,s*5.2,-4.6,2.2,2.2,1.4,0,0,0,.15)
+  }
  }
+ // The aft Lander port on the axis and a spare port out along -X.
+ cyl(dim,0,0,-6.9,2.2,5.6,Math.PI/2,0,0,24)
+ for(const [z,r,c] of [[-9.75,2.45,gray],[-10.05,1.7,black]])cyl(c,0,0,z,r,.3,Math.PI/2,0,0,32)
+ rod(pale,[-4.3,0,-1.23],[-8.8,0,-1.23],1.4,16)
+ cyl(gray,-8.9,0,-1.23,1.55,.3,0,0,Math.PI/2,24)
+ cyl(black,-9.1,0,-1.23,1.05,.12,0,0,Math.PI/2,24)
  for(let j=0;j<10;j++)cyl([white,dark,white,metal,dark,pale,metal,pale,dim,black][j],0,0,j-4,4.63-j*.296,1.05,Math.PI/2,0,0,16)
  // Stepped receiver, pressure gasket, registration pins and moving jaws.
  for(let [r,z,c,w] of [[1.94,5.1,gray,.087],[1.68,5.49,metal,.095],[1.55,5.56,pale,.057],[1.32,5.53,dim,.095],[1.16,5.55,gray,.096],[.91,5.59,pale,.06],[.69,5.72,black,.07]]){
@@ -469,18 +492,18 @@ export function makeStation(scene){
  // Each pod is an octagonal prism with pyramid ends, flat shaded so every facet catches the light on its own.
  const facet=(r1,r2,h,z,s)=>{
   const g=new T.CylinderGeometry(r1,r2,h,8,1).toNonIndexed()
-  g.rotateY(Math.PI/8);g.rotateX(Math.PI/2);g.scale(1.15,1.55,1);g.translate(0,0,z);g.computeVertexNormals()
+  g.rotateY(Math.PI/8);g.rotateX(Math.PI/2);g.scale(1.55,1.15,1);g.translate(0,0,z);g.computeVertexNormals()
   return g
  }
  for(let s of [-1,1]){
-  box(gray,s*4.1,0,4.5,3.6,2.6,1.2,0,0,0,.22)
-  add(facet(1.7,1.7,4.4,7.7),0xbdbab0,s*5.7,0,0)
-  add(facet(1.7,.8,1.2,4.9),0x6b6f75,s*5.7,0,0)
-  add(facet(.8,1.7,1.2,10.5),0x6b6f75,s*5.7,0,0)
-  box(black,s*3.86,0,7.7,.12,1.6,3.4,0,0,0,.03)
-  for(let k of [-1,1])box(k>0?0x9cf0c2:0xff8a5c,s*7.52,k*.8,9.4,.05,.12,.12,0,0,0,0,1)
+  box(gray,0,s*4.1,4.5,2.6,3.6,1.2,0,0,0,.22)
+  add(facet(1.7,1.7,4.4,7.7),0xbdbab0,0,s*5.7,0)
+  add(facet(1.7,.8,1.2,4.9),0x6b6f75,0,s*5.7,0)
+  add(facet(.8,1.7,1.2,10.5),0x6b6f75,0,s*5.7,0)
+  box(black,0,s*3.86,7.7,1.6,.12,3.4,0,0,0,.03)
+  for(let k of [-1,1])box(k>0?0x9cf0c2:0xff8a5c,k*.8,s*7.52,9.4,.12,.05,.12,0,0,0,0,1)
  }
- box(0xffbb62,0,2.32,5,.44,1,.4,0,0,0,0,1)
+ box(0xffbb62,-2.32,0,5,1,.44,.4,0,0,0,0,1)
  finish()
  // One station: wherever the walkable interior is, the hull is cut away, so the rooms, the spoke shaft
  // and the hub are the inside of the hull plates seen from outside, and the windows look both ways.
