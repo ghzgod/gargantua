@@ -52,7 +52,7 @@ export function walker(parent){
    const panel=group(col,0,.405,.124)
    const canvas=document.createElement('canvas');canvas.width=canvas.height=256
    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
-   const screen=new T.Mesh(new T.PlaneGeometry(.219,.255),new T.MeshBasicMaterial({map}))
+   const screen=new T.Mesh(new T.PlaneGeometry(.219,.255),new T.MeshBasicMaterial({map,toneMapped:false}))
    screen.position.z=.01;panel.add(screen)
    displays.push({panel,map,c:canvas.getContext('2d'),i})
    if(i===1){
@@ -61,7 +61,7 @@ export function walker(parent){
     c.save();c.translate(103,354);c.rotate(-Math.PI/2);c.font='bold 114px sans-serif';c.fillText('TARS',0,0);c.restore()
     for(let n=0;n<12;n++){c.beginPath();c.arc(143+37*(n%3),51+42*Math.floor(n/3),n%3===0?12:9,0,Math.PI*2);c.fill()}
     const t=new T.CanvasTexture(tag);t.colorSpace=T.SRGBColorSpace
-    const decal=new T.Mesh(new T.PlaneGeometry(.233,.33),new T.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}))
+    const decal=new T.Mesh(new T.PlaneGeometry(.233,.33),new T.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,toneMapped:false}))
     decal.position.set(0,.063,.13);col.add(decal)
    }
   }
