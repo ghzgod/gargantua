@@ -1,7 +1,55 @@
 # Gargantua
 
-Fly the Ranger, explore Endurance and survey the Gargantua system. The first
-key press or click enables audio. Use a phone, tablet or desktop browser with WebGL 2 and graphics
+A browser space game set around the spinning black hole from Interstellar. You pilot
+a Ranger in orbit around Gargantua, dock with Endurance, fly down to the worlds of the
+system and, when you are ready, go through the wormhole to Saturn. Each frame bends the
+light around the hole on its way to your eye, and clocks run slower the deeper you go.
+
+**Play it now: https://ghzgod.github.io/gargantua/** (desktop, tablet or phone)
+
+![The Ranger in orbit around Gargantua](docs/images/black_hole.jpg)
+
+## What you can do
+
+- Fly a Ranger around a real Kerr black hole. The sky is traced along curved light
+  paths each frame, with an accretion disk coloured by its temperature, Doppler beaming and catalogue stars.
+  Time dilation is computed from your orbit, so ship time and Earth time drift apart.
+- Dock with Endurance. Line up on the spinning ring's hub by hand with precision
+  thrust and lateral jets, or let TARS fly the approach. Hard seal, then undock when
+  you want to leave.
+- Walk through Endurance. Leave the pilot seat, climb aft through the hatch and
+  the hub tunnel, and explore the decks of the ring while it turns.
+- Enter planet atmospheres without a loading screen. Fly from orbit down through the
+  clouds and land on three worlds, among them the ocean world and the ice world.
+- Step outside the Ranger and run around with TARS. Open the hatch, walk out in the
+  planet's gravity, and TARS comes along and talks you through it.
+- Go through the wormhole to Saturn. On the far side, a telescope aboard your ship
+  gives a close view of each of the eight planets of the solar system.
+- Cross Gargantua's horizon. Fly in far enough and the hole will not let you leave.
+- A cockpit where every instrument works. Dials, screens, lamps and switches all read
+  the live state of the ship: fuel, thrust, speed, ship and Earth clocks, tidal stretch,
+  time dilation, frame dragging and docking range.
+- Plays on a phone. A touch stick, a thumb cluster for thrust and brake, and camera
+  buttons along the top. On iPhone, add it to the Home Screen to play full screen.
+
+| | |
+| --- | --- |
+| ![Ranger cockpit with live instruments](docs/images/cockpit.jpg) | ![Endurance in orbit around Gargantua](docs/images/endurance.jpg) |
+| ![The hub tunnel into Endurance](docs/images/endurance_interior.jpg) | ![The Ranger down on the ocean planet](docs/images/ocean_planet.jpg) |
+| ![On foot beside the Ranger with TARS](docs/images/tars.jpg) | ![Endurance at Saturn after the wormhole](docs/images/saturn.jpg) |
+| ![Earth through the ship's telescope](docs/images/telescope.jpg) | |
+
+## Fan project
+
+Gargantua is made by fans of the film Interstellar (2014). It is not affiliated with,
+sponsored or endorsed by Paramount Pictures, Warner Bros. Pictures, Legendary Pictures,
+Syncopy or Lynda Obst Productions. Interstellar and its characters, ships, places and
+designs are the property of their respective owners. All rights reserved. Full credits
+for the data, models, fonts and music are in [CREDITS.txt](CREDITS.txt).
+
+## Requirements
+
+The first key press or click enables audio. Use a phone, tablet or desktop browser with WebGL 2 and graphics
 acceleration. On slower devices select Economy in Settings. WebGPU uses a secure context or localhost.
 
 ## Play
@@ -9,7 +57,7 @@ acceleration. On slower devices select Economy in Settings. WebGPU uses a secure
 Use Flight menu in the top right and choose Credits & downloads.
 Save offline game downloads Gargantua.html. Open it directly in a modern desktop browser.
 Download source saves the editable project and a standalone copy.
-The square-corners button beside Pause toggles fullscreen on supported browsers.
+The square-corners button beside Pause toggles fullscreen on supported browsers. iPhone Safari has no page fullscreen: tap Share, then Add to Home Screen, and open Gargantua from the Home Screen to fill the display.
 Press H to hide instruments. Use H again or tap the small restore label.
 If you are using the source archive, extract it, open a terminal in its
 Gargantua folder and run the following command.
@@ -29,7 +77,7 @@ views. Tap the last icon repeatedly to cycle through the mounts.
 | --- | --- |
 | Move the left stick | Steer while seated, move on foot or move the free camera in space |
 | Drag the scene | Look around the cockpit or turn on foot. Tap Face forward to recenter while seated |
-| Hold Main or Reverse | Forward or reverse thrust |
+| Hold Main or Retro | Forward or reverse thrust |
 | Hold a curved arrow | Roll in space or bank in the atmosphere |
 | Hold Lift | Climb vertically |
 | Slide from Main onto Lift | Keep forward power and add lift with one thumb. Slide back to Main for forward power alone |
