@@ -10,6 +10,8 @@ import {asset} from './assets'
 import {forecast} from './orbit'
 import {rooms} from './layout'
 import {icon} from './icons'
+import {talkOrder,settingKey} from './lines'
+import lines from './dialogue.json'
 import {sectionName,btn,key,$} from './hud'
 import {solarNames,destinations,orbital} from './flight'
 import {horizon,isco,clamp} from './render'
@@ -229,7 +231,10 @@ export function menus(g,sound,options){
   $('forecast').setAttribute('d',points.join(' '))
  }
  const secsSafe=t=>[Math.floor(t/3600),Math.floor(t/60)%60,Math.floor(t)%60].map(n=>('0'+n).slice(-2)).join(':')
- function respond(id){sound.say(id);if($('reply'))$('reply').textContent=sound.caption}
+ function respond(id,only){sound.say(id,false,only);if($('reply'))$('reply').textContent=sound.caption}
+ const talks=talkOrder(lines)
+ // A new humor or honesty value changes which lines fit; an exact favourite value gets its own reply.
+ function setting(k){sound.setTone(state);respond(settingKey(k,state[k]))}
  function command(raw){
   let s=raw.toLowerCase(),i=destinations.findIndex(d=>s.includes(d[0].toLowerCase().replace('the ','')))
   if(/miller|water|ocean/.test(s))i=2
@@ -242,7 +247,7 @@ export function menus(g,sound,options){
   else if(i>=0)act('go'+i)
   else if(/humou?r|honest/.test(s)){
    let k=/honest/.test(s)?'honesty':'humor',v=parseInt(s.match(/\d+/)?.[0])
-   if(!isNaN(v)){state[k]=clamp(v,0,100);respond(k);show('copilot')}
+   if(!isNaN(v)){state[k]=clamp(v,0,100);setting(k);show('copilot')}
    else respond(state.honesty<45?'lie':'truth')
   }else if(/help|mission/.test(s))respond('help')
   else if(/come|here/.test(s)&&g.view===1)act('call')
@@ -360,7 +365,7 @@ export function menus(g,sound,options){
   else if(k==='solMap')show('map')
   else if(k==='scan'){if(!g.scan)g.scan=.01}
   else if(k==='copilot'){show('copilot')}
-  else if(k==='talk')respond(state.honesty<30?'lie':state.humor<33?'calm':'poke'+(state.pokes++%25))
+  else if(k==='talk'){if(state.honesty<30)respond('lie');else if(state.humor<33)respond('calm');else{const t=talks[state.pokes++%talks.length];respond(t.key,t.id)}}
   else if(k==='hint')respond('help')
   else if(k==='call'&&sound.ready){g.called=!g.called;respond(g.called?'walk':'back');close()}
   else if(k==='retry')sound.retry()
@@ -393,7 +398,7 @@ export function menus(g,sound,options){
   if(k==='sense')options.sense=v
   if(k==='humor'||k==='honesty')state[k]=v
  })
- dialog.addEventListener('change',e=>{if(['humor','honesty'].includes(e.target.dataset.slide))respond(e.target.dataset.slide)})
+ dialog.addEventListener('change',e=>{if(['humor','honesty'].includes(e.target.dataset.slide))setting(e.target.dataset.slide)})
  document.addEventListener('click',e=>{
   let target=e.target.closest('button[data-do]')
   if(target)act(target.dataset.do)

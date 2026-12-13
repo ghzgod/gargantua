@@ -16,6 +16,7 @@ export function engineToggle(g){
  }else if(g.engine==='off')g.engine='start'
  else return
  g.message(g.engine==='start'?'Fuel feed open · Ignition sequence':'Fuel cutoff · Cooling engines',2.2)
+ g.say(g.engine==='start'?'engineup':'enginedown')
 }
 export function engineStep(g,dt){
  if(g.engine==='start'){

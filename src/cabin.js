@@ -227,6 +227,7 @@ export function cabin(scene,av){
   iris.position.x=1.86*T.MathUtils.smootherstep(Math.max(g.surface?.hatch||0,g.openPort,g.innerDoor||0),0,.61)
   rear.visible=g.openPort<.01&&!(g.surface?.hatch>0)
   bot.visible=!g.surface?.out&&!g.surface?.hatch
+  g.tars={x:bot.position.x,z:bot.position.z}
   room.visible=(g.view===1||!!g.surface?.out)
   if(!room.visible)return
   room.position.copy(g.pos).multiplyScalar(840);room.quaternion.copy(g.q)

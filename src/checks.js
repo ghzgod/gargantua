@@ -594,3 +594,56 @@ import {attitudeJets} from './jets'
  assert(Math.acos(Math.min(1,fwd.dot(toHole)))<Math.PI/180,'hole within one degree of cockpit forward')
  console.log('Hover pull, clock rates, tide, Miller rate, spaghettification timing, dive handoff and spawn centring passed.')
 }
+import lines from './dialogue.json'
+import {pick,eligible,toneOf,talkOrder,settingKey} from './lines'
+import {chatter,dilation,IDLE_FIRST,WALKBY_COOL,GAP} from './chatter'
+import {existsSync,readdirSync} from 'node:fs'
+{
+ // Every key said anywhere has lines, every line has both audio files, and no line strays outside the film.
+ const said=new Set()
+ for(const f of readdirSync('src').filter(f=>f.endsWith('.js')&&f!=='checks.js')){
+  const s=readFileSync('src/'+f,'utf8')
+  for(const m of s.matchAll(/\b(?:say|warn|respond)\(\s*'([a-zA-Z0-9]+)'/g))said.add(m[1])
+  for(const m of s.matchAll(/c\.say\(\s*'([a-zA-Z0-9]+)'/g))said.add(m[1])
+ }
+ for(const k of said)assert(lines[k]?.length,'no lines for '+k)
+ for(const [k,list] of Object.entries(lines))for(const e of list){
+  assert(existsSync('assets/voice/'+e.id+'.webm')&&existsSync('assets/voice/'+e.id+'.m4a'),'audio for '+e.id)
+  assert(!/repositor|\bgit|\bissues?\b|\bcommit|\bfeed\b|station/i.test(e.text),'off-film line '+e.id)
+  assert(e.dur>0&&typeof e.text==='string'&&e.text.length>1,k)
+ }
+ // Tone: only fitting entries, never the same entry twice in a row when another fits.
+ for(const h of [20,80])for(const o of [20,80]){
+  const tone=toneOf({humor:h,honesty:o})
+  for(const [k,list] of Object.entries(lines)){
+   const fit=eligible(list,tone);let prev=null
+   for(let i=0;i<12;i++){
+    const e=pick(list,tone,prev)
+    assert(fit.includes(e),k+' picked an unfitting line')
+    if(fit.length>1)assert(e.id!==prev,k+' repeated')
+    prev=e.id
+   }
+  }
+ }
+ assert(settingKey('humor',75)==='humor75'&&settingKey('honesty',90)==='honesty90'&&settingKey('humor',60)==='humor')
+ const order=talkOrder(lines),seen=new Set(order.map(t=>t.key+(t.id||'')))
+ assert(seen.size===order.length&&order.some(t=>t.key==='talk')&&order.some(t=>t.key==='poke3'))
+ // Cooldowns on a fake clock: idle waits for the quiet period, walk-bys are spaced out.
+ let now=0
+ const h=new Flight(),heard=[]
+ h.chat=chatter(h,()=>now,()=>0);h.chat.reset()
+ const base=h.say;h.say=k=>{heard.push([k,now]);h.chat.mark();base(k)}
+ const tick=(sec,c={})=>{for(let i=0;i<sec*10;i++){now+=.1;h.chat.step(.1,c)}}
+ tick(IDLE_FIRST-5);assert(!heard.some(([k])=>k==='idle'),'idle too early')
+ tick(10);const idles=heard.filter(([k])=>k==='idle');assert(idles.length===1,'idle after the quiet period')
+ tick(30);assert(heard.filter(([k])=>k==='idle').length===1,'idle spaced out')
+ Object.assign(h,{walk:true,inRanger:true,tars:{x:0,z:0}});h.walkPos.set(.5,0,.5);heard.length=0
+ tick(WALKBY_COOL-5);assert(heard.filter(([k])=>k==='walkby').length===1,'one walk-by per cooldown')
+ tick(10);assert(heard.filter(([k])=>k==='walkby').length===2,'walk-by again after the cooldown')
+ for(let i=1;i<heard.length;i++)if(heard[i][0]!=='idle')assert(heard[i][1]-heard[i-1][1]>=Math.min(GAP,3)-1e-9,'gap between ambient lines')
+ // Dilation calls: once per decade crossed, with no chatter while hovering on a boundary.
+ const st={},calls=[]
+ for(const r of [5,50,120,99,101,98,102,1500,900,1100,80,40])calls.push(dilation(st,r))
+ assert.deepEqual(calls.filter(Boolean),['faster','faster','faster','slower'])
+ console.log('TARS lines, audio files, film-only text, tone choice, talk order, idle and walk-by cooldowns and dilation calls passed.')
+}
