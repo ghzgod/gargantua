@@ -255,8 +255,9 @@ export function deck(scene,av){
  const deck=group(scene)
  let built=false,solids
  function update(g){
-  deck.visible=g.linked&&g.view===1
-  if(!deck.visible)return
+  deck.visible=g.linked&&g.view===1&&!g.inRanger
+  // Collisions stay built while docked, so the walk aft from the Ranger meets the hub at once.
+  if(!(g.linked&&g.view===1))return
   if(!built){
    solids=deckCollisions()
    nodes.forEach((v,i)=>module(deck,i,av,solids))

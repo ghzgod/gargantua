@@ -252,7 +252,7 @@ function main(){
   else if(ground&&(!g.entry||g.entry.alt>6800))ground.release()
   station.userData.actuate(g)
   model.ship.position.copy(g.pos).multiplyScalar(U);model.ship.quaternion.copy(g.q)
-  model.ship.visible=g.view!==1;station.visible=(g.sol===g.stationSol||g.carrier)&&!(g.view===1&&g.linked)
+  model.ship.visible=g.view!==1;station.visible=(g.sol===g.stationSol||g.carrier)&&!(g.view===1&&g.linked&&!g.inRanger)
   station.position.copy(g.body[1]).multiplyScalar(U);station.quaternion.copy(g.stationQ)
   if(g.carrier||g.docked){
    if(g.carrier)station.position.copy(g.pos).multiplyScalar(U)
