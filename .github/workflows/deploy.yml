@@ -22,9 +22,18 @@ jobs:
       url: ${{ steps.final.outputs.page_url || steps.d2.outputs.page_url || steps.d1.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Unpack game
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build and unpack game
+        env:
+          MUSIC: public
         run: |
-          unzip -q "Gargantua v5.zip" -d unpacked
+          npm ci
+          npm run package
+          unzip -q dist/Gargantua.zip -d unpacked
           mv unpacked/Gargantua site
           touch site/.nojekyll
       - uses: actions/configure-pages@v5
