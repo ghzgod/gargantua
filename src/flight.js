@@ -16,7 +16,7 @@ import {atPost,shipCrew} from './companion'
 import * as T from 'three'
 import {V,horizon,isco,clamp} from './render'
 const TAU=Math.PI*2
-export const timeFactors=[1,2,4,8,16,32,64,100]
+export const timeFactors=[1,2,4,8,16,32,64,100,500]
 const cameraRates=[100,270,2700,27000,270000]
 export const Q=()=>new T.Quaternion(),euler=(x,y,z,order='YXZ')=>Q().setFromEuler(new T.Euler(x,y,z,order))
 export const look=(dir,up=V(0,1,0))=>Q().setFromRotationMatrix(new T.Matrix4().lookAt(V(),dir,up))
@@ -154,7 +154,7 @@ export class Flight{
  reset(){
   this.boosting=false;this.departure=null;this.freeSpeed=0;this.cameraRate=0;this.fastCamera=false
   this.liftJet=null
-  Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,solarFrame:null,solarBody:-1,gateZone:false,scope:-1,precision:false,liftAxis:null,innerDoor:0,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),tanks:{ranger:100,endurance:100},warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
+  Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,solarFrame:null,solarBody:-1,gateZone:false,scope:-1,precision:false,liftAxis:null,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),tanks:{ranger:100,endurance:100},warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
   this.tars=atPost()
   this.chat.reset()
   // Gargantua sits dead ahead in the cockpit windscreen, which is pitched down by the seat camera offset.
@@ -301,7 +301,7 @@ export class Flight{
   const forward=p.z+v.z*dt*1.56,open=this.openPort>.99
   const width=z=>z<2.34?.28:z<2.84?.53:z<7.56?.451:.32
   p.x=clamp(p.x+v.x*dt*1.56,-width(p.z),width(p.z))
-  if(Math.abs(p.x)<=width(forward))p.z=clamp(forward,.88,open?rangerFace+.2:this.innerDoor>=.6?transom-.67:2.79)
+  if(Math.abs(p.x)<=width(forward))p.z=clamp(forward,.88,open?rangerFace+.2:transom-.67)
   if(p.z>=rangerFace)this.crossPort()
   if(this.linked&&!open&&p.z>2.7&&hubVented(this))this.message('Endurance hub open to vacuum · Hatch stays shut',2)
  }
@@ -863,8 +863,6 @@ export class Flight{
   // Only an explicit handoff enables flight inputs. Walking and the
   // free camera still work while the pilot computer flies the course.
   if(this.assisting&&(this.view!==3||this.surface||this.entry))c={}
-  const enter=this.inRanger&&this.aboardWalk&&this.walkPos.z>1.92||this.tars.zone==='ranger'&&this.tars.z>2.8
-  this.innerDoor=clamp(this.innerDoor+dt*(enter?1.38:-.86),0,1)
   spoolLift(this,dt,c.vtol&&(this.surface||this.view!==3))
   this.translation.set(0,0,0);this.liftPower=0;this.precision=false
   this.gearTravel+=clamp((+this.gear)-this.gearTravel,-dt*.55,dt*.55)
