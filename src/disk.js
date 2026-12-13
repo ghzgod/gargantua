@@ -5,7 +5,7 @@ import {isco} from './render'
 export const DISK_OUT=22,DISK_TEMP=9000,BB_MIN=1000,BB_MAX=40000,BB_SIZE=48
 
 const lobe=(l,mu,s1,s2)=>{const t=(l-mu)/(l<mu?s1:s2);return Math.exp(-.5*t*t)}
-function blackbody(T){
+export function blackbody(T){
  let X=0,Y=0,Z=0
  for(let l=360;l<=830;l++){
   const B=1/(l**5*(Math.exp(1.4388e7/(l*T))-1))
