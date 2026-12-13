@@ -21,6 +21,7 @@ import {cabin} from './cabin'
 import {worlds} from './worlds'
 import {menus} from './menu'
 import {audio} from './sound'
+import {blackbody} from './disk'
 function fail(){
  $('boot').innerHTML='<b>GARGANTUA</b><div>WebGL 2 is unavailable. Enable graphics acceleration to fly.</div>'
  $('boot').style.background='linear-gradient(#05070b55,#05070bc9),url('+asset('orbit.webp')+') center/cover'
@@ -39,10 +40,13 @@ function main(){
  key.shadow.camera.updateProjectionMatrix();key.shadow.bias=-.00026;key.shadow.normalBias=.007
  view.renderer.shadowMap.enabled=!view.slow
  view.renderer.shadowMap.type=T.PCFSoftShadowMap
+ // The disk is a 5500 K source. Colour is converted to linear RGB once.
+ const diskRGB=blackbody(5500),diskColor=new T.Color().setRGB(diskRGB[0],diskRGB[1],diskRGB[2],T.LinearSRGBColorSpace),sunColor=new T.Color(0xffdfb1)
  let panelLight=new T.PointLight(0x9fe5fc,0,2.1,2),lamp=new T.PointLight(0xffe6c6,0,4.1,2)
  scene.add(panelLight,lamp)
  let fill=new T.DirectionalLight(0xb9cfe9,.82);fill.position.set(1,2,5);scene.add(fill)
- scene.add(new T.HemisphereLight(0xc8d7f0,0x514b44,1.34))
+ const hemi=new T.HemisphereLight(0xc8d7f0,0x514b44,1.34),hemiSky=new T.Color(0xc8d7f0),hemiGround=new T.Color(0x514b44),starSky=new T.Color(0x7f98c8),starGround=new T.Color(0x1d2230)
+ scene.add(hemi)
  ui.syncSound()
  const damageView=breakup(scene)
  let av=instruments(),model=makeShip(scene),station=makeStation(scene),updateWorld=worlds(scene),interior=cabin(scene,av),updateDeck=deck(scene,av)
@@ -55,7 +59,7 @@ function main(){
  shadow.renderOrder=-100;shadow.material.colorWrite=false;scene.add(shadow)
  const chase=new T.Quaternion(),blackout=new T.Color(0)
  let tracking=false,shipWas=null,shipRadius=0
- const sun=V(-4.3,5.6,-8.1),sunAxes=[V(0,1,0).cross(sun).normalize()];sunAxes.push(sun.clone().normalize().cross(sunAxes[0]))
+ const sun=V(-4.3,5.6,-8.1),sunAxes=[V(),V()],keyDir=V()
  // A cabin-scale near plane costs depth precision on distant hull plates, which then
  // z-fight as the ring turns. Push it out to half the clearance to the nearest hull.
  function nearPlane(){
@@ -333,12 +337,26 @@ function main(){
    Object.assign(key.shadow.camera,{left:-box,right:box,top:box,bottom:-box,far:box*5+10})
    key.shadow.camera.updateProjectionMatrix()
   }
+  // Key light. Near the hole it comes from the disk: it points at the hole with y squashed to 75%,
+  // wears the disk's 5500 K colour, and falls as 1/max(d^2,4) capped at 60. The distance d is the
+  // orbital radius in GM/c^2 (the disk spans r 2 to 22, so d=r keeps the reference's 20-unit scale);
+  // DISK_SCALE puts r=27 at today's 4.7, so the starting orbit is no darker than before.
+  const lit=g.sol,from=g.carrier?station.position:model.ship.position,dist=from.length()/U
+  if(lit)keyDir.copy(sun).normalize()
+  else{keyDir.copy(from).negate().normalize();keyDir.y*=.75;keyDir.normalize()}
+  sunAxes[0].set(0,1,0).cross(keyDir);if(sunAxes[0].lengthSq()<1e-6)sunAxes[0].set(1,0,0);sunAxes[0].normalize()
+  sunAxes[1].copy(keyDir).cross(sunAxes[0])
   // Snap the shadow frustum to whole texels so shadow edges hold still while the ring turns.
   const anchor=(cockpit?camera.position:g.carrier?station.position:model.ship.position).clone(),texel=2*box/extent
   for(const axis of sunAxes){const d=anchor.dot(axis);anchor.addScaledVector(axis,Math.round(d/texel)*texel-d)}
   key.target.position.copy(anchor)
-  key.position.copy(anchor).addScaledVector(sun,cockpit?1:box*.2)
-  key.intensity=cockpit?3.14:4.7
+  key.position.copy(anchor).addScaledVector(keyDir,10.9*(cockpit?1:box*.2))
+  key.intensity=(lit?4.7:.7786*Math.min(4400/Math.max(dist*dist,4),60))*(cockpit?.668:1)
+  key.color.copy(lit?sunColor:diskColor)
+  // Outside the hull the ambient is dim cool starlight; cabins keep their old fill.
+  const outside=!lit&&g.view!==1&&g.view!==8
+  hemi.color.copy(outside?starSky:hemiSky);hemi.groundColor.copy(outside?starGround:hemiGround);hemi.intensity=outside?.42:1.34
+  fill.intensity=outside?.14:.82
   panelLight.intensity=cockpit?.084:0;lamp.intensity=cockpit?.78:g.view===8?3.7:0
   if(g.view===8)lamp.position.copy(camera.position).add(V(-1.6,2,-1.7).applyQuaternion(model.ship.quaternion))
   if(cockpit){
