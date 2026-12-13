@@ -1,5 +1,5 @@
 import {V,clamp} from './render'
-import {crewRoute,order} from './companion'
+import {atPost,crewRoute,order} from './companion'
 import {gravity} from './gravity'
 import {MathUtils} from 'three'
 import {deckY,transom,rangerEye} from './airframe'
@@ -48,7 +48,8 @@ export function boarding(g){
  }else{
   const fromCabin=g.aboardWalk
   s.out=g.walk=true;s.closing=false;s.seatMotion=fromCabin?0:1;s.seatTime=0
-  s.x=s.shipX;s.z=s.shipZ;s.bot.copy(onHull(s,1.055,2.72))
+  s.x=s.shipX;s.z=s.shipZ;s.bot.copy(onHull(s,g.tars.x,g.tars.z))
+  g.called=false;g.tars=atPost()
   order(s,'survey');s.returning=s.leaving=false;s.readings??=0
   s.jumpHeight=s.jumpSpeed=s.landFlex=0;s.crewInside=true;s.crossed=false;s.heading=Math.PI+s.yaw
   if(fromCabin){
@@ -97,15 +98,16 @@ function allowed(s,x,z){
 function botWalk(s,dt){
  const bot=localXZ(s,s.bot.x,s.bot.z)
  const goal=crewRoute(s,dt,bot,localXZ(s,s.x,s.z))
- const shift=onHull(s,...goal).sub(s.bot)
+ const shift=goal===bot?V():onHull(s,...goal).sub(s.bot)
  s.bot.add(shift)
  const [botX,botZ]=localXZ(s,s.bot.x,s.bot.z)
  s.crewInside=botZ<7.3&&botZ>1.3&&Math.abs(botX)<1.6
  s.stride+=shift.length()
  s.robotSpeed+=(shift.length()/dt-s.robotSpeed)*(1-Math.exp(-dt*11))
  s.roll+=clamp((s.robotSpeed>3.32?1:0)-s.roll,-dt*1.6,dt*1.6)
- if(shift.length()>.001){
-  const angle=Math.atan2(shift.x,shift.z)-s.heading
+ const face=s.faceCrew&&s.order==='hold'&&!s.returning
+ if(face||shift.length()>.001){
+  const angle=(face?Math.atan2(s.x-s.bot.x,s.z-s.bot.z):Math.atan2(shift.x,shift.z))-s.heading
   s.heading+=clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-dt*4,dt*4)
  }
 }

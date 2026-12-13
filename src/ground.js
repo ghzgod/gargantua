@@ -5,7 +5,7 @@ import {exhaust} from './power'
 import * as T from 'three'
 import {V,clamp} from './render'
 import {walker} from './sable'
-import {batch,group,glow,metal,amber,black} from './model'
+import {batch,group,glow,metal,amber,black,makeLander} from './model'
 import {ripples,width} from './ripples'
 import {waveShader,lead} from './breaker'
 import {front,water,windSea} from './swell'
@@ -203,6 +203,7 @@ export function groundRenderer(view,model,interior,clouds){
  sky.material.uniforms=u
  const sun=new T.DirectionalLight(0xffeed9,2.4)
  scene.add(sun,new T.HemisphereLight(0xe2edff,0x897265,1.65))
+ let lander
  const beacon=group(scene,13,0,-22),b=batch(beacon)
  b.cyl(metal,0,.7,0,.11,1.7,0);b.box(black,0,1.37,0,.6,.77,.44,0,0,0,.065)
  for(let s of [-1,1])b.rod(metal,[0,1.18,0],[s*.54,.05,0],.057)
@@ -211,7 +212,13 @@ export function groundRenderer(view,model,interior,clouds){
  const legs=group(scene),rack=batch(legs)
  for(let s of [-1,1])for(let f of [-1,1]){
   const x=s*2.35,z=f*4
-  rack.rod(metal,[s*1.66,.14,z-.64],[x,-1.42,z],.145)
+  rack.box(0x22262b,x,-.91,z,.84,.12,1.95,0,0,0,.055)
+  for(const side of [-1,1]){
+   rack.rod(0x9b9686,[x+side*.17,-.87,z-.68],[x+side*.13,-1.39,z+.17],.073,10)
+   rack.rod(metal,[x+side*.13,-1.39,z+.17],[x+side*.17,-.97,z+.64],.041,8)
+   rack.cyl(0x858179,x+side*.18,-1.31,z,.092,.084,0,0,Math.PI/2,12)
+  }
+  rack.rod(metal,[s*1.66,.14,z-.64],[x,-1.42,z],.096)
   rack.rod(0xa6a7a5,[x,-1.42,z],[s*2.05,-.36,z+.78],.073)
   rack.cyl(black,x,-1.36,z,.147,.46,0,0,Math.PI/2)
   rack.box(black,x,-1.48,z,.69,.19,2.1,0,0,0,.075)
@@ -233,9 +240,9 @@ export function groundRenderer(view,model,interior,clouds){
  }`,fragmentShader:`varying float a;uniform float world,storm;
  void main(){gl_FragColor=vec4(world>3.5?vec3(1.,.68,.37):vec3(.86,.95,1.),a*(.17+.76*storm)*(1.-smoothstep(.13,.5,length(gl_PointCoord-.5))));}`}))
  weather.frustumCulled=false;scene.add(weather)
- const spray=new T.Points(rain,new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{...u,vent:{value:0},lift:{value:0},origin:{value:V()},pose:{value:new T.Matrix3()}},
+ const spray=new T.Points(rain,new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{...u,vent:{value:0},lift:{value:0},pixels:{value:0},origin:{value:V()},pose:{value:new T.Matrix3()}},
  vertexShader:`
- uniform mat3 pose;uniform vec3 origin;uniform float t,vent,lift,planing;
+ uniform mat3 pose;uniform vec3 origin;uniform float t,vent,lift,planing,pixels;
  varying float a;
  void main(){
   float age=fract(position.x+t*1.12),side=position.z<.5?-1.:1.;
@@ -252,12 +259,13 @@ export function groundRenderer(view,model,interior,clouds){
    a=lift;
   }
   vec4 v=viewMatrix*vec4(origin+pose*p,1.);
-  a*=.39*(1.-age);gl_Position=projectionMatrix*v;gl_PointSize=clamp(470.*(.26+age)/max(1.,-v.z),1.,57.);
+  a*=.39*(1.-age);gl_Position=projectionMatrix*v;gl_PointSize=clamp(pixels*(.26+age)/max(1.,-v.z),1.,57.);
  }`,fragmentShader:`varying float a;void main(){gl_FragColor=vec4(.9,.94,.96,a*(1.-smoothstep(.0,.5,length(gl_PointCoord-.5))));}`}))
  spray.frustumCulled=false;scene.add(spray)
  let field,rocks,id,shelves,solver,wake
  function release(){
   if(!field)return
+  if(lander){scene.remove(lander);lander.traverse(o=>o.geometry?.dispose());lander=null}
   if(shelves){scene.remove(shelves);shelves.userData.release();shelves=null}
   if(wake){wake.dispose();solver=wake=null;u.wake.value=randomField}
   scene.remove(field,rocks);field.geometry.dispose();field.material.dispose()
@@ -273,7 +281,11 @@ export function groundRenderer(view,model,interior,clouds){
   }
   id=k;field=landscape(id,u);scene.add(field)
   let ice=id===3
-  if(ice){shelves=iceField();scene.add(shelves)}
+  if(ice){
+   shelves=iceField();scene.add(shelves)
+   lander=makeLander(scene)
+   lander.rotation.set(.05,-1.35,-.12,'YXZ')
+  }
   u.air.value.set([0,0,0xc0c0b9,0xb5cdda,0xe6b386][id])
   u.deep.value.set([0,0,0x434d58,0x304966,0x482835][id])
   u.lightColor.value.set(ice?0xccedff:0xffe6c6)
@@ -289,11 +301,18 @@ export function groundRenderer(view,model,interior,clouds){
   }
   scene.add(rocks)
  }
- function render(g,sound,dt){
+ function render(g,sound,dt,chaseHeight){
   u.detail.value=+view.ultra()
   let s=g.surface
   if(s.id!==id)generate(s.id)
   const wet=id===2,h=s.h,time=s.t,hit=s.impact
+  // A separate crew transport crosses the ice field beyond the landing site.
+  if(lander){
+   if(h<310&&s.phase==='down')s.flybyStart??=time
+   const elapsed=time-(s.flybyStart??time)
+   lander.visible=s.flybyStart!=null&&elapsed<40
+   lander.position.set(-260+elapsed*40,147-elapsed*1.1,-93-elapsed*3.8)
+  }
   if(wet&&h<30){
    u.wakeOrigin.value.set(...solver.update(s,dt));wake.needsUpdate=true
   }
@@ -312,9 +331,12 @@ export function groundRenderer(view,model,interior,clouds){
   const envelope=T.MathUtils.smoothstep(h,410,1800)
   ship.position.set(s.shipX,h+(wet?.96:1.24+.32*g.gearTravel)+s.heave+hit*2,s.shipZ)
   ship.quaternion.copy(s.attitude)
-  model.body.rotation.set(-.023*envelope,0,-.057*envelope)
+  if(g.view===1||g.view>=4)model.body.rotation.set(0,0,0)
+  else model.body.rotation.set(-.023*envelope,0,-.057*envelope)
   model.update(g.t,Math.max(exhaust(g),s.spark||0),0,1,s,g.pos,null,Infinity,g.liftPower)
   const sprayU=spray.material.uniforms
+  // Keep the spray in world scale at low resolution so it clears the hull.
+  sprayU.pixels.value=.33*renderer.domElement.height*camera.projectionMatrix.elements[5]
   sprayU.origin.value.copy(ship.position)
   sprayU.pose.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(ship.quaternion))
   sprayU.vent.value=s.vent|| (s.flood==='draining'?.31:0)
@@ -359,7 +381,7 @@ export function groundRenderer(view,model,interior,clouds){
    camera.rotation.set(g.walk?g.pitch:g.pitch-.052-.15*(1-envelope)*Math.min(1,h/150),g.yaw,0,'YXZ')
    camera.quaternion.premultiply(interior.room.quaternion)
   }else{
-   let offset=V(5,6.6-3.6*g.liftPower*T.MathUtils.smoothstep(h,1,7),29).applyAxisAngle(V(0,1,0),s.yaw)
+   let offset=V(5,6.6,29).applyAxisAngle(V(0,1,0),s.yaw)
    if(g.view===3)offset=V(0,0,26).applyEuler(new T.Euler(-s.orbitPitch,s.orbitYaw,0,'YXZ'))
    if(wet&&h<1250){
     if(g.view===2&&s.phase==='landed'){
@@ -389,12 +411,12 @@ export function groundRenderer(view,model,interior,clouds){
     camera.quaternion.slerp(rot,envelope)
    }
    if(g.view===2&&envelope>0){
-    const chase=V(0,(5.57-3.1*g.liftPower+Math.sin(g.t*.5)*.077)*Math.max(1,.74/camera.aspect),31.2).applyQuaternion(ship.quaternion)
+    const chase=V(0,chaseHeight,31.2).applyQuaternion(ship.quaternion)
     camera.position.lerp(ship.position.clone().add(chase),envelope)
     camera.quaternion.slerp(ship.quaternion,envelope)
    }
   }
-  if(g.view===2&&s.phase==='down'&&id===3&&!s.out&&!s.free){
+  if(g.view===2&&id===3&&!s.out){
    // Look down the approach corridor while descending through the ice.
    const fade=T.MathUtils.smoothstep(h,150,355)*(1-T.MathUtils.smoothstep(h,1210,1770))
    const follow=V(0,31,11).applyAxisAngle(V(0,1,0),s.yaw)

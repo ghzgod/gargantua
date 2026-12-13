@@ -45,12 +45,15 @@ vec4 emitDisk(vec2 hit,float b){
   float w=sin(angle-2.*dr);
   float n=(noise2(vec2(swirl*53.,w*1.7))-.5)*1.3+(noise2(vec2(swirl*186.,w*4.4))-.5)*1.36+(noise2(vec2(swirl*578.,w*12.))-.5)*1.28+(noise2(vec2(swirl*1136.,w*25.))-.5)*.8;
   float env=smoothstep(inner,inner*1.25,r)*(1.-smoothstep(.55*22.,22.,r));
-  float dens=mix(.1,1.,smoothstep(-.5,.55,n*1.2))*env;
+  float dens=mix(.26,.94,smoothstep(-.64,.72,n))*env;
   float g=sqrt(max(1.-3./r+2.*a/pow(r,1.5),.008))/(1.+a/pow(r,1.5))/max(.12,1.+omega*b);
   float flux=diskFlux(r);
   float g2=g*g;
-  vec3 emission=blackbody(g*9000.*pow(max(flux,0.),.25))*(brightness*flux*g2*g2);
-  float opacity=1.-exp(-dens*3.);
+  // A pale hot spine and amber filaments, with a gentler photographic shoulder.
+  vec3 hot=blackbody(g*9000.*pow(max(flux,0.),.25));
+  float streak=.77+.31*smoothstep(-.45,.65,n);
+  vec3 emission=mix(hot,vec3(1.,.72,.54),.31)*(brightness*flux*g2*g2*streak);
+  float opacity=1.-exp(-dens*2.35);
   return vec4(emission*opacity,opacity);
 }
 void main(){

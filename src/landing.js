@@ -65,12 +65,16 @@ export function surfaceStep(g,dt,c){
  }
  if(s.impact){s.impact+=dt;if(s.impact>3.1)g.dead=true;return}
  const {drive=0,x=0,y=0,side=0,boost=false,brake=false,vtol=false}=c
- if(vtol&&!s.out&&s.phase!=='up'){
+ if((vtol||g.liftJet)&&!s.out&&s.phase==='landed'){
   if(s.hatch||!s.crewInside)g.message('Wait for the airlock seal',1)
   else if(s.flood&&s.flood!=='ready')g.message('Clear the flooded intakes',1)
   else if(g.engine!=='ready'||!g.fuel)g.message(g.fuel?'I · Start engines before liftoff':'Fuel exhausted',1)
-  else{
-   s.abort=s.phase==='down';s.abortAttitude=s.attitude.clone()
+  else if((g.liftJet?.power||0)*(localGravity[s.id]+17)<=localGravity[s.id]){
+   // Stay supported by the ground until lift exceeds the local weight.
+   g.liftPower=g.liftJet?.power||0
+   g.fuel=Math.max(0,g.fuel-dt*.063*g.liftPower)
+  }else{
+   s.abort=false;s.abortAttitude=null
    s.phase='up';s.run=0;s.manualLift=true;s.guided=false;s.hover=false
    s.h=Math.max(0,s.h+s.heave);s.heave=s.heaveRate=0
   }
