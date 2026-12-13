@@ -3,13 +3,13 @@ import {floorInterface,pressureFace} from './model'
 import {fitInside} from './hullfit'
 import {walker} from './sable'
 import * as T from 'three'
-import {group,batch,white,dark,metal,amber,black,glow} from './model'
-import {secs,orbital,U} from './flight'
+import {group,batch,white,dark,metal,amber,black} from './model'
+import {U} from './flight'
 import {frameAt,toStation} from './layout'
 import {V,clamp} from './render'
 import {chair,knobs,breakers,dial} from './panels'
 export function cabin(scene,av){
- const room=group(scene),rack=batch(room),{box,rod,tor,cyl,finish}=rack
+ const room=group(scene),rack=batch(room),{box,rod,cyl,finish}=rack
  const seats=[]
  function seat(x,z){
   const pivot=group(room,x,.34,z),b=batch(pivot)
@@ -45,7 +45,7 @@ export function cabin(scene,av){
    box((i+j)%3?white:amber,x,.848,z,.006,.003,.022,0,.3*j,0,0,1)
   }
  }
- // Brushed aluminium cap on the aft end of the centre console, lettered TARS where the robot locks in
+ // Brushed aluminum cap on the aft end of the center console, lettered TARS where the robot locks in
  // between the pilots (film still 40), with the rows of round holes along its face.
  box(aluminum,0,.47,.392,.49,.64,.05,0,0,0,.012)
  for(let i=0;i<2;i++)for(let j=0;j<5;j++)cyl(black,(i-.5)*.29,.26+j*.06,.418,.013,.01,Math.PI/2,0,0,10)
@@ -165,7 +165,7 @@ export function cabin(scene,av){
    box(black,a,1.011,-.787,.068,.046,.017)
    box(i%5?0xcad3ca:amber,a,1.012,-.774,.032,.006,.008,0,0,0,0,1)
   }
-  // Outboard electrical rack, analogue instruments and annunciator panel.
+  // Outboard electrical rack, analog instruments and annunciator panel.
   box(gunmetal,s*1.579,.849,-.912,.346,.904,.449,0,0,0,.039)
   for(let j=0;j<2;j++)for(let v=0;v<2;v++)dial(room,rack,s*(1.498+j*.148),.932+v*.148,-.664,.065,j*2.7-v*1.63)
   av.array(room,s*1.574,1.238,-.662,s>0?8:2,.231,.135)
