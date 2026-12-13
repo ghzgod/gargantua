@@ -105,7 +105,7 @@ function main(){
   if(k==='KeyX'&&g.carrier&&!$('seatPrompt').hidden){ui.act('stand');return}
   if(k==='KeyX')Array.from($('actions').querySelectorAll('button')).find(b=>b.querySelector('kbd')?.textContent==='X')?.click()
   if(k==='KeyQ')$('actions').querySelector('[data-do="scan"]')?.click()
-  if(k==='KeyC')ui.act('view'+(g.view%(g.surface?.out?3:g.surface?6:8)+1))
+  if(k==='KeyC')ui.act('view'+(g.view%(g.surface?.out||g.eva?3:g.surface?6:8)+1))
   let a={Digit1:'view1',Digit2:'view2',Digit3:'view3',Digit4:'view4',Digit5:'view5',Digit6:'view6',Digit7:'view7',Digit8:'view8',KeyR:'reset',KeyP:'pause',KeyF:'stand',KeyE:'copilot',KeyB:'deck',KeyG:'map',Slash:'help'}[k]
   if(a)ui.act(a)
  }

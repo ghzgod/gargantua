@@ -1,4 +1,4 @@
-import {structureHit,collide,drift,pressureStep} from './impacts'
+import {structureHit,collide,drift,pressureStep,abandon} from './impacts'
 import {actuate,aimInputs,dockInputs,portMotion} from './controls'
 import {engineStep} from './power'
 import {entryInputs,approachPlanet,altitude,frame} from './approach'
@@ -104,6 +104,12 @@ export class Flight{
   this.walk=i===1&&this.aboardWalk
   if(!this.walk&&!this.aboardWalk)this.yaw=this.pitch=0
   this.view=i
+  if(i===3&&this.eva){
+   const e=this.eva
+   this.freePos.copy(e.pos).add(V(3,2,8).applyQuaternion(e.orientation))
+   this.freeQ.setFromRotationMatrix(new T.Matrix4().lookAt(this.freePos,e.pos,V(0,1,0).applyQuaternion(e.orientation)))
+   this.fromCam=false;this.freeMoved=false;return
+  }
   if(i===3){this.freePos.copy((this.carrier?V(32,26,82):V(6,6,23)).applyQuaternion(this.q)).addScaledVector(this.pos,U);this.freeQ.copy(this.q).multiply(this.carrier?euler(-.28,.37,0):euler(-.18,.19,0));this.fromCam=true;this.freeMoved=false}
  }
  board(){
@@ -144,6 +150,20 @@ export class Flight{
   this.until=0;this.warp=1;this.auto=null
  }
  // Moving around the pressure cabin never opens the exterior hatch.
+ get canBail(){
+  return !this.eva&&!this.surface&&!this.linked&&!this.fall&&!this.dead&&(this.integrity<=.01||!!this.sections.R0?.area)
+ }
+ bail(){if(this.canBail)abandon(this,U)}
+ freeFly(dt,{x=0,y=0,z=0,drive=0,boost=false,side=0}){
+  this.freeQ.multiply(euler(x*dt,y*dt,z*dt))
+  let d=V(side,0,-drive).applyQuaternion(this.freeQ)
+  // Shift boosts; tap then hold Shift to raise the boost tier, ten times faster each step.
+  // The tier drops back after 1.5 s without movement.
+  if(!boost&&!drive&&!side&&this.freeGear>1&&this.t-(this.freeIdle??this.t)>1.5)this.freeGear=1
+  if(drive||side)this.freeIdle=this.t
+  this.freePos.addScaledVector(d,dt*(boost?270*10**((this.freeGear||1)-1):12))
+  if(drive||side||boost)this.freeMoved=true
+ }
  get canStand(){
   if(this.dead||this.eva||this.fall||this.aboardWalk||this.walk||this.seatMove)return false
   if(this.surface)return this.assisting&&this.surface.phase!=='landed'&&!this.surface.impact
@@ -538,6 +558,8 @@ export class Flight{
   if(this.dead||dt<=0)return
   if(this.eva){
    this.t+=dt;this.local+=dt;this.far+=dt*this.rate;this.alarm=''
+   // Free cam flies on its own; helmet and chase views turn the suit.
+   if(this.view===3){this.freeFly(dt,c);c={}}
    pressureStep(this,dt,U,spinRate);drift(this,dt,c,U);this.updateEnvironment();return
   }
   if(!this.auto&&!this.surface&&!this.carrier&&this.range<80&&dt>.017){
@@ -602,14 +624,7 @@ export class Flight{
    this.entry=null;this.guided=false
   }
   if(this.view===3){
-   this.freeQ.multiply(euler(x*dt,y*dt,z*dt))
-   let d=V(side,0,-drive).applyQuaternion(this.freeQ)
-   // Shift boosts; tap then hold Shift to raise the boost tier, ten times faster each step.
-   // The tier drops back after 1.5 s without movement.
-   if(!boost&&!drive&&!side&&this.freeGear>1&&this.t-(this.freeIdle??this.t)>1.5)this.freeGear=1
-   if(drive||side)this.freeIdle=this.t
-   this.freePos.addScaledVector(d,dt*(boost?270*10**((this.freeGear||1)-1):12))
-   if(drive||side||boost)this.freeMoved=true
+   this.freeFly(dt,{x,y,z,drive,boost,side})
    if(!this.sol&&this.freePos.length()<U*horizon(this.spin)+.5)this.freePos.setLength(U*horizon(this.spin)+.5)
   }else if(this.auto&&(x||y||z||drive||brake||c.lift||c.strafe)){
    this.interrupt()

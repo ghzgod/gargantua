@@ -167,6 +167,12 @@ export function breakup(scene){
   person.pose({out:true,move:0,t:g.t,x:0,z:0,jumpHeight:.2,landFlex:0},g,0,()=>0)
   person.root.quaternion.copy(orientation).multiply(new T.Quaternion().setFromEuler(new T.Euler(.25*Math.sin(age*.8),0,.38*Math.cos(age*.46))))
   person.root.position.copy(pos).addScaledVector(V(0,1,0).applyQuaternion(orientation),-1)
+  person.root.visible=g.view!==1
+  if(g.view===3)return
+  if(g.view===1){
+   camera.position.copy(pos).addScaledVector(V(0,1,0).applyQuaternion(orientation),.62)
+   camera.quaternion.copy(orientation);camera.updateMatrixWorld();return
+  }
   const mix=T.MathUtils.smoothstep(age,1,5)
   const start=e.origin.clone().add(V(14,7,21).applyQuaternion(e.shipQ))
   const follow=pos.clone().add(V(1.3,1.3,5.1).applyQuaternion(orientation))

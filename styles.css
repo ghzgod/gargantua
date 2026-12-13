@@ -531,7 +531,7 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
 @media(max-width:980px),(max-height:480px){#optionsToggle{padding:0 9px;gap:6px}.tools{gap:5px}}
 @media(max-width:430px),(min-width:681px) and (max-width:970px),(max-height:480px){#optionsToggle span{display:none}#optionsToggle,.tools>.tool{min-height:41px}}
 @media(pointer:coarse){#hud #timeToggle{min-height:42px}#flightOptions .quick{min-height:46px}}
-#hud.evacuated :is(nav,#trim,#powerPad,#engineControl,#location i,#map,.legend,#ball,#actions button,.copilot,#dockCam){display:none!important}
+#hud.evacuated :is(#trim,#powerPad,#engineControl,#location i,#map,.legend,#ball,#actions button,.copilot,#dockCam){display:none!important}
 #hud.evacuated #location{pointer-events:none}
 #hud.evacuated .oxygen{color:#ffd2ae;text-align:right;border-color:#ffc47d7a}
 .oxygen b{display:block;font:20px var(--mono);letter-spacing:1px;color:#fff}
