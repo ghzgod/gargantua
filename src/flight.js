@@ -2,7 +2,7 @@ import {structureHit,collide,drift,pressureStep,abandon} from './impacts'
 import {actuate,aimInputs,dockInputs,portMotion} from './controls'
 import {engineStep} from './power'
 import {entryInputs,approachPlanet,altitude,frame} from './approach'
-import {rendezvous,approach,spinRamp,sealTime,contactRange,receiver,rangerFace} from './rendezvous'
+import {rendezvous,approach,spinRamp,sealTime,contactRange,receiver,rangerFace,slewFraction} from './rendezvous'
 import {route,travel,flightPower,burnCost,dockCost,assistRoute} from './transfers'
 import {beginLanding,surfaceStep} from './landing'
 import {coast,velocity,orbitalFrame} from './orbit'
@@ -534,8 +534,18 @@ export class Flight{
    if(line&&a.elapsed<=a.spinStart){
     const toward=line.pointing||look(line.dir,Math.abs(line.dir.dot(up))>.97?V(1,0,0):up)
     const source=fromQ
-    if(a.elapsed<=line.finish)aim.slerpQuaternions(source,toward,T.MathUtils.smoothstep(a.elapsed-line.turnStart,0,line.turnSeconds-.25))
-    else aim.slerpQuaternions(toward,endQ,T.MathUtils.smoothstep(a.elapsed-line.finish,0,Math.min(21,a.spinStart-line.finish)))
+    if(line.flipStart==null){
+     // Schedules saved before flip and burn keep their nose-first braking and long turn.
+     if(a.elapsed<=line.finish)aim.slerpQuaternions(source,toward,T.MathUtils.smoothstep(a.elapsed-line.turnStart,0,line.turnSeconds-.25))
+     else aim.slerpQuaternions(toward,endQ,T.MathUtils.smoothstep(a.elapsed-line.finish,0,Math.min(21,a.spinStart-line.finish)))
+    }else{
+     // Flipped attitude: aft along the line of travel, rolled to match the docking attitude,
+     // so the last trim onto the port axis is a small turn.
+     const flipped=Q().setFromUnitVectors(V(0,0,-1).applyQuaternion(endQ),line.dir.clone().negate()).multiply(endQ)
+     if(a.elapsed<=line.flipStart)aim.slerpQuaternions(source,toward,T.MathUtils.smoothstep(a.elapsed-line.turnStart,0,line.turnSeconds-.25))
+     else if(a.elapsed<=line.finish)aim.slerpQuaternions(toward,flipped,slewFraction(a.elapsed-line.flipStart,toward.angleTo(flipped)))
+     else aim.slerpQuaternions(flipped,endQ,T.MathUtils.smoothstep(a.elapsed-line.finish,0,Math.min(line.settle,a.spinStart-line.finish)))
+    }
    }
    const input=dockInputs(this,dt,a,aim,U)
    actuate(this,dt,input,true)

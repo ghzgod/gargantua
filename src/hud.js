@@ -234,8 +234,8 @@ export function updateHud(g,camera,sound){
  }
  if(g.auto?.legs){
   let d=g.auto
-  const coast=d.drive===0&&d.stage==='Rendezvous'&&d.peakThrust>0
-  const nextBurn=d.spinLocked||d.stage==='Matching spin'?'<br>Roll Δ '+g.phase.toFixed(1)+'° · Spin Δ '+g.spinError.toFixed(1)+'°/s':coast?'<br>Peak '+Math.round(100*d.peakThrust)+'% · Brake in '+eta(d.legs.find(l=>l.drive===-1).time-d.elapsed):''
+  const coast=d.drive===0&&(d.stage==='Rendezvous'||d.stage==='Coasting'||d.stage==='Flipping')&&d.peakThrust>0,brakeLeg=d.legs.find(l=>l.brakeBurn||l.drive===-1)
+  const nextBurn=d.spinLocked||d.stage==='Matching spin'?'<br>Roll Δ '+g.phase.toFixed(1)+'° · Spin Δ '+g.spinError.toFixed(1)+'°/s':coast?'<br>Peak '+Math.round(100*d.peakThrust)+'% · Brake in '+eta(brakeLeg.time-d.elapsed):''
   a='<div class="guidance">TARS · '+(d.stage||'Rendezvous')+' · '+(rcs?percent+' RCS':activity<.0005?drifting?'Coasting':'Idle':label==='Reverse'?percent+' reverse':percent+(d.boost?' boost':' thrust'))+'<br>'+distance+' to port · '+(gap<5?Math.round(g.closing*100)+' cm/s':(g.vel.length()*U).toFixed(2)+' m/s')+nextBurn+'<br>'+eta(d.duration-d.elapsed)+' remaining</div>'+ap()
  }
  if(g.auto?.curve){
