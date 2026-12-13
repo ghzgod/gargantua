@@ -1,6 +1,20 @@
 import {Vector3,Quaternion,Euler} from 'three'
 const vec=(...a)=>new Vector3(...a),spinAxis=vec(0,0,1)
 const safeSpeed=.4
+// How far from the struck point an impact knocks hull pieces off, in meters. The breakup view and
+// the docking collars both read it, so a collar that looks broken from outside cannot seal.
+export const fractureReach=e=>3.6+e.strength*2.7
+const portFace=vec(0,0,5.79),collarFace=vec(0,0,9.21)
+export function dockFault(g){
+ let port=false,collar=false
+ for(const e of g.damage){
+  if(e.station&&e.station.distanceTo(portFace)<fractureReach(e))port=true
+  if(e.ship&&e.ship.distanceTo(collarFace)<fractureReach(e))collar=true
+ }
+ return port?'portbroken':collar?'collarbroken':''
+}
+// A hub open to vacuum keeps the hatch shut, docked or not.
+export const hubVented=g=>{const s=g.sections.E12;return !!s?.area&&s.pressure<60}
 // Bounds follow the rotating module frames in makeStation, in meters.
 // Sample the fore and aft ends, the pressure cabin and both wing roots.
 const modules=[]
@@ -56,6 +70,8 @@ export function collide(g,U,spinRate,hit){
   ship:pointWorld.clone().addScaledVector(g.pos,-U).applyQuaternion(g.q.clone().invert())}
  localDamage(g,event,power,relative,U,spinRate)
  g.damage.push(event)
+ const fault=g.auto?.id===1&&!g.linked&&dockFault(g)
+ if(fault){g.stopAuto(true);g.say(fault)}
  g.integrity=Math.max(0,g.integrity-100*strength**1.45)
  g.fuel=Math.max(0,g.fuel-5*strength)
  g.omega.addScaledVector(vec(.17,.3,-.25),strength)

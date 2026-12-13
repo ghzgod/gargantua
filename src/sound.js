@@ -67,6 +67,8 @@ export function audio(){
    if(voice)voice.stop()
    voice=ac.createBufferSource();voice.buffer=buffer;voice.connect(ana)
    voice.start()
+   // Spoken once: an audio resume after a tab switch must not say it again.
+   if(chosen===line)chosen=null
   },()=>{})
  }
  s.setTone=t=>{

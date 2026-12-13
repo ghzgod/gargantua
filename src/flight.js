@@ -1,4 +1,4 @@
-import {structureHit,collide,drift,pressureStep,abandon} from './impacts'
+import {structureHit,collide,drift,pressureStep,abandon,dockFault,hubVented} from './impacts'
 import {actuate,aimInputs,dockInputs,portMotion} from './controls'
 import {engineStep} from './power'
 import {entryInputs,approachPlanet,altitude,frame} from './approach'
@@ -240,7 +240,8 @@ export class Flight{
  }
  get offerEntry(){return this.inPlanetOrbit&&this.entryOffer===this.arrival}
  get linked(){return this.docked||this.carrier}
- get openPort(){return this.linked?T.MathUtils.smoothstep(this.t-this.securedAt,.12,1.81):0}
+ get openPort(){return this.linked&&!hubVented(this)?T.MathUtils.smoothstep(this.t-this.securedAt,.12,1.81):0}
+ get dockFault(){return this.carrier?'':dockFault(this)}
  // Both decks exist in the same rotating frame. Across the gasket the
  // coordinate axes reverse, while the world-space eye and direction stay put.
  crossPort(){
@@ -258,6 +259,7 @@ export class Flight{
   p.x=clamp(p.x+v.x*dt*1.56,-width(p.z),width(p.z))
   if(Math.abs(p.x)<=width(forward))p.z=clamp(forward,.88,open?9.5:this.innerDoor>=.6?transom-.36:2.79)
   if(p.z>=rangerFace)this.crossPort()
+  if(this.linked&&!open&&p.z>2.7&&hubVented(this))this.message('Endurance hub open to vacuum · Hatch stays shut',2)
  }
  seatChange(sit){
   if(this.seatMove||this.fall||this.dead||this.surface?.out||(!sit&&!this.canStand))return
@@ -391,6 +393,12 @@ export class Flight{
   }
   if(this.docked&&(type==='tour'||type==='dive'))this.board()
   if(this.carrier&&id===1){this.message('Ranger already docked');return}
+  // A collar knocked apart in a collision cannot seal, so TARS will not fly a docking it cannot finish.
+  if(!this.docked&&(id===1||transfer)&&this.dockFault){
+   this.say(this.dockFault)
+   this.message(this.dockFault==='portbroken'?'Endurance docking port damaged · No seal possible':'Ranger docking collar damaged · No seal possible',6)
+   return
+  }
   if(this.docked)this.undock(true)
   // A transfer can be commanded remotely from the Ranger. Keep crew and camera in place.
   this.gateZone=false;this.scope=-1
@@ -796,11 +804,14 @@ export class Flight{
     this.updatePort()
     const hit=structureHit(this,U)
     if(hit){collide(this,U,this.stationSpin,hit);return}
-    if(this.closing>.15){this.alarm='Reduce closing speed';this.warn('fast')}
+    // Approach coaching only while closing on the port, never while backing away after release.
+    if(this.closing<.02||this.dockFault);
+    else if(this.closing>.15){this.alarm='Reduce closing speed';this.warn('fast')}
     else if(this.offset>.22||this.alignment>4){this.alarm='Align with port';this.warn('align')}
     else if(this.phase>6||this.spinError>2){this.alarm='Match station roll';this.warn('spin')}
     if(this.range<=contactRange+.01&&this.offset<3.6&&this.closing>=0&&this.pos.clone().sub(this.body[1]).dot(this.dockAxis)>0){
-     if(this.closing<=.15&&this.closing>=0&&this.offset<.22&&this.phase<6&&this.alignment<4&&this.spinError<2&&this.pos.clone().sub(this.body[1]).dot(this.dockAxis)>0){
+     if(this.dockFault){this.say(this.dockFault);const normal=this.pos.clone().sub(this.body[1]).normalize();collide(this,U,this.stationSpin,{point:normal.clone().multiplyScalar(receiver),normal,pen:Math.max(0,contactRange-this.range)})}
+     else if(this.closing<=.15&&this.closing>=0&&this.offset<.22&&this.phase<6&&this.alignment<4&&this.spinError<2&&this.pos.clone().sub(this.body[1]).dot(this.dockAxis)>0){
       this.seal=.001;this.thrust=0;this.vel.set(0,0,0);this.say('soft')
      }
      else{
