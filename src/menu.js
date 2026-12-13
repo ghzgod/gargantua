@@ -13,6 +13,16 @@ import {icon} from './icons'
 import {sectionName,btn,key,$} from './hud'
 import {solarNames,destinations,orbital} from './flight'
 import {horizon,isco,clamp} from './render'
+const build=typeof __BUILD__!=='undefined'?__BUILD__:{version:'dev',time:Date.now()}
+// Version and last update, with a live "how long ago" in the player's own clock.
+function updated(){
+ const s=(build.time-Date.now())/1000,rel=new Intl.RelativeTimeFormat('en',{numeric:'auto'})
+ const units=[['year',31536000],['month',2592000],['day',86400],['hour',3600],['minute',60],['second',1]]
+ const [u,d]=units.find(([,d])=>Math.abs(s)>=d)||units.at(-1)
+ const n=Math.round(s/d)
+ const date=new Date(build.time).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})
+ return '<p class="build"><span>Version '+build.version+'</span> · <span>Updated '+date+'</span> · <span>'+rel.format(n,u)+'</span></p>'
+}
 const tones=['#ffad43','#dadbce','#51bdef','#acf7ff','#e38d69','#cf97f5']
 const profileNotes={
  economy:'Lower resolution to save power',
@@ -132,6 +142,7 @@ export function menus(g,sound,options){
   }else if(panel==='pause'){
    title='Flight paused'
    content='<small>Survey mission · '+g.scans.length+' of 4</small><p>Scan Miller’s Planet, Mann’s Planet, Edmunds’ Planet and the Passage. Dock at Endurance to deliver the data.</p>'+row(A('close',icon('play')+'Resume flight',true))+row(A('map','System map'),A('help','Flight controls'))+row(A('settings','Settings'),A('reset','Restart flight'))
+   content+=updated()
   }else if(panel==='map'){
    title='System map';wide=true
    let i=state.id,info=destinations[i]
@@ -161,6 +172,7 @@ export function menus(g,sound,options){
   }else if(panel==='settings'){
    title='Flight settings'
    content=line('Sky renderer','<span id="engine">'+options.backend()+'</span>')+row(...['Economy','Adaptive','Ultra'].map(n=>A('profile-'+n.toLowerCase(),n,options.profile===n.toLowerCase())))+'<p class="profileNote" aria-live="polite">'+profileNotes[options.profile]+'</p>'+slider('Master volume','volume',Math.round(sound.volume*100))+slider('Music','music',Math.round(sound.music*100))+slider('Steering sensitivity','sense',options.sense,150)+slider('Black hole spin','spin',g.spin,.998,.001)+line('TARS height',row(A('tall','2.00 m',!g.propScale),A('prop','1.52 m',!!g.propScale)))+row(A('location','Black hole data'),installed?'':A('full',icon('full')+'Fullscreen'))+row(A('hideHud','Hide HUD · H'),A('credits','Credits'),A('reset','Restart flight'))+row(A('close','Back to flight',true))
+   content+=updated()
   }else if(panel==='credits'){
    title='Credits'
    const portable=!!globalThis.gargantuaFiles
