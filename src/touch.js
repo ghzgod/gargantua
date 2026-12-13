@@ -121,7 +121,7 @@ export function touchDeck(g,tapLift,toggleGear){
     if(!sameDeck)button(power,'KeyW','Main','Main thrust')
     if(mode==='air')button(power,'Space','Lift','Lift or double tap to hold altitude')
     else button(power,'ShiftLeft','Boost')
-    if(!sameDeck)button(power,'KeyS','Reverse')
+    if(!sameDeck)button(power,'KeyS','Retro','Reverse thrust')
     button(power,mode==='air'?'KeyB':'Space','Brake')
    }
   }
