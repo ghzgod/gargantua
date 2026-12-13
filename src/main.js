@@ -136,7 +136,8 @@ function main(){
  addEventListener('keyup',e=>keys.delete(e.code))
  addEventListener('blur',resetInputs)
  addEventListener('orientationchange',resetInputs)
- document.addEventListener('visibilitychange',()=>{resetInputs();if(document.hidden)sound.pause(true);else sound.pause(false)})
+ // A hidden tab keeps flying and keeps its sound; only the pause button stops the game.
+ document.addEventListener('visibilitychange',resetInputs)
  // Touch input only grants audio permission on pointerup, touchend and click, never on pointerdown.
  for(let type of ['pointerdown','pointerup','touchend','click'])addEventListener(type,()=>{sound.unlock();if(!sound.initialized){ui.syncSound();sound.initialized=true}},{capture:true})
  function gap(){let [p,q]=pointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
@@ -448,7 +449,18 @@ function main(){
   pad.sync()
   let paused=!!$('boot')||ui.state.panel&&ui.state.panel!=='location'
   if(paused){resetInputs();ui.poll();if($('boot'))last=0}
-  else{
+  else simulate(dt,lastGap)
+  dt=Math.min(.4,lastGap);save();sound.update(g,g.walk?Math.sin(g.yaw)*.4:0)
+  if(!paused||options.refresh||$('boot')){draw(dt);options.refresh=false}
+  if(!paused&&!view.slow){
+   avg+=.06*(dt-avg)
+   if(now-lastSample>1600){
+    lastSample=now;quality=clamp(quality+(avg>.025?-.09:avg<.018?.06:0),.48,1);view.quality(quality)
+   }
+  }
+  requestAnimationFrame(tick)
+ }
+ function simulate(dt,lastGap){
    let c=controls(dt)
    const manual=(c.x||c.y||c.z||c.drive||c.brake||c.lift||c.strafe)&&!g.walk&&!g.aboardWalk&&g.view!==3
    if(g.auto&&!manual){
@@ -465,17 +477,14 @@ function main(){
    }
    if(count)pad.consume()
    if(g.dead&&ui.state.panel!=='end')ui.show('end')
-  }
-  dt=Math.min(.4,lastGap);save();sound.update(g,g.walk?Math.sin(g.yaw)*.4:0)
-  if(!paused||options.refresh||$('boot')){draw(dt);options.refresh=false}
-  if(!paused&&!view.slow){
-   avg+=.06*(dt-avg)
-   if(now-lastSample>1600){
-    lastSample=now;quality=clamp(quality+(avg>.025?-.09:avg<.018?.06:0),.48,1);view.quality(quality)
-   }
-  }
-  requestAnimationFrame(tick)
  }
+ // Browsers stop animation frames in a hidden tab, so a timer carries the flight until the tab is back.
+ setInterval(()=>{
+  if(!document.hidden||!last||$('boot')||ui.state.panel&&ui.state.panel!=='location')return
+  const now=performance.now();let gap=Math.min(120,(now-last)/1000);last=now
+  while(gap>0){const d=Math.min(.4,gap);gap-=d;simulate(d,d)}
+  save();sound.update(g,0)
+ },250)
  document.addEventListener('click',()=>options.refresh=true)
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ui.show('pause')})
  canvas.addEventListener('webglcontextrestored',()=>{view.restore();options.refresh=true})

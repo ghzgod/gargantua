@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {V} from './render'
+import {fractureReach} from './impacts'
 import {glow} from './model'
 import {astronaut} from './suit'
 
@@ -19,7 +20,7 @@ function fracture(root,event,name,losses,fragments,group,age){
   const missing=losses.get(obj)?.missing
   function include(ids,p){
    const distance=p.distanceTo(point)
-   if(distance<3.6+event.strength*2.7)candidates.push({obj,mesh,mat,ids,p,distance})
+   if(distance<fractureReach(event))candidates.push({obj,mesh,mat,ids,p,distance})
   }
   if(mesh.userData.shell){
    const chunks=new Map()
