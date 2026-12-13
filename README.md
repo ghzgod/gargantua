@@ -329,12 +329,17 @@ the combined propellant reserve. The approximate clocks, wave timing,
 spin matching, six capture hooks and pressure sequence are game models.
 
 To try the one-way cinematic descent use G, Gargantua and Cross horizon.
-If docked, both vessels descend together. During inward free fall near the
-horizon the game aligns the nose with the center. Crossing is irreversible.
-The blackout and eight seconds of tidal stretching represent signal loss
-and destruction in compressed time. Gravity alone would not steer a spacecraft
-this way, and a supermassive black hole need not tear a craft apart at the
-horizon. The view is an artistic treatment of the event.
+If docked, both vessels descend together. The Ranger burns off its sideways
+motion, then falls along the Kerr geodesic with the clock sped up, so the
+fall takes about twenty seconds. Taking the controls hands you the real state
+at once. Free flight everywhere follows Kerr geodesics, and time dilation is
+tuned so that Miller's orbit runs at one hour to seven years, rising toward
+the horizon. At the horizon the clock slows again and the final plunge is
+shown in slow motion, modelled as radial infall. The stretch and squeeze
+follow the actual tidal acceleration 2/r^3 on the hull, in the cockpit view
+and the chase view alike. The Signal lost card appears only after the craft
+is completely stretched, then a short hold. At this mass a real craft would
+survive the crossing; the stretch is shown close to the singularity.
 
 The helmeted suit uses a skeleton, weighted fabric, a procedural gait
 and leg inverse kinematics. Foot placement samples the ground and ramp.

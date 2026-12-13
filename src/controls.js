@@ -3,16 +3,38 @@ import {V,clamp} from './render'
 import {Euler,Quaternion} from 'three'
 const fine=.08
 const limit=g=>V(.262,.262,g.range<125?.78:.384).multiplyScalar(g.carrier?.53:1)
-const response=(g,dt)=>1-Math.exp(-dt*(g.carrier?1.12:3.1))
+// Reaction-control torque is constant: the rate changes by at most alpha*dt per step toward the command,
+// and lands on it without overshoot. Angular acceleration per craft, rad/s^2.
+export const alpha=g=>g.carrier?V(.063,.063,.092):V(.22,.22,g.range<125?.5:.32)
+// One axis of the rate controller.
+export function slewRate(w,cmd,a,dt){
+ const d=cmd-w,step=a*dt
+ return Math.abs(d)<=step?cmd:w+Math.sign(d)*step
+}
 // The guidance computer sends normalized stick, throttle and translation
 // commands. It has no write access to the craft's position or orientation.
+// The wanted rate on each axis closes the remaining angle in one step when it can, follows the target's own
+// turning, and never exceeds the speed from which the torque can still stop in the angle left.
 export function aimInputs(g,dt,aim){
  const delta=g.q.clone().invert().multiply(aim)
  const axis=V(delta.x,delta.y,delta.z)
  const angle=2*Math.atan2(axis.length(),Math.abs(delta.w))
- const requested=axis.setLength((delta.w<0?-angle:angle)/dt)
- const stick=requested.sub(g.omega).divideScalar(response(g,dt)).add(g.omega).divide(limit(g))
- return {x:stick.x,y:stick.y,z:stick.z}
+ const error=axis.setLength((delta.w<0?-angle:angle)/dt).multiplyScalar(dt)
+ const memory=g.aimMemory&&g.aimMemory.owner===g.auto?g.aimMemory:null
+ let feed=memory?.feed?.clone()||V()
+ if(memory&&dt>=.004){
+  const turn=memory.q.clone().invert().multiply(aim),v=V(turn.x,turn.y,turn.z)
+  const a2=2*Math.atan2(v.length(),Math.abs(turn.w))
+  feed=v.setLength((turn.w<0?-a2:a2)/dt).applyQuaternion(g.q.clone().invert().multiply(aim))
+ }
+ if(!memory||dt>=.004)g.aimMemory={q:aim.clone(),feed:feed.clone(),owner:g.auto}
+ const a=alpha(g),lim=limit(g),want=V()
+ for(const k of ['x','y','z']){
+  const e=error[k],cap=Math.sqrt(1.6*a[k]*Math.abs(e))+Math.abs(feed[k])
+  want[k]=clamp(e/dt,-cap,cap)
+ }
+ want.divide(lim)
+ return {x:want.x,y:want.y,z:want.z}
 }
 export function dockInputs(g,dt,ref,aim,scale){
  if(ref.drive!=null||ref.brake)return {...aimInputs(g,dt,aim),drive:ref.drive||0,brake:ref.brake,boost:ref.boost}
@@ -30,7 +52,8 @@ export function dockInputs(g,dt,ref,aim,scale){
 export function actuate(g,dt,c,near){
  const {x=0,y=0,z=0,brake=false,precision=false}=c
  const rates=V(clamp(x,-1,1),clamp(y,-1,1),clamp(z,-1,1)).multiply(limit(g))
- g.omega.lerp(rates,response(g,dt))
+ const a=alpha(g)
+ g.omega.set(slewRate(g.omega.x,rates.x,a.x,dt),slewRate(g.omega.y,rates.y,a.y,dt),slewRate(g.omega.z,rates.z,a.z,dt))
  g.q.multiply(new Quaternion().setFromEuler(new Euler(g.omega.x*dt,g.omega.y*dt,g.omega.z*dt,'YXZ'))).normalize()
  const power=g.engine==='ready'&&(g.carrier?g.endFuel:g.fuel)>0&&!brake
  const port=g.sections?.R2?.integrity??100,starboard=g.sections?.R3?.integrity??100
