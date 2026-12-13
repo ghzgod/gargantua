@@ -46,7 +46,9 @@ fn diskLight(hit: vec2f,b: f32)->vec4f{
  let dr=log(r);
  let swirl=dr+.009*field(p*4.+dr*17.)+.002*field(p*17.+dr*60.);
  let w=sin(angle-2.*dr);
- let n=(field(vec2f(swirl*53.,w*1.7))-.5)*1.3+(field(vec2f(swirl*186.,w*4.4))-.5)*1.36+(field(vec2f(swirl*578.,w*12.))-.5)*1.28+(field(vec2f(swirl*1136.,w*25.))-.5)*.8;
+ let detail=1.-smoothstep(7.,23.,hole.radius);
+ var n=(field(vec2f(swirl*53.,w*1.7))-.5)*1.3+(field(vec2f(swirl*186.,w*4.4))-.5)*1.36;
+ n+=detail*((field(vec2f(swirl*578.,w*12.))-.5)*1.28+(field(vec2f(swirl*1136.,w*25.))-.5)*.8);
  let env=smoothstep(hole.inner,hole.inner*1.25,r)*(1.-smoothstep(.55*22.,22.,r));
  let dens=mix(.26,.94,smoothstep(-.64,.72,n))*env;
  let g=sqrt(max(1.-3./r+2.*a/pow(r,1.5),.008))/(1.+a/pow(r,1.5))/max(.12,1.+omega*b);
@@ -54,7 +56,8 @@ fn diskLight(hit: vec2f,b: f32)->vec4f{
  let temp=9000.*pow(max(flux,0.),.25);
  let g2=g*g;
  let streak=.77+.31*smoothstep(-.45,.65,n);
- let emission=mix(blackbody(g*temp),vec3f(1.,.72,.54),.31)*(hole.brightness*flux*g2*g2*streak);
+ let intensity=hole.brightness*flux*g2*g2*streak;
+ let emission=mix(blackbody(g*temp),vec3f(1.,.68,.46),.42)*(intensity/(1.+.13*intensity));
  let opacity=1.-exp(-dens*2.35);
  return vec4f(emission*opacity,opacity);
 }

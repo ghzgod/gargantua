@@ -124,10 +124,17 @@ export function cabin(scene,av){
   }
   // Pale welded window reveals, broad at the shoulder and tight at the keel.
   const rail=[[.269,1.778,-1.14],[1.339,1.732,-1.16],[1.462,1.534,-1.26],[1.419,1.018,-1.58],[.28,1.018,-1.58]]
+  // Tie the glazing to the overhead panel, shoulder post and center stack.
+  // The return behind the seal blocks the sliver of sky outside the frame.
+  const reveal=[[.16,2.1,-1.08],[1.52,2.04,-1.08],[1.77,1.55,-1.16],[1.69,.89,-1.42],[.16,.89,-1.42]]
+  const sidePoint=([x,y,z])=>[s*x,y,z]
   for(let i=0;i<rail.length;i++){
-   const [u,v,w]=rail[i],[u1,v1,w1]=rail[(i+1)%rail.length]
+   const j=(i+1)%rail.length
+   const [u,v,w]=rail[i],[u1,v1,w1]=rail[j]
+   rack.patch(gunmetal,sidePoint(rail[i]),sidePoint(rail[j]),sidePoint(reveal[j]),sidePoint(reveal[i]))
    rod(0x272b2f,[s*u,v,w],[s*u1,v1,w1],.058,8)
    rod(0xbab9ad,[s*u,v,w+.036],[s*u1,v1,w1+.036],.034,8)
+   for(const f of [.15,.85])cyl(metal,s*(u+(u1-u)*f),v+(v1-v)*f,w+(w1-w)*f+.069,.009,.009,Math.PI/2,0,0,8)
   }
   for(const z of [-.54,.02,.58,1.14]){
    const y=1.782+.055*(z+.54)
