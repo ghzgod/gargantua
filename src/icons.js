@@ -1,4 +1,5 @@
 const paths={
+ roll:'<path d="M4 12a8 8 0 1 1 3 6M4 5v7h7"/>',
  menu:'<path d="M3 5h18M3 12h18M3 19h12"/>',
  eye:'<path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.1"/><path d="M3 2 21 22"/>',
  download:'<path d="M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5"/>',
