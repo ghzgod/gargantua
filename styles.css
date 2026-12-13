@@ -505,9 +505,9 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 #hud header{z-index:8}
 .tools{position:relative;gap:7px}
 #optionsToggle,.tools>.tool,#hud #warp,#timeChoices,#flightOptions{background:linear-gradient(145deg,#19222eef,#090e17f5);border:1px solid #acbdcc48;box-shadow:0 6px 24px #02050840;backdrop-filter:blur(16px);border-radius:8px}
-#optionsToggle,.tools>.tool{gap:9px;min-height:40px;color:#ebeff5;font:600 14px Barlow}
+#optionsToggle,.tools>.tool{gap:9px;min-height:44px;color:#ebeff5;font:600 14px Barlow}
 #optionsToggle{padding:0 12px}
-.tools>.tool{width:40px}
+.tools>.tool{width:44px}
 #optionsToggle svg:first-child{color:var(--gold)}
 #optionsToggle[aria-expanded=true],#optionsToggle:hover,.tools>.tool:hover{color:var(--gold);border-color:#ffbf7499}
 button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
