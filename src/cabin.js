@@ -1,6 +1,6 @@
 import {deckY,seatX,seatZ,floorPort,irisZ,transom} from './airframe'
 import {floorInterface,pressureFace} from './model'
-import {contactRange} from './rendezvous'
+import {fitInside} from './hullfit'
 import {walker} from './sable'
 import * as T from 'three'
 import {group,batch,white,dark,metal,amber,black,glow} from './model'
@@ -104,10 +104,7 @@ export function cabin(scene,av){
   }
   for(let side of [-1,1]){
    let a=x+side*.543
-   rod(black,[a,.67,-1.494],[a,2.16,-.945],.052)
-   rod(0x737371,[a,.748,-1.441],[a,2.16,-.912],.017)
    rod(dark,[a,2.133,-1.12],[a,2.133,2.67],.071)
-   for(let j=0;j<7;j++)cyl(metal,a,.982+j*.146,-1.309+.055*j,.009,.031)
    if(side===1)for(let z of [-1.12,-.586,-.056,.474]){
     box(black,x,2.148,z,1.072,.174,.118,0,0,0,.025)
     box(0x747573,x,2.081,z,1.015,.031,.11)
@@ -255,14 +252,9 @@ export function cabin(scene,av){
   rear.visible=g.openPort<.01&&!(g.surface?.hatch>0)
   bot.visible=!g.surface?.out&&!g.surface?.hatch
   g.tars={x:bot.position.x,z:bot.position.z}
-  room.visible=(g.view===1||!!g.surface?.out)
+  // Drawn whenever the eye is aboard or close enough to see in through the windows.
+  room.visible=g.view===1||!!g.surface?.out||g.cabinInView
   if(!room.visible)return
-  room.position.copy(g.pos).multiplyScalar(840);room.quaternion.copy(g.q)
-  if(g.linked){
-   room.position.copy(g.body[1]).multiplyScalar(840).addScaledVector(g.dockAxis,contactRange)
-   room.quaternion.copy(g.stationQ);room.rotateY(Math.PI)
-  }
-  room.position.add(V(0,deckY,0).applyQuaternion(room.quaternion))
   {
    const pitch=clamp(-g.omega.x*.35-(g.surface?.pitch||0)*.18+g.thrust*.041,-.16,.22)
    const bank=clamp(-g.omega.z*.29-(g.surface?.bank||0)*.44,-.15,.15)
@@ -293,5 +285,13 @@ export function cabin(scene,av){
   }
   return out
  }
- return {room,update,bot,floor,iris,rear,seats,eye}
+ // The cabin rides in the hull's own frame, so the inside and the outside can never part.
+ const hullFromWorld=new T.Matrix4()
+ function follow(body){
+  body.updateMatrixWorld(true)
+  body.matrixWorld.decompose(room.position,room.quaternion,room.scale)
+  room.position.add(V(0,deckY,0).applyQuaternion(room.quaternion))
+  hullFromWorld.copy(body.matrixWorld).invert()
+ }
+ return {room,update,bot,floor,iris,rear,seats,eye,follow,fit:ceiling=>fitInside(room,ceiling,hullFromWorld)}
 }
