@@ -62,10 +62,10 @@ https://creativecommons.org/licenses/by/4.0/
 The image was resized, color graded and projected through the lensing shader.
 The software rendering cache also uses this panorama.
 
-Point stars drawn from the Yale Bright Star Catalogue, 5th Revised Ed.
+Point stars drawn from the Yale Bright Star Catalog, 5th Revised Ed.
 (D. Hoffleit and W. H. Warren Jr.), accessed through NASA HEASARC.
 https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/bsc5p.html
-The catalogue data was converted into a sky texture. Star sizes and brightness
+The catalog data was converted into a sky texture. Star sizes and brightness
 are adjusted for the display. Planet surfaces and the disk are procedural.
 
 SOUND

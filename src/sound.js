@@ -114,8 +114,8 @@ export function audio(){
   ana=ac.createAnalyser();ana.fftSize=256;pan=ac.createStereoPanner()
   // Apply the original mono speaker response before the stereo pan.
   // The compressor must see the same input level anywhere in the cabin.
-  const colour=voiceChain(ac)
-  ana.connect(colour.input);colour.output.connect(pan);pan.connect(master)
+  const color=voiceChain(ac)
+  ana.connect(color.input);color.output.connect(pan);pan.connect(master)
   ac.onstatechange=settle;settle();prefetch();loadMusic()
  }
  s.unlock=()=>{start();if(ac&&ac.state!=='running')ac.resume().then(settle,()=>{});else settle();if(cur&&!halted&&cur.el.paused)cur.el.play().catch(()=>{})}
