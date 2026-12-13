@@ -1,5 +1,5 @@
 import {iceField} from './ice'
-import {deckHeight,localXZ,deckY} from './airlock'
+import {deckHeight,localXZ} from './airlock'
 import {mounted} from './mounts'
 import {exhaust} from './power'
 import * as T from 'three'
@@ -307,7 +307,8 @@ export function groundRenderer(view,model,interior,clouds){
   u.touch.value=s.touch<0?-1:time-s.touch;u.robot.value.set(s.out?s.bot.x:400,s.out?s.bot.z:400);u.boots.value.set(s.out?s.x:400,s.out?s.z:400)
   const ship=model.ship
   scene.add(ship,interior.room)
-  ship.visible=g.view!==1||s.out&&(!s.inPassage||s.depth>6.8)
+  // One Ranger: the hull is drawn from the seat too, its glass the cabin's windows.
+  ship.visible=true
   const envelope=T.MathUtils.smoothstep(h,410,1800)
   ship.position.set(s.shipX,h+(wet?.96:1.24+.32*g.gearTravel)+s.heave+hit*2,s.shipZ)
   ship.quaternion.copy(s.attitude)
@@ -321,8 +322,7 @@ export function groundRenderer(view,model,interior,clouds){
   spray.visible=wet&&(sprayU.vent.value>0||sprayU.lift.value>.02)
   legs.visible=ship.visible&&g.gearTravel>.001;legs.scale.y=g.gearTravel;legs.position.copy(ship.position);legs.quaternion.copy(ship.quaternion)
   interior.update(g,sound,dt)
-  interior.room.visible=!ship.visible||s.out||s.hatch>0
-  interior.room.position.copy(ship.position).add(V(0,deckY,0).applyQuaternion(ship.quaternion));interior.room.quaternion.copy(ship.quaternion)
+  interior.room.visible=true;interior.follow(model.body)
   const foot=(x,z)=>deckHeight(s,x,z,terrain(x,z,id)-(wet?.34:0))
   const height=foot(s.x,s.z)
   suit.pose(s,g,height,foot)
@@ -355,9 +355,9 @@ export function groundRenderer(view,model,interior,clouds){
    }
   }else if(g.view>=4)mounted(camera,g,ship)
   else if(g.view===1){
-   interior.eye(camera.position,g).applyQuaternion(ship.quaternion).add(interior.room.position)
+   interior.eye(camera.position,g).applyQuaternion(interior.room.quaternion).add(interior.room.position)
    camera.rotation.set(g.walk?g.pitch:g.pitch-.052-.15*(1-envelope)*Math.min(1,h/150),g.yaw,0,'YXZ')
-   camera.quaternion.premultiply(ship.quaternion)
+   camera.quaternion.premultiply(interior.room.quaternion)
   }else{
    let offset=V(5,6.6-3.6*g.liftPower*T.MathUtils.smoothstep(h,1,7),29).applyAxisAngle(V(0,1,0),s.yaw)
    if(g.view===3)offset=V(0,0,26).applyEuler(new T.Euler(-s.orbitPitch,s.orbitYaw,0,'YXZ'))
