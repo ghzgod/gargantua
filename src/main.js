@@ -13,7 +13,7 @@ import {asset} from './assets'
 import * as T from 'three'
 import {flightRenderer,V,clamp,horizon} from './render'
 import {makeStation,makeShip} from './model'
-import {Flight,U,euler} from './flight'
+import {Flight,U,euler,cockpitPitch} from './flight'
 import {setup,updateHud,$} from './hud'
 import {deck} from './endurance'
 import {instruments} from './panels'
@@ -213,6 +213,7 @@ function main(){
  }
  const clouds=cloudDeck()
  let roll=-.058,ground,local=false
+ const shearM=new T.Matrix4()
  function prepare(id){
   ground??=groundRenderer(view,model,interior,clouds)
   ground.prepare(id)
@@ -240,16 +241,13 @@ function main(){
   if(!station)station=makeStation(scene)
   if(g.entry&&!g.entry.departing&&g.entry.alt<5100)prepare(g.entry.id)
   else if(ground&&(!g.entry||g.entry.alt>6800))ground.release()
-  const tidal=1+Math.pow(g.fall/8,2.4)*7,squeeze=1/Math.sqrt(tidal)
-  station.scale.set(squeeze,squeeze,tidal)
-  model.ship.scale.set(squeeze,squeeze,tidal)
   station.userData.actuate(g)
   model.ship.position.copy(g.pos).multiplyScalar(U);model.ship.quaternion.copy(g.q)
   model.ship.visible=g.view!==1;station.visible=(g.sol===g.stationSol||g.carrier)&&!(g.view===1&&g.linked)
   station.position.copy(g.body[1]).multiplyScalar(U);station.quaternion.copy(g.stationQ)
   if(g.carrier||g.docked){
    if(g.carrier)station.position.copy(g.pos).multiplyScalar(U)
-   model.ship.position.copy(station.position).add(V(0,0,contactRange*tidal).applyQuaternion(g.mount))
+   model.ship.position.copy(station.position).add(V(0,0,contactRange).applyQuaternion(g.mount))
    model.ship.quaternion.copy(g.stationQ).multiply(euler(0,Math.PI,0))
   }
   interior.update(g,sound,dt)
@@ -320,7 +318,7 @@ function main(){
     camera.position.y=T.MathUtils.lerp(camera.position.y,0,tuck)
    }
    camera.position.applyQuaternion(frame.quaternion).add(frame.position)
-   camera.quaternion.multiply(euler(g.walk?g.pitch:g.pitch-.052,g.yaw,0))
+   camera.quaternion.multiply(euler(g.walk?g.pitch:g.pitch-cockpitPitch,g.yaw,0))
   }
   let cockpit=g.view===1
   key.castShadow=options.profile==='ultra'||(cockpit&&!view.slow&&options.profile!=='economy')
@@ -362,6 +360,20 @@ function main(){
   if(cockpit)av.update(g)
   updateDeck(g)
   damageView(g,model.ship,station,camera,model.ready())
+  // Tidal shear about the eye (cockpit) or the craft (chase views): stretched along the radial line to the singularity, squeezed across it.
+  {
+   const on=g.fall>0&&g.lam>1.0005
+   if(on){
+    const lam=Math.min(g.lam,60),sq=1/Math.sqrt(lam),n=g.pos.clone().normalize(),e=g.view===1?camera.position:g.carrier?station.position:model.ship.position,k=lam-sq
+    const m=[[sq+k*n.x*n.x,k*n.x*n.y,k*n.x*n.z],[k*n.y*n.x,sq+k*n.y*n.y,k*n.y*n.z],[k*n.z*n.x,k*n.z*n.y,sq+k*n.z*n.z]]
+    const t=m.map(row=>row[0]*e.x+row[1]*e.y+row[2]*e.z)
+    shearM.set(m[0][0],m[0][1],m[0][2],e.x-t[0],m[1][0],m[1][1],m[1][2],e.y-t[1],m[2][0],m[2][1],m[2][2],e.z-t[2],0,0,0,1)
+   }
+   for(const part of [station,model.ship,interior.room]){
+    if(on){part.matrixAutoUpdate=false;part.updateMatrix();part.matrix.premultiply(shearM);part.matrixWorldNeedsUpdate=true}
+    else if(!part.matrixAutoUpdate){part.matrixAutoUpdate=true;part.matrixWorldNeedsUpdate=true}
+   }
+  }
   let [r,a,el,o]=g.sky(camera.quaternion,free?g.freePos.clone().divideScalar(U):g.pos)
   updateWorld(g,camera);clouds(scene,camera,g)
   if(g.sol){
@@ -380,7 +392,7 @@ function main(){
    view.renderer.setRenderTarget(null);view.renderer.clear();view.renderer.render(scene,camera)
    scene.background=null
   }else view.render(g.t,r,a,el,o,g.sol?1:T.MathUtils.smoothstep(r-horizon(a),0,1.5),false,g.sol)
-  canvas.style.opacity=String(1-T.MathUtils.smoothstep(g.fall,5.6,8))
+  canvas.style.opacity=String(1-T.MathUtils.smoothstep(g.spag,.97,1))
   for(const other of canvas.parentNode.querySelectorAll('canvas[data-ready]'))if(other!==canvas)other.style.visibility=g.fall?'hidden':'' 
   updateHud(g,camera,sound)
   if(model.ready()&&view.ready()&&$('boot'))$('boot').remove()
