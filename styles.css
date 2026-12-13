@@ -9,7 +9,7 @@ body{font:15px Barlow,sans-serif;user-select:none;letter-spacing:.025em}
 button,input,select{font:inherit;color:inherit;letter-spacing:inherit}
 button{border:0;background:transparent;display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:0;cursor:pointer;transition:background .16s,color .16s,border-color .16s}
 button:hover{color:var(--gold)}button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
-svg{flex-shrink:0}b{font-weight:600}em{font-style:normal}small,.throttle,.copilot span,.station{text-transform:uppercase;letter-spacing:.14em;font:600 11px Barlow,sans-serif;letter-spacing:.15em}
+svg{flex-shrink:0}b{font-weight:600}em{font-style:normal}small,.throttle,.tars span,.station{text-transform:uppercase;letter-spacing:.14em;font:600 11px Barlow,sans-serif;letter-spacing:.15em}
 [hidden],:empty:is(#notice,#subtitle,#actions){display:none!important}
 #space{cursor:grab}#space:active{cursor:grabbing}
 #hud{position:absolute;inset:0;pointer-events:none;background:linear-gradient(#030508b5,transparent 16%,transparent 68%,#04070bc9 95%);text-shadow:0 1px 5px #000b}
@@ -55,7 +55,7 @@ sub{vertical-align:baseline;font-size:14px;color:#c6cfda;margin-left:6px}
 footer{height:var(--bottom);bottom:0;border-top:1px solid var(--line)}
 footer button{border-radius:5px;height:40px;padding:0 14px;font-size:14px;font-weight:600;gap:11px}
 .map{border:1px solid #ffbf7475;background:#fdb55e13;color:var(--gold)}
-.copilot{padding:0 4px;gap:10px}.copilot span{font-size:13px}.vox{display:flex;color:#8ce5cd}.talking .vox{filter:drop-shadow(0 0 5px #80fbdc)}
+.tars{padding:0 4px;gap:10px}.tars span{font-size:13px}.vox{display:flex;color:#8ce5cd}.talking .vox{filter:drop-shadow(0 0 5px #80fbdc)}
 kbd{display:inline-flex;min-width:21px;padding:0 4px;height:21px;align-items:center;justify-content:center;font:10px var(--mono);letter-spacing:0;border:1px solid #e6ecf142;border-radius:4px;background:#19202a99;color:#e5eaf2}
 .map kbd{color:inherit;border-color:#ffc78363;background:none}.legend{gap:clamp(14px,1.85vw,38px)}.legend span{gap:4px;white-space:nowrap;color:#c0c8d4;font-size:13px}.legend em{margin-left:4px}
 #notice,#actions,#subtitle{position:absolute;left:50%;transform:translateX(-50%);border-radius:5px;max-width:90vw;text-align:center}
@@ -127,7 +127,7 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
  .tele output{font-size:15px}.tele small{margin-bottom:5px}
  .tele sub{font-size:10px;margin-left:3px}.throttle{gap:6px}.throttle b,.clock b{font-size:10px;letter-spacing:-.03em}.throttle b{width:28px}.clock{margin-bottom:6px}
  .ratio{margin-bottom:0}.instruments .ratio,.throttle{padding-top:8px;margin-top:8px}
- footer button{font-size:13px;height:36px}.copilot span{font-size:12px}
+ footer button{font-size:13px;height:36px}.tars span{font-size:12px}
  #meters{bottom:calc(var(--bottom) + 18px)}
  #notice{top:31%;font-size:12px;width:max-content}#subtitle{max-width:95vw;bottom:40%;font-size:13px}
  #actions{right:12px;bottom:41%;max-width:90%}#actions button{font-size:13px}.guidance{font-size:10px}
@@ -309,7 +309,7 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
  :root{--side:8px;--pad:84px}
  #trim{gap:4px}
  #hud #engineControl{font-size:11px}
- #engineControl svg,.map svg,.copilot i{display:none}
+ #engineControl svg,.map svg,.tars i{display:none}
  #hud .clock small{font-size:8px}
 }
 @media(any-pointer:coarse) and (max-height:550px),(max-width:600px) and (max-height:550px){
@@ -346,7 +346,7 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
  #hud .fullMap{display:none}
  #hud .smallMap{display:inline}
  #hud footer .map{gap:6px;padding:0 10px}
- #hud .copilot{gap:6px}
+ #hud .tars{gap:6px}
  #hud #coursePrompt div{margin:0 3px}
  #hud #coursePrompt button{padding:7px 10px}
  #hud #coursePrompt #courseName{white-space:normal}
@@ -532,7 +532,7 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
 @media(max-width:980px),(max-height:480px){#optionsToggle{padding:0 9px;gap:6px}.tools{gap:5px}}
 @media(max-width:430px),(min-width:681px) and (max-width:970px),(max-height:480px){#optionsToggle span{display:none}#optionsToggle,.tools>.tool{min-height:41px}}
 @media(pointer:coarse){#hud #timeToggle{min-height:42px}#flightOptions .quick{min-height:46px}}
-#hud.evacuated :is(#trim,#powerPad,#engineControl,#location i,#map,.legend,#ball,#actions button,.copilot,#dockCam){display:none!important}
+#hud.evacuated :is(#trim,#powerPad,#engineControl,#location i,#map,.legend,#ball,#actions button,.tars,#dockCam){display:none!important}
 #hud.evacuated #location{pointer-events:none}
 #hud.evacuated .oxygen{color:#ffd2ae;text-align:right;border-color:#ffc47d7a}
 .oxygen b{display:block;font:20px var(--mono);letter-spacing:1px;color:#fff}

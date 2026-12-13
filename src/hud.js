@@ -84,7 +84,7 @@ export function setup(){
  </aside>
  <div id="subtitle"></div>
  <footer>
- ${btn('copilot','<span class="vox">'+icon('wave',23)+'</span><span>TARS</span><i></i>'+key('E'),'Talk to TARS (E)','copilot')}
+ ${btn('tars','<span class="vox">'+icon('wave',23)+'</span><span>TARS</span><i></i>'+key('E'),'Talk to TARS (E)','tars')}
  <div class="legend">${keys('W S','Thrust')+keys('A D','Roll')+keys('← ↑ ↓ →','Steer')+keys('Shift','Boost')+keys('Space','Brake')}</div>
  ${btn('map',icon('orbit',21)+'<span class="fullMap">System map</span><span class="smallMap">Map</span>'+key('G'),'Open system map (G)','map')}
  </footer>
