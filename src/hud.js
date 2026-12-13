@@ -6,7 +6,7 @@ import {atPilotSeat} from './airlock'
 import {engineLabel,propulsion,relativeSpeed} from './power'
 import {atPort,sampleRange,risk,onHull} from './landing'
 import {eta} from './transfers'
-import {rooms} from './layout'
+import {rooms,placeName} from './layout'
 import {icon} from './icons'
 import {solarNames,destinations,secs,orbital,U,lostHold} from './flight'
 import {horizon,clamp,V} from './render'
@@ -172,7 +172,7 @@ export function updateHud(g,camera,sound){
  put('status',g.fall?'Signal fading':g.docked?'Docked':g.walk?'Cabin':g.view===3?'Free camera':g.auto?'Autopilot':g.vel.length()>.0001?'In flight':'Stable orbit')
  put('name',g.carrier?'Endurance':g.sol?'Saturn':destinations[g.docked||g.auto?.legs?1:st][0])
  let dist=(g.r-horizon(g.spin))*147.66
- put('class',g.carrier?(g.walk?(rooms[g.deck]||'Transfer tunnel'):'Ranger secured · '+Math.abs((g.stationSpin-g.omega.z)*60/(2*Math.PI)).toFixed(2)+' rpm'):g.sol?'Solar system':g.docked?'Endurance station':g.auto?.legs?'Hub approach':st?destinations[st][1]:g.fall?'Inside the event horizon':(dist>1000?(dist/1000).toFixed(2)+'B':Math.max(0,dist).toFixed(1)+'M')+' km to horizon')
+ put('class',g.carrier?(g.walk?placeName(g):'Ranger secured · '+Math.abs((g.stationSpin-g.omega.z)*60/(2*Math.PI)).toFixed(2)+' rpm'):g.sol?'Solar system':g.docked?'Endurance station':g.auto?.legs?'Hub approach':st?destinations[st][1]:g.fall?'Inside the event horizon':(dist>1000?(dist/1000).toFixed(2)+'B':Math.max(0,dist).toFixed(1)+'M')+' km to horizon')
  let p=g.body[1].clone().multiplyScalar(U).project(camera)
  $('marker').hidden=(st>=2&&st<=4)||g.view===1||!!g.auto||g.carrier||g.sol!==g.stationSol||g.docked||g.fall>0||g.range<120||p.z<0||p.z>1||Math.abs(p.x)>.91||Math.abs(p.y)>.68||g.range>3700
  $('marker').style.left=((p.x+1)*50)+'%';$('marker').style.top=((1-p.y)*50)+'%'
@@ -204,7 +204,7 @@ export function updateHud(g,camera,sound){
   if(g.view===1){
    put('status',g.walk?'On foot':g.auto?'Autopilot':'Docked')
    put('name',g.inRanger?'Ranger':'Endurance')
-   put('class',g.inRanger?(g.walkPos.z>3?'Aft passage · To hub':'Flight deck · Docked to Endurance'):(g.walk?rooms[g.deck]||'Transfer tunnel':'Command deck'))
+   put('class',g.inRanger?(g.walkPos.z>3?'Aft passage · To hub':'Flight deck · Docked to Endurance'):(g.walk?placeName(g):'Command deck'))
   }
   if(!g.aboardWalk&&!assistedSeat)a+=btn('stand','Leave seat '+key('F'))
  }
@@ -375,7 +375,7 @@ export function updateHud(g,camera,sound){
   if(!s&&!g.entry){
    put('status',g.assisting?'On foot · TARS flying':'On foot')
    put('name',g.inRanger?'Ranger':'Endurance')
-   put('class',g.inRanger?(g.walkPos.z>3.3?g.openPort>.99?'Transfer passage':'Airlock · Hatch sealed':'Flight deck'):(rooms[g.deck]||'Transfer tunnel'))
+   put('class',g.inRanger?(g.walkPos.z>3.3?g.openPort>.99?'Transfer passage':'Airlock · Hatch sealed':'Flight deck'):placeName(g))
   }
  }
  if((g.arrival===5||g.sol||g.gateZone)&&!g.docked&&!g.seal&&!g.walk&&(!g.auto||g.auto.type==='passage')){

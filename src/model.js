@@ -6,7 +6,8 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {V} from './render'
-import {hullCeiling} from './hullfit'
+import {hullCeiling,cutMaterials} from './hullfit'
+import {floorR,pitch,spokeZ,spokeRadius,hub,roomRadius,connector,windows,windowRooms} from './layout'
 import {paintedMetal} from './surface'
 export const dark=0x1b2029,metal=0x575f6b,white=0xe6e1d6,amber=0xf0993a,black=0x070b12
 const mats=[paintedMetal(),new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false})]
@@ -307,7 +308,23 @@ export function makeShip(scene){
   jets(t,turn,translation,0,precision)
  }})
 }
+const f=x=>x.toFixed(3)
+const ringCut=`
+ float rho=length(vCut.xy),h=${f(floorR)}-rho;
+ bool cut=vCut.z>${f(hub.back)}&&vCut.z<${f(hub.front)}&&rho<${f(hub.radius-.05)};
+ cut=cut||portOpen>.5&&vCut.z>${f(hub.front-.1)}&&vCut.z<6.8&&rho<.64;
+ cut=cut||vCut.x>${f(hub.radius-.3)}&&vCut.x<${f(floorR-2.6)}&&length(vCut.yz-vec2(0.,${f(spokeZ)}))<${f(spokeRadius-.02)};
+ if(h>-.06&&h<2.74){
+  float u=atan(vCut.y,vCut.x)*${f(floorR)},k=floor(u/${f(pitch)}+.5),du=u-k*${f(pitch)},d=length(vec2(du,vCut.z));
+  k=mod(k,12.);
+  float bay=k<.5?${f(windows[0])}:(${windowRooms.slice(1).map(r=>`abs(k-${r}.)<.5`).join(`||`)})?${f(windows[1])}:0.;
+  cut=cut||d<${f(roomRadius-.09)};
+  cut=cut||abs(vCut.z)<1.22&&h<2.42&&abs(du)>3.;
+  cut=cut||bay>0.&&d<4.3&&h>.66&&h<2.2&&vCut.z<0.&&abs(atan(du,-vCut.z))<bay;
+ }
+ if(cut)discard;`
 export function makeStation(scene){
+ const portOpen={value:0}
  let station=group(scene),{box,cyl,tor,rod,add,finish}=batch(station)
  // Twelve distinct pressure modules, one radial access spine and four main drives.
  const drives=[],jets=attitudeJets(station,true)
@@ -369,33 +386,41 @@ export function makeStation(scene){
    block(0x797875,R-tip+.23,sign*1.65,-3.55,1.65,2.95,.32,.05)
    for(let k=0;k<6;k++)block(dim,R-tip-.4+.23*k,sign*1.65,-3.73,.11,2.39,.085)
   }
-  let aa=a+Math.PI/12
+  // Connector tubes are wide enough for the walkway inside them and open at the
+  // module walls, so the corridor runs straight through into each room.
+  let aa=a+Math.PI/12,C=connector
   let P=(r,w,z)=>[r*Math.cos(aa)-w*Math.sin(aa),r*Math.sin(aa)+w*Math.cos(aa),z]
-  rod(metal,P(23.6,-4.3,0),P(23.6,4.3,0),1.33,12)
-  for(let k of [-1,1]){
-   rod(pale,P(23.6,k*1.15,0),P(23.6,k*2.57,0),1.52,12)
-   rod(dim,P(23.6,k*1.83,0),P(23.6,k*2.14,0),1.65,12)
-   rod(metal,P(22.65,-4,k*.9),P(22.65,4,k*.9),.121)
+  const sleeve=(c,r,w0,w1,n=20)=>{
+   const p=V(...P(C,w0,0)),q=V(...P(C,w1,0)),geo=new T.CylinderGeometry(r,r,p.distanceTo(q),n,1,true)
+   geo.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,1,0),q.clone().sub(p).normalize()))
+   add(geo,c,...p.lerp(q,.5).toArray())
   }
-  cyl(pale,...P(23.6,0,0),1.91,4.32,Math.PI/2,0,0,12)
-  cyl(dim,...P(23.6,0,2.25),1.58,.22)
-  tor(gray,...P(23.6,0,2.46),1.12,.17)
-  cyl(dim,...P(23.6,0,-2.16),1.56,.36)
-  cyl(gray,...P(23.6,0,-2.37),1.34,.12)
-  tor(pale,...P(23.6,0,-2.45),1.02,.067,0,0,0,24)
-  for(let k=0;k<6;k++)box(dim,...P(23.6-.61+k*.237,0,-2.46),.13,1.12,.09,0,0,aa)
-  if(i%3===0)rod(pale,P(23.6,0,0),P(27.5,0,0),1.17,12)
+  sleeve(metal,1.95,-3.6,3.6)
+  for(let k of [-1,1]){
+   sleeve(pale,2.08,k*1.15,k*2.57)
+   sleeve(dim,2.16,k*1.83,k*2.14)
+   rod(metal,P(C-1.4,-3.6,k*1.4),P(C-1.4,3.6,k*1.4),.121)
+  }
+  cyl(pale,...P(C,0,0),2.3,4.7,Math.PI/2,0,0,12)
+  cyl(dim,...P(C,0,2.45),1.9,.22)
+  tor(gray,...P(C,0,2.66),1.4,.17)
+  cyl(dim,...P(C,0,-2.36),1.88,.36)
+  cyl(gray,...P(C,0,-2.57),1.6,.12)
+  tor(pale,...P(C,0,-2.65),1.25,.067,0,0,0,24)
+  for(let k=0;k<6;k++)box(dim,...P(C-.61+k*.237,0,-2.66),.13,1.12,.09,0,0,aa)
+  if(i%3===0)rod(pale,P(C,0,0),P(C+3.9,0,0),1.17,12)
  }
- rod(gray,[3,0,0],[22.5,0,0],1.53,12)
+ // The spoke rises from the hub beside the docking throat and carries the ladder down to Command.
+ rod(gray,[2.3,0,spokeZ],[22.5,0,spokeZ],1.53,12)
  for(let i=0;i<5;i++){
-  rod(i===1?dim:pale,[3.2+i*3.78,0,0],[6.76+i*3.78,0,0],1.78,16)
-  rod(dim,[4+i*3.78,0,0],[4.32+i*3.78,0,0],1.81,16)
+  rod(i===1?dim:pale,[3.2+i*3.78,0,spokeZ],[6.76+i*3.78,0,spokeZ],1.78,16)
+  rod(dim,[4+i*3.78,0,spokeZ],[4.32+i*3.78,0,spokeZ],1.81,16)
  }
  for(let s of [-1,1]){
   box(dim,0,s*4.29,-1.23,7.18,4,7.81,0,0,0,.7)
   box(pale,0,s*4.29,-1.23,6.75,4.42,6.24,0,0,0,.41)
   for(let j=0;j<6;j++)box(gray,-2.62+j*1.04,s*4.3,1.98,.88,3.77,.3)
-  rod(metal,[3,s*1.51,1],[21,s*1.51,1],.17)
+  rod(metal,[3,s*1.51,1+spokeZ],[21,s*1.51,1+spokeZ],.17)
  }
  for(let j=0;j<10;j++)cyl([white,dark,white,metal,dark,pale,metal,pale,dim,black][j],0,0,j-4,4.63-j*.296,1.05,Math.PI/2,0,0,16)
  // Stepped receiver, pressure gasket, registration pins and moving jaws.
@@ -428,6 +453,7 @@ export function makeStation(scene){
   b.finish();hooks.push(arm)
  }
  station.userData.actuate=g=>{
+  portOpen.value=g.openPort>.01?1:0
   const sec=g.docked||g.carrier?12:g.seal
   for(let i=0;i<6;i++){
    const arm=hooks[i],t=T.MathUtils.smoothstep(sec,.5*i,.5*i+.62)
@@ -455,7 +481,11 @@ export function makeStation(scene){
   for(let k of [-1,1])box(k>0?0x9cf0c2:0xff8a5c,s*7.52,k*.8,9.4,.05,.12,.12,0,0,0,0,1)
  }
  box(0xffbb62,0,2.32,5,.44,1,.4,0,0,0,0,1)
- return finish()
+ finish()
+ // One station: wherever the walkable interior is, the hull is cut away, so the rooms, the spoke shaft
+ // and the hub are the inside of the hull plates seen from outside, and the windows look both ways.
+ cutMaterials(station,{frame:station,uniforms:{portOpen},declare:'uniform float portOpen;',key:'ring',test:ringCut})
+ return station
 }
 
 // Follow boundary edges of the actual glass triangles in the uploaded print.

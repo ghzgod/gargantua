@@ -34,7 +34,7 @@ export function atPilotSeat(g){
  }
  if(g.view!==1)return false
  const {x,z}=g.walkPos
- if(!g.inRanger)return g.deck===0&&Math.hypot(x,z+26.18)<2.05
+ if(!g.inRanger)return g.zone==='ring'&&g.deck===0&&Math.hypot(g.walkPos.y,z+.16)<2.05
  return z<=2.45&&Math.abs(x)<.68
 }
 export function boarding(g){
