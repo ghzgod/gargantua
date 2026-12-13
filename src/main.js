@@ -272,8 +272,10 @@ function main(){
     if(!tracking){chase.copy(g.q);tracking=true}
     const old=V(0,0,-1).applyQuaternion(chase),now=V(0,0,-1).applyQuaternion(g.q)
     chase.premultiply(new T.Quaternion().setFromUnitVectors(old,now)).normalize()
-    camera.quaternion.copy(chase).multiply(euler(-.18-.08*g.fall,.51+.081*g.fall,0))
-    camera.position.copy(V(0,0,(106+g.fall*6)*scale).applyQuaternion(camera.quaternion)).add(station.position)
+    // Straight behind along the thrust axis, raised a little so the hub sits
+    // just below the crosshair and the view ahead stays clear.
+    camera.quaternion.copy(chase).multiply(euler(-.08*g.fall,.081*g.fall,0))
+    camera.position.copy(V(0,10*scale,(106+g.fall*6)*scale).applyQuaternion(camera.quaternion)).add(station.position)
    }else if(g.fall){
     camera.quaternion.multiply(euler(-.11-.032*g.fall,.14+.102*g.fall,0))
     camera.position.copy(V(0,0,(34+g.fall*8)*scale).applyQuaternion(camera.quaternion)).add(model.ship.position)
