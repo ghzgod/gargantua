@@ -76,6 +76,7 @@ kbd{display:inline-flex;min-width:21px;padding:0 4px;height:21px;align-items:cen
 .window h2{font:20px Michroma;letter-spacing:.04em;margin:0}
 .window p{color:#c3ceda;font-size:15px;line-height:1.55;margin:10px 0 16px}
 .window small{color:var(--gold);line-height:1.6}
+.window .build{color:#8a96a3;font-size:13px;margin:14px 0 0;font-variant-numeric:tabular-nums}.window .build span{white-space:nowrap}
 .head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:18px;margin:0 0 20px}
 .head button{color:#ced6e1;background:#ffffff0b;width:33px;height:33px;border:1px solid var(--line);border-radius:5px}
 .window button[data-do]:hover{border-color:var(--gold);color:var(--gold)}
