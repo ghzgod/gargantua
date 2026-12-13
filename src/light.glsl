@@ -21,7 +21,7 @@ float fluxTerm(float x,float x0,float xi,float xj,float xk){
   if(abs(xi)<1e-6) return 0.;
   return 3.*(xi-a)*(xi-a)/(xi*(xi-xj)*(xi-xk))*log((x-xi)/(x0-xi));
 }
-// Page-Thorne flux normalised so the brightest ring is 1; zero inside the ISCO.
+// Normalized Page-Thorne flux peaks at 1 and drops to zero inside the ISCO.
 float diskFlux(float r){
   if(r<inner) return 0.;
   float t=acos(clamp(a,-1.,1.));

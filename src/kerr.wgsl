@@ -20,7 +20,7 @@ fn distant(n0: vec3f)->vec3f{
 }
 fn field(v: vec2f)->f32{return textureSampleLevel(grain,smpLinearRepeat,v/512.,0.).r;}
 //BLACKBODY
-// Page-Thorne flux normalised so the brightest ring is 1; zero inside the ISCO.
+// Normalized Page-Thorne flux peaks at 1 and drops to zero inside the ISCO.
 fn fluxTerm(x: f32,x0: f32,xi: f32,xj: f32,xk: f32,a: f32)->f32{
  if(abs(xi)<1e-6){return 0.;}
  return 3.*(xi-a)*(xi-a)/(xi*(xi-xj)*(xi-xk))*log((x-xi)/(x0-xi));
@@ -36,7 +36,7 @@ fn diskFlux(r: f32)->f32{
  return 1.5*max(bracket,0.)/(xx*xx*(xx*x-3.*x+2.*a))*hole.norm;
 }
 // Emission and opacity where a ray crosses the disk plane.
-// Colour is a blackbody at the observed temperature g*T, intensity scales with flux*g^4,
+// Color is a blackbody at the observed temperature g*T, intensity scales with flux*g^4,
 // opacity comes from an optical depth carried round by the local orbit.
 fn diskLight(hit: vec2f,b: f32)->vec4f{
  let r=length(hit); let a=hole.spin;
