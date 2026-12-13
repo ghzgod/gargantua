@@ -105,7 +105,7 @@ export function cabin(scene,av){
    for(let k=0;k<6;k++)box(0x4d5053,x+j*.075,.98,-1.206+k*.032,.064,.007,.012)
   }
   box(black,x,.907,-1.1,1.18,.107,.678,0,0,0,.031)
-  for(let i=0;i<3;i++)av.array(room,x+(i-1)*.349,.841,-.66,[1,4,3,2,4,0][i+(s>0?3:0)],.256,.19,-.148)
+  for(let i=0;i<3;i++)av.array(room,x+(i-1)*.349,.841,-.66,[1,4,3,2,7,6][i+(s>0?3:0)],.256,.19,-.148)
   for(let j=0;j<3;j++){
    breakers(rack,x+(j-1)*.345,.628,-.693,5,j)
    knobs(rack,x+(j-1)*.345,.503,-.685,4)
@@ -119,7 +119,7 @@ export function cabin(scene,av){
   // Outboard electrical rack, analogue instruments and annunciator panel.
   box(dark,s*1.632,1.062,-.85,.393,1.483,.512,0,0,0,.052)
   for(let j=0;j<2;j++)for(let v=0;v<2;v++)dial(room,rack,s*(1.558+j*.156),1.112+v*.176,-.565,.074,j*2.7-v*1.63)
-  av.array(room,s*1.633,1.562,-.554,2,.26,.182)
+  av.array(room,s*1.633,1.562,-.554,s>0?8:2,.26,.182)
   for(let j=0;j<3;j++)breakers(rack,s*1.63,.66+j*.127,-.58,5,j)
   av.array(room,x+s*.388,1.92,-.872,5,.181,.122,.29)
   seat(x,seatZ);seat(x,1.76)
