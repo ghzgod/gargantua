@@ -1,11 +1,11 @@
-import {portDrive,speedLimit,fuelPerDeltaV,hotelLoad} from './rendezvous'
+import {portDrive,speedLimit,fuelPerDeltaV,hotelLoad,turnRate,turnAccel} from './rendezvous'
 import {V,clamp} from './render'
 import {Euler,Quaternion} from 'three'
 const fine=.08
-const limit=g=>V(.262,.262,g.range<125?.78:.384).multiplyScalar(g.carrier?.53:1)
+const limit=g=>V(turnRate,turnRate,g.range<125?.78:.384).multiplyScalar(g.carrier?.53:1)
 // Reaction-control torque is constant: the rate changes by at most alpha*dt per step toward the command,
 // and lands on it without overshoot. Angular acceleration per craft, rad/s^2.
-export const alpha=g=>g.carrier?V(.063,.063,.092):V(.22,.22,g.range<125?.5:.32)
+export const alpha=g=>g.carrier?V(.063,.063,.092):V(turnAccel,turnAccel,g.range<125?.5:.32)
 // One axis of the rate controller.
 export function slewRate(w,cmd,a,dt){
  const d=cmd-w,step=a*dt
