@@ -142,6 +142,7 @@ function main(){
    if(p.sense!=null)options.sense=p.sense
    for(const k of ['volume','music','muted'])if(p[k]!=null)sound[k]=p[k]
    for(const k of ['id','humor','honesty'])if(p[k]!=null)ui.state[k]=p[k]
+   sound.setTone(ui.state)
    ui.syncSound()
    if(p.hide)toggleHud()
    if(p.panel&&['damage','settings','credits','pause','map','help','copilot','mounts','deck','end'].includes(p.panel))ui.show(p.panel)

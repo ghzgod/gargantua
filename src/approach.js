@@ -86,7 +86,7 @@ export function approachPlanet(g,id,radius,dt,forward,drive,boost,brake,vtol=fal
     beginLanding(g,{...f,height:entry.alt,sink:-speed,lateral:drift.x,longitudinal:drift.z})
     g.surface.phase='up';g.surface.abort=true;g.surface.abortAttitude=f.attitude.clone()
    }else if(remaining<=.1){
-    g.resumeClimb=false;g.entry=null;g.velocityHold();g.message('Orbit established')
+    g.resumeClimb=false;g.entry=null;g.velocityHold();g.message('Orbit established');g.say('leave')
    }
    return true
   }

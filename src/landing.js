@@ -179,7 +179,7 @@ export function surfaceStep(g,dt,c){
   g.surface=null;g.omega.set(0,0,0)
   const velocity=radial.clone().multiplyScalar(-s.sink)
   if(s.manualLift)velocity.add(V(s.vx,0,s.vz).applyQuaternion(basis).projectOnPlane(radial))
-  g.entry={id:s.id,alt:g.altitude,sink:s.sink,heat:0,velocity,departing:!s.manualLift,manualLift:!!s.manualLift,hold:s.hold}
+  g.entry={id:s.id,alt:g.altitude,sink:s.sink,heat:0,velocity,departing:!s.manualLift,climbed:true,manualLift:!!s.manualLift,hold:s.hold}
   g.guided=false
   g.vel.copy(g.entry.velocity).divideScalar(scale);g.updateEnvironment()
   g.orbitYaw=s.orbitYaw;g.orbitPitch=s.orbitPitch

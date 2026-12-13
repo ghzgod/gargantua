@@ -9,6 +9,7 @@ import {coast,velocity,orbitalFrame} from './orbit'
 import {thrustPerMs2,energyOf} from './geodesic'
 import {rangerEye,commandEye,transom} from './airframe'
 import {nodes,roomAt} from './layout'
+import {chatter} from './chatter'
 import * as T from 'three'
 import {V,horizon,isco,clamp} from './render'
 const TAU=Math.PI*2
@@ -112,10 +113,12 @@ export function orbital(r,a){
 }
 export class Flight{
  constructor(say=()=>{}){
-  this.say=say;this.spin=.94;this.reset()
+  this.chat=chatter(this);this.say=k=>{this.chat.mark();say(k)}
+  this.spin=.94;this.reset()
  }
  reset(){
   Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,gateZone:false,scope:-1,precision:false,liftAxis:null,innerDoor:0,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),endFuel:100,warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,fuel:100,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
+  this.chat.reset()
   // Gargantua sits dead ahead in the cockpit windscreen, which is pitched down by the seat camera offset.
  this.q.copy(look(this.pos.clone().negate(),up)).multiply(euler(cockpitPitch,0,0))
  this.updateEnvironment()
@@ -430,7 +433,7 @@ export class Flight{
   if(!releasing)this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,49/U)
   this.vel.copy(this.dockAxis).multiplyScalar((releasing?.23:1.68)/U)
   this.updateEnvironment()
-  if(!quiet)this.message('Ranger released')
+  if(!quiet){this.message('Ranger released');this.say('undock')}
  }
  // Both mouths share the same chart origin. Crossing maps the incoming
  // normal onto the far side of the throat and preserves inertial velocity.
@@ -595,6 +598,7 @@ export class Flight{
   this.translation.set(0,0,0);this.seal=0;this.securedAt=this.t;this.docked=true;this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U);this.q.copy(this.stationQ).multiply(aft);this.omega.set(0,0,-this.stationSpin);this.thrust=0;this.vel.set(0,0,0);this.fuel=100
   if(this.scans.length===4&&!this.won){this.won=true;this.message('Survey delivered  /  Mission complete',12)}
   else this.message(this.aboardWalk?'Hard seal confirmed · Passage opening':'Hard seal confirmed · F to leave seat',5)
+  this.say('dock')
  }
  // Intersect the actual displacement with the horizon. A long step may
  // enter and leave the sphere even if both endpoints are outside it.
@@ -666,6 +670,7 @@ export class Flight{
    const left=leg?leg.time+leg.seconds-plan.elapsed:Infinity
    if(dt>left+1e-8){this.step(left,c);this.step(dt-left,c);return}
   }
+  this.chat.step(dt,c)
   const onFoot=this.aboardWalk
   if(onFoot){
    this.cabinStep(dt*(c.crewRate??1),c)
@@ -711,6 +716,7 @@ export class Flight{
   if(this.entry&&this.arrival!==this.entry.id){
    if(c.vtol)this.liftAxis=this.pos.clone().sub(this.body[this.entry.id]).normalize()
    this.vel.copy(this.entry.velocity).divideScalar(147660000000);this.frame=orbitalFrame(this.pos,up,this.spin)
+   if(this.entry.climbed)this.say('leave')
    this.entry=null;this.guided=false
   }
   if(this.view===3){
@@ -785,9 +791,10 @@ export class Flight{
     else if(this.phase>6||this.spinError>2){this.alarm='Match station roll';this.warn('spin')}
     if(this.range<=contactRange+.01&&this.offset<3.6&&this.closing>=0&&this.pos.clone().sub(this.body[1]).dot(this.dockAxis)>0){
      if(this.closing<=.15&&this.closing>=0&&this.offset<.22&&this.phase<6&&this.alignment<4&&this.spinError<2&&this.pos.clone().sub(this.body[1]).dot(this.dockAxis)>0){
-      this.seal=.001;this.thrust=0;this.vel.set(0,0,0)
+      this.seal=.001;this.thrust=0;this.vel.set(0,0,0);this.say('soft')
      }
      else{
+      this.say('fail')
       const normal=this.pos.clone().sub(this.body[1]).normalize()
       collide(this,U,this.stationSpin,{point:normal.clone().multiplyScalar(receiver),normal,pen:Math.max(0,contactRange-this.range)})
      }

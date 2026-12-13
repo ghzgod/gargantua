@@ -1,27 +1,78 @@
 import {reportable} from './sensors'
 import {asset} from './assets'
 import lines from './dialogue.json'
+import {toneOf,pick as pickLine,eligible} from './lines'
 import {clamp} from './render'
 import {voiceChain} from './voiceChain'
 export function audio(){
  let s={volume:.54,music:.38,musicCredit:'',muted:false,ready:false,caption:'',level:0,failed:false}
- let ac,master,floor,motor,score,vbank,voice,ana,pan,until=0,started=false,take=0,queue
+ let ac,master,floor,motor,score,voice,ana,pan,until=0,started=false,queue,chosen,token=0
  let wind,sea,roar,pulse,breath,low,texture,stepAt=0,beatAt=0,previous,touched,crashed
  let latch=0
  let meter=new Uint8Array(256)
- async function load(){
-  s.failed=false
-  for(let ext of ['webm','m4a']){
-   try{
-    let response=await fetch(asset('tars.'+ext))
-    if(!response.ok)continue
-    vbank=await ac.decodeAudioData(await response.arrayBuffer())
-    s.ready=true
-    if(queue&&performance.now()<until)s.say(queue,automatic)
-    return
-   }catch{}
+ // Voice clips: one small file per line, decoded on demand into a small LRU. Warnings are fetched at audio start.
+ const URGENT=['warn','deep','isco','noreturn','fall','stress','fast','fail','backnow','wave','missed','hotentry']
+ const CACHE=40
+ let voiceTone=toneOf(),ext=['webm','m4a'],clips=new Map(),inflight=new Map(),pinned=new Set()
+ const last={}
+ function remember(id,buffer){
+  clips.delete(id);clips.set(id,buffer)
+  for(const old of [...clips.keys()]){
+   if(clips.size<=CACHE+pinned.size)break
+   if(!pinned.has(old))clips.delete(old)
   }
-  s.failed=true
+ }
+ function clip(id){
+  if(clips.has(id)){const b=clips.get(id);clips.delete(id);clips.set(id,b);return Promise.resolve(b)}
+  if(inflight.has(id))return inflight.get(id)
+  const job=(async()=>{
+   for(const e of [...ext]){
+    try{
+     const response=await fetch(asset('voice/'+id+'.'+e))
+     if(!response.ok)continue
+     const buffer=await ac.decodeAudioData(await response.arrayBuffer())
+     if(ext[0]!==e)ext=[e,...ext.filter(x=>x!==e)]
+     remember(id,buffer);s.failed=false
+     return buffer
+    }catch{}
+   }
+   s.failed=true
+   throw new Error('voice '+id)
+  })()
+  inflight.set(id,job)
+  const done=()=>inflight.delete(id)
+  job.then(done,done)
+  return job
+ }
+ function prefetch(){
+  if(!ac)return
+  pinned=new Set()
+  const ids=[]
+  for(const k of URGENT)for(const e of eligible(lines[k]||[],voiceTone)){ids.push(e.id);pinned.add(e.id)}
+  let i=0
+  const worker=async()=>{while(i<ids.length){try{await clip(ids[i++])}catch{}}}
+  for(let n=0;n<3;n++)worker()
+ }
+ function settle(){
+  const was=s.ready
+  s.ready=!!ac&&ac.state==='running'
+  if(s.ready&&!was)play()
+ }
+ // Play the chosen line if it is still wanted.
+ function play(){
+  if(!chosen||!s.ready||performance.now()>=until)return
+  const mine=++token,line=chosen
+  clip(line.id).then(buffer=>{
+   if(mine!==token||!ac)return
+   if(voice)voice.stop()
+   voice=ac.createBufferSource();voice.buffer=buffer;voice.connect(ana)
+   voice.start()
+  },()=>{})
+ }
+ s.setTone=t=>{
+  const next=toneOf(t)
+  if(next.humor===voiceTone.humor&&next.honesty===voiceTone.honesty)return
+  voiceTone=next;prefetch()
  }
  function gain(vol=0,parent=master){
   let g=ac.createGain();g.gain.value=vol;g.connect(parent);return g
@@ -57,23 +108,25 @@ export function audio(){
   ana=ac.createAnalyser();ana.fftSize=256;pan=ac.createStereoPanner()
   ana.connect(pan)
   let colour=voiceChain(ac);pan.connect(colour.input);colour.output.connect(master)
-  load();loadMusic()
+  ac.onstatechange=settle;settle();prefetch();loadMusic()
  }
- s.unlock=()=>{start();if(ac&&ac.state!=='running')ac.resume().catch(()=>{});if(cur&&!halted&&cur.el.paused)cur.el.play().catch(()=>{})}
- s.retry=()=>{s.unlock();if(!s.ready)load()}
+ s.unlock=()=>{start();if(ac&&ac.state!=='running')ac.resume().then(settle,()=>{});else settle();if(cur&&!halted&&cur.el.paused)cur.el.play().catch(()=>{})}
+ s.retry=()=>{s.unlock();if(s.failed){s.failed=false;prefetch()}}
  s.pause=flag=>{if(!ac)return;halted=!!flag;if(flag){ac.suspend();cur?.el.pause()}else{ac.resume();cur?.el.play().catch(()=>{})}}
  let automatic=false
- s.say=(k,auto=false)=>{
+ s.say=(k,auto=false,only)=>{
   automatic=auto
-  if(!lines[k])return
-  let line=lines[k],slice=line[1+take++%2]
-  until=performance.now()+Math.max(2400,(slice[1]+.5)*1000)
-  s.caption=line[0];queue=k
-  if(!s.ready)return
-  if(voice)voice.stop()
-  voice=ac.createBufferSource();voice.buffer=vbank;voice.connect(ana)
-  voice.start(0,slice[0],slice[1])
-  if(k==='dock'||k==='win')s.clunk()
+  const entries=lines[k]
+  if(!entries)return
+  const line=only&&entries.find(e=>e.id===only)||pickLine(entries,voiceTone,last[k])
+  if(!line)return
+  last[k]=line.id;chosen=line
+  until=performance.now()+Math.max(2400,(line.dur+.5)*1000)
+  s.caption=line.text;queue=k
+  if(voice){voice.stop();voice=null}
+  token++
+  if(s.ready&&(k==='dock'||k==='win'))s.clunk()
+  play()
  }
  s.clunk=(x=0)=>{
   if(!ac)return
@@ -188,7 +241,7 @@ export function audio(){
  let impactEvent=null
  s.update=(g,panX=0)=>{
   if(automatic&&queue&&!reportable(g,queue)){
-   queue=null;until=0;s.caption='';if(voice){voice.stop();voice=null}
+   queue=null;until=0;token++;s.caption='';if(voice){voice.stop();voice=null}
   }
   if(performance.now()>until)s.caption=''
   if(!ac)return
