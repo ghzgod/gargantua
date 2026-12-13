@@ -240,7 +240,7 @@ export function menus(g,sound,options){
  }
  function act(k){
   if(!k||g.dead&&k!=='confirm'&&k!=='retrySurface')return
-  if(g.eva&&!['damage','pause','sound','reset','confirm','close','help','settings','credits','hideHud','full'].includes(k))return
+  if(g.eva&&!/^view[123]$/.test(k)&&!['damage','pause','sound','reset','confirm','close','help','settings','credits','hideHud','full'].includes(k))return
   if((g.fall||g.seal&&k!=="stand"&&!k.startsWith("view")&&k!=="mounts")&&!g.dead&&!['pause','sound','reset','confirm','close','help','settings','credits','hideHud','full'].includes(k))return
   if(k!=='sound')collapse()
   if(k.startsWith('bot-')&&g.surface?.out){order(g.surface,k.slice(4));close();return}
@@ -298,6 +298,7 @@ export function menus(g,sound,options){
   else if(k==='retrySurface'){close();g.dead=false;const entry=g.surface.entry;g.surface=null;g.updateEnvironment();beginLanding(g,entry)}
   else if(k==='land'){close();g.startDescent()}
   else if(k==='flyManual'){close();g.guided=false;if(g.entry)g.entry.departing=false}
+  else if(k==='bail'){close();g.bail()}
   else if(k==='stand'){
    if(g.seatMove||g.surface?.seatMotion)return
    if(g.aboardWalk&&g.view!==1){g.viewAs(1);return}

@@ -192,6 +192,7 @@ export function updateHud(g,camera,sound){
  const ap=()=>btn('autopilot',(g.assisting?'Autopilot off':'Autopilot on')+' '+key('T'),g.assisting?'Take manual control':'Engage TARS')
  let a=''
  if(g.auto)a=ap()
+ else if(g.canBail)a=btn('bail','Bail out')
  else if(g.walk&&!g.linked)a=''
  else if(g.docked&&g.inRanger&&!g.aboardWalk)a=btn('undock','Undock Ranger')
  else if(st&&!g.sol&&!g.scans.includes(st))a=btn('scan',g.scan?'Scanning '+Math.floor(g.scan/3*100)+'%':'Scan '+destinations[st][0]+' '+key(st===5?'X':'Q'))

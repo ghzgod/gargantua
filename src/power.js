@@ -7,6 +7,7 @@ export function engineLabel(g){
 }
 export function engineToggle(g){
  const s=g.surface
+ if(!s&&g.integrity<=.01){g.message('Ranger disabled · Engines lost');return}
  if(g.auto||g.carrier||g.docked||g.seal||g.fall||g.entry||g.guided||s&&(s.phase!=='landed'||s.hatch||s.out||s.flood&&s.flood!=='ready')){
   g.message('Engine controls locked during this operation');return
  }

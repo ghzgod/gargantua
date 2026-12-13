@@ -23,7 +23,14 @@ g.transit();assert(!g.sol);t(110);assert(g.sol&&!g.auto);g.transit();t(125);asse
 assert(g.carrier&&g.won);g.ranger();t(.1);assert(g.docked)
 g.undock();assert(!g.docked);g.reset();g.go(1);g.sleep(5000);g.undock()
 g.go(1,'approach');g.sleep(500);t(.1);assert(Math.abs(g.range-86)<1)
-g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.vel.copy(port).multiplyScalar(-20/U);t(.06);assert(!g.docked&&!g.seal&&g.closing<0&&g.eva&&g.damage.length===1)
+g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.vel.copy(port).multiplyScalar(-20/U);t(.06);assert(!g.docked&&!g.seal&&g.closing<0&&g.damage.length===1)
+// Backing in hard wrecks the aft airlock, not the cabin: the crew stays aboard.
+assert(!g.eva&&g.sections.R1.integrity===0&&!g.sections.R0&&g.engine==='off'&&g.canBail)
+g.bail();assert(g.eva&&g.view===2)
+// A crushed cabin throws the crew clear.
+{const k=new Flight();k.sections.R0={integrity:0,pressure:0,area:1,volume:78};k.pos.copy(k.body[1]).addScaledVector(port,15/U);k.vel.copy(port).multiplyScalar(-20/U)
+ for(let i=0;i<4;i++)k.step(1/60,idle)
+ assert(k.eva&&k.damage.length===1)}
 t(160);assert(!g.dead&&g.eva.oxygen<21);t(21);assert(g.dead&&g.eva.oxygen===0)
 g.reset()
 g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.vel.copy(port).multiplyScalar(-3/U);t(.06)

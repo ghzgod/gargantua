@@ -59,16 +59,27 @@ export function collide(g,U,spinRate,hit){
  g.integrity=Math.max(0,g.integrity-100*strength**1.45)
  g.fuel=Math.max(0,g.fuel-5*strength)
  g.omega.addScaledVector(vec(.17,.3,-.25),strength)
+ // Damage stays with the sections that struck. Only a crushed pressure
+ // cabin throws the crew clear; otherwise they stay aboard.
+ const cabin=g.sections.R0
+ if(cabin&&cabin.integrity<=0){abandon(g,U,n);return}
  if(g.integrity>.01){
   g.message('Impact · Hull '+Math.ceil(g.integrity)+'% · Controls responding',5)
   return
  }
- g.stopAuto(true);g.interrupted=null;g.engine='off';g.spool=0;g.aboardWalk=g.walk=false;g.seatMove=null;g.view=2
+ g.stopAuto(true);g.interrupted=null;g.engine='off';g.spool=0;g.thrust=0
+ g.message('Ranger disabled · Engines lost · Cabin '+(cabin?.area?'breached':'intact'),7)
+}
+// Leave the Ranger in a suit: thrown clear by a crushed cabin (n is the
+// impact normal), or climbing out through the hatch of a disabled craft.
+export function abandon(g,U,n=null){
+ g.stopAuto(true);g.interrupted=null;g.engine='off';g.spool=0;g.thrust=0;g.aboardWalk=g.walk=false;g.seatMove=null;g.view=2
  const outward=vec(0,1,0).applyQuaternion(g.q)
- const pos=g.pos.clone().multiplyScalar(U).addScaledVector(outward,2.5).addScaledVector(n,2)
- const drift=g.vel.clone().multiplyScalar(U).add(g.stationVelocity).addScaledVector(n,1.1).addScaledVector(outward,2.2)
+ const pos=g.pos.clone().multiplyScalar(U).addScaledVector(outward,2.5)
+ const drift=g.vel.clone().multiplyScalar(U).add(g.stationVelocity).addScaledVector(outward,n?2.2:.6)
+ if(n){pos.addScaledVector(n,2);drift.addScaledVector(n,1.1)}
  g.eva={pos,drift,oxygen:180,orientation:g.q.clone(),origin:g.pos.clone().multiplyScalar(U)}
- g.message('Rapid decompression · Suit on emergency oxygen',5)
+ g.message(n?'Cabin destroyed · Thrown clear · Suit on emergency oxygen':'Hatch open · Clear of the Ranger · Suit on emergency oxygen',5)
 }
 export function drift(g,dt,c,U){
  const e=g.eva
