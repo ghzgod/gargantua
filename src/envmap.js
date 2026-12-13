@@ -15,9 +15,9 @@ const fragmentShader=`
   vec2 uv=vec2(atan(d.x,-d.z)*.15915494+.56,.5+asin(clamp(d.y,-1.,1.))*.31830988);
   vec3 bg=texture2D(galaxy,uv,2.).rgb,pt=texture2D(stars,uv,1.).rgb;
   float y=dot(bg,vec3(.3,.5,.2));
-  vec3 sky=pow(y,2.1)*vec3(.36,.44,.60)*.6+pt*pt*.96*.5;
-  // Glow lobe and disk band use the width a surface of roughness about 0.4 gives.
-  float lobe=exp((dot(R,L)-1.)/.28);
+  vec3 sky=pow(y,2.1)*vec3(.40,.42,.47)*.6+pt*pt*.96*.5;
+  // The glow lobe is wide because the lensed disk arcs over and under the hole, so it lights faces turned away too.
+  float lobe=exp((dot(R,L)-1.)/.5);
   float az=.5+.5*dot(normalize(R.xz+1e-4),normalize(L.xz+1e-4));
   float dy=R.y-L.y;
   float band=exp(-dy*dy/.084)*az*az*az;

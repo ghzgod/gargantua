@@ -59,7 +59,7 @@ export function glow(par,x,y,z,w,h,col,op=1){
 export function makeShip(scene){
  let ship=group(scene),body=group(ship),scale=shellScale,ready=false
  // keyLight carries the live light colour and strength (relative to the old fixed sun); starlight scales the cool fill.
- let engines=[],light={value:V(-.54,.88,.53).normalize()},lighting={dir:V(-.57,.96,.46).normalize(),keyLight:{value:V(1,.79,.58)},starlight:{value:1}}
+ let engines=[],light={value:V(-.54,.88,.53).normalize()},lighting={dir:V(-.57,.96,.46).normalize(),keyLight:{value:V(1,.79,.58)},starlight:{value:1},diskWrap:{value:0}}
  const loaded=fetch(asset('ship.bin')).then(r=>r.arrayBuffer()).then(buf=>{
   let values=new Float32Array(buf)
   if(values.length!==25846*24)throw new Error('Ranger geometry is incomplete.')
@@ -79,7 +79,7 @@ export function makeShip(scene){
    varying vec3 p,N,eye;
    varying float shade,pane;
    uniform vec3 sun,keyLight;
-   uniform float starlight;
+   uniform float starlight,diskWrap;
    float random(vec2 v){return fract(sin(dot(v,vec2(23.41,47.78)))*5678.5);}
    void main(){
     vec3 n=normalize(N);
@@ -112,7 +112,9 @@ export function makeShip(scene){
     base*=1.-seam*(frame?.18:.31)-variation-micro;
     float diff=max(dot(n,sun),0.);
     float edge=pow(1.-abs(dot(normalize(eye),n)),3.);
-    vec3 c=base*(vec3(.23,.27,.325)*(.77+n.z*.23)*starlight+keyLight*diff*1.14);
+    // The disk and its lensed arc fill a wide patch of sky, so light wraps past the terminator.
+    float wrap=max(dot(n,sun)+.6,0.)/1.6;
+    vec3 c=base*(vec3(.23,.27,.325)*(.77+n.z*.23)*starlight+keyLight*(diff*1.14+wrap*.42*diskWrap));
     float spec=pow(max(0.,dot(normalize(sun+normalize(eye)),n)),34.);
     // Broad glossy lobe of the light source plus a thin rim lit from its side.
     vec3 refl=reflect(-normalize(eye),n);
