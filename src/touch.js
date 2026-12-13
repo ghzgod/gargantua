@@ -1,3 +1,5 @@
+import {icon} from './icons'
+
 // Map each contact to a held command. Lifting a finger cannot release a
 // different finger or a physical key. Ship dynamics live in the flight loop.
 export function touchDeck(g,tapLift,toggleGear){
@@ -50,7 +52,10 @@ export function touchDeck(g,tapLift,toggleGear){
  for(const name of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(name,e=>release(e.pointerId))
  function button(parent,k,label,aria=label){
   const el=document.createElement('button')
-  el.type='button';el.dataset.hold=k;el.textContent=label;el.setAttribute('aria-label',aria);parent.append(el)
+  el.type='button';el.dataset.hold=k;el.setAttribute('aria-label',aria)
+  if(label==='roll')el.innerHTML=icon(label,22)
+  else el.textContent=label
+  parent.append(el)
   if(['gear','fine','rcs'].includes(k)){
    el.onclick=()=>{
     if(k==='gear')toggleGear()
@@ -110,7 +115,7 @@ export function touchDeck(g,tapLift,toggleGear){
     if(g.surface?.out)button(power,'Space','Jump')
     button(power,'ShiftLeft',next==='foot'?'Run':'Fast')
    }else if(next!=='linked'){
-    if(!sameDeck){button(trim,'KeyA','↶','Roll left');button(trim,'KeyD','↷','Roll right')}
+    if(!sameDeck){button(trim,'KeyA','roll','Roll left');button(trim,'KeyD','roll','Roll right')}
     if(mode==='air'){
      button(trim,'gear','Gear','Toggle landing gear')
      button(trim,'KeyZ','Drag','Air brake')

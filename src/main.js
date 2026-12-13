@@ -336,6 +336,10 @@ function main(){
   else if(g.view>=4)mounted(camera,g,g.carrier?station:model.ship)
   else if(g.view===2){
    const y=chaseY
+   const touch=pad.enabled.matches&&!hide&&!g.entry&&!g.fall
+   const focal=innerHeight*camera.projectionMatrix.elements[5]/2
+   const compact=innerHeight<=550
+   let tilt=0
    if(g.carrier){
     // Parallel transport the chase frame with pitch/yaw. Leave rotation about
     // the thrust axis on the spacecraft so the pilot can see roll changes.
@@ -345,7 +349,14 @@ function main(){
     // Straight behind along the thrust axis, raised a little so the hub sits
     // just below the crosshair and the view ahead stays clear.
     camera.quaternion.copy(chase).multiply(euler(-.08*g.fall,.081*g.fall,0))
-    camera.position.copy(V(0,10*scale,(106+g.fall*6)*scale).applyQuaternion(camera.quaternion)).add(station.position)
+    // Fit the rotating ring between the camera bar and the mobile instruments.
+    let distance=(106+g.fall*6)*scale
+    if(touch){
+     const room=innerHeight-(compact?164:470)
+     distance=Math.max(distance,70*focal/Math.max(110,room))
+     tilt=Math.atan2(10*scale,distance)+Math.atan((compact?26:78)/focal)
+    }
+    camera.position.copy(V(0,10*scale,distance).applyQuaternion(camera.quaternion)).add(station.position)
    }else if(g.fall){
     camera.quaternion.multiply(euler(-.11-.032*g.fall,.14+.102*g.fall,0))
     camera.position.copy(V(0,0,(34+g.fall*8)*scale).applyQuaternion(camera.quaternion)).add(model.ship.position)
@@ -381,6 +392,12 @@ function main(){
     }
    }
    orbit?.(g.carrier?station.position:model.ship.position)
+   // Frame the ship above the touch controls, keeping the nose view level on release.
+   if(touch&&!g.carrier){
+    tilt=Math.atan(Math.min(innerHeight*.18,100)/focal)
+    if(g.departure)tilt*=T.MathUtils.smootherstep(g.departure.orbit,0,1)
+   }
+   if(tilt)camera.rotateX(-tilt)
    // Leave the flight computer its own strip of sky beside the maneuver.
    if(g.auto?.legs&&!hide&&!g.carrier&&camera.aspect>1.18){
     const framing=T.MathUtils.smoothstep(g.auto.elapsed,0,1.25)*(1-T.MathUtils.smoothstep(g.seal,0,1.6))
