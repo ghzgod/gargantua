@@ -1,6 +1,9 @@
 """Generate the private source archive and a self-contained offline game."""
+import base64
+import hashlib
+import json
+import zipfile
 from pathlib import Path
-import base64, hashlib, json, zipfile
 
 out = Path('dist')
 app = (out/'app.js').read_text()
