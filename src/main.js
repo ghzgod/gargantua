@@ -41,12 +41,12 @@ function main(){
  key.shadow.camera.updateProjectionMatrix();key.shadow.bias=-.00026;key.shadow.normalBias=.007
  view.renderer.shadowMap.enabled=!view.slow
  view.renderer.shadowMap.type=T.PCFSoftShadowMap
- // The disk is a 5500 K source. Colour is converted to linear RGB once.
- const diskRGB=blackbody(5500),diskColor=new T.Color().setRGB(diskRGB[0],diskRGB[1],diskRGB[2],T.LinearSRGBColorSpace),sunColor=new T.Color(0xffdfb1)
+ // The disk light reads at 4500 K, the gold the disk shows on screen. Colour is converted to linear RGB once.
+ const diskRGB=blackbody(4500),diskColor=new T.Color().setRGB(diskRGB[0],diskRGB[1],diskRGB[2],T.LinearSRGBColorSpace),sunColor=new T.Color(0xffdfb1)
  let panelLight=new T.PointLight(0x9fe5fc,0,2.1,2),lamp=new T.PointLight(0xffe6c6,0,4.1,2)
  scene.add(panelLight,lamp)
  let fill=new T.DirectionalLight(0xb9cfe9,.82);fill.position.set(1,2,5);scene.add(fill)
- const hemi=new T.HemisphereLight(0xc8d7f0,0x514b44,1.34),hemiSky=new T.Color(0xc8d7f0),hemiGround=new T.Color(0x514b44),starSky=new T.Color(0x93a0bd),starGround=new T.Color(0x1d2230)
+ const hemi=new T.HemisphereLight(0xc8d7f0,0x514b44,1.34),hemiSky=new T.Color(0xc8d7f0),hemiGround=new T.Color(0x514b44),starSky=new T.Color(0x949bab),starGround=new T.Color(0x23242b)
  scene.add(hemi)
  ui.syncSound()
  const damageView=breakup(scene)
@@ -346,7 +346,7 @@ function main(){
    key.shadow.camera.updateProjectionMatrix()
   }
   // Key light. Near the hole it comes from the disk: it points at the hole with y squashed to 75%,
-  // wears the disk's 5500 K colour, and falls as 1/max(d^2,4) capped at 60. The distance d is the
+  // wears the disk's 4500 K colour, and falls as 1/max(d^2,4) capped at 60. The distance d is the
   // orbital radius in GM/c^2 (the disk spans r 2 to 22, so d=r keeps the reference's 20-unit scale);
   // DISK_SCALE puts r=27 at today's 4.7, so the starting orbit is no darker than before.
   const lit=g.sol,from=g.carrier?station.position:model.ship.position,dist=from.length()/U
@@ -368,6 +368,7 @@ function main(){
   model.lighting.dir.copy(keyDir)
   model.lighting.keyLight.value.set(key.color.r,key.color.g,key.color.b).multiplyScalar(baseKey/4.7)
   model.lighting.starlight.value=outside?.9:1
+  model.lighting.diskWrap.value=outside?1:0
   hemi.color.copy(outside?starSky:hemiSky);hemi.groundColor.copy(outside?starGround:hemiGround);hemi.intensity=outside?.8:1.34
   fill.intensity=outside?.3:.82
   // Baked environment: stars, Milky Way and a lobe toward the light. The cube is rebuilt only when the
