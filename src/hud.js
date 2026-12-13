@@ -156,9 +156,10 @@ export function updateHud(g,camera,sound){
   if(report.textContent!==label)report.textContent=label
  }
  const relative=relativeSpeed(g)
- put('speedLabel',relative?'Relative':'Velocity')
- put('speedUnit',relative?'m/s':'km/s')
- put('speed',relative?(g.docked?0:g.vel.length()*U).toFixed(2):g.auto?.curve&&g.speed<10?g.speed.toFixed(3):Math.round(g.speed).toLocaleString('en-US'))
+ // Inside the horizon no observer can hold still, so speed is shown as the light speed reached at the crossing.
+ put('speedLabel',g.fall?'Infall':relative?'Relative':'Velocity')
+ put('speedUnit',relative&&!g.fall?'m/s':'km/s')
+ put('speed',g.fall?'299,792':relative?(g.docked?0:g.vel.length()*U).toFixed(2):g.auto?.curve&&g.speed<10?g.speed.toFixed(3):Math.round(g.speed).toLocaleString('en-US'))
  put('fuel',Math.ceil(g.carrier?g.endFuel:g.fuel))
  const {rcs,activity,label,percent}=propulsion(g)
  const drifting=g.auto?.legs&&activity<.0005&&g.vel.length()*U>.02
@@ -171,7 +172,7 @@ export function updateHud(g,camera,sound){
  put('status',g.fall?'Signal fading':g.docked?'Docked':g.walk?'Cabin':g.view===3?'Free camera':g.auto?'Autopilot':g.vel.length()>.0001?'In flight':'Stable orbit')
  put('name',g.carrier?'Endurance':g.sol?'Saturn':destinations[g.docked||g.auto?.legs?1:st][0])
  let dist=(g.r-horizon(g.spin))*147.66
- put('class',g.carrier?(g.walk?(rooms[g.deck]||'Transfer tunnel'):'Ranger secured · '+Math.abs((g.stationSpin-g.omega.z)*60/(2*Math.PI)).toFixed(2)+' rpm'):g.sol?'Solar system':g.docked?'Endurance station':g.auto?.legs?'Hub approach':st?destinations[st][1]:(dist>1000?(dist/1000).toFixed(2)+'B':Math.max(0,dist).toFixed(1)+'M')+' km to horizon')
+ put('class',g.carrier?(g.walk?(rooms[g.deck]||'Transfer tunnel'):'Ranger secured · '+Math.abs((g.stationSpin-g.omega.z)*60/(2*Math.PI)).toFixed(2)+' rpm'):g.sol?'Solar system':g.docked?'Endurance station':g.auto?.legs?'Hub approach':st?destinations[st][1]:g.fall?'Inside the event horizon':(dist>1000?(dist/1000).toFixed(2)+'B':Math.max(0,dist).toFixed(1)+'M')+' km to horizon')
  let p=g.body[1].clone().multiplyScalar(U).project(camera)
  $('marker').hidden=(st>=2&&st<=4)||g.view===1||!!g.auto||g.carrier||g.sol!==g.stationSol||g.docked||g.fall>0||g.range<120||p.z<0||p.z>1||Math.abs(p.x)>.91||Math.abs(p.y)>.68||g.range>3700
  $('marker').style.left=((p.x+1)*50)+'%';$('marker').style.top=((1-p.y)*50)+'%'
