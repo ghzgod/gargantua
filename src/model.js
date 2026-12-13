@@ -106,7 +106,9 @@ export function makeShip(scene){
     if(y<95.&&x<7.95&&h>2.05&&h<19.95)discard;
     vec2 uv=abs(n.z)>.44?p.xy:(abs(n.y)>.68?p.xz:p.yz);
     // Beveled trapezoidal glazing bounded by the keel and sloping canopy rails.
-    float port=min(min(x-1.25,18.3-x+.19*(y-132.)),min(y-129.,153.-y));
+    // Let the sloping glass follow the sightlines from each seat. The
+    // inner edge tapers toward the prow so the keel clears the reveal.
+    float port=min(min(x-max(.46,1.25-.055*(y-132.)),18.3-x+.23*(y-132.)),min(y-129.,153.-y));
     port=min(port,(x-1.25)+(y-129.)-1.6);
     port=min(port,(18.3-x)+(153.-y)-.8);
     bool window=port>0.&&h>8.;

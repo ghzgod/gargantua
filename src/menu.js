@@ -192,7 +192,8 @@ export function menus(g,sound,options){
    if(g.surface?.out){
     const s=g.surface
     content='<small>Surface team · '+(s.botActivity||'Standing by')+'</small><p>Local readings collected · '+s.readings+'</p>'
-    content+=s.returning||s.leaving||!s.crossed?'<p>TARS will take field commands once clear of the ramp. He returns before a storm or when you board.</p>':
+    content+=s.returning||s.closing||s.left<24?'<p>TARS is returning to the Ranger.</p>':
+     s.leaving||!s.crossed?row(A('bot-call','Call TARS'))+'<p>Survey and follow commands are available once TARS clears the ramp.</p>':
      row(A('bot-survey','Survey area',s.order==='survey'),A('bot-hold','Hold position',s.order==='hold'))+row(A('bot-follow','Follow me',s.order==='follow'),A('bot-call','Call TARS'))
     content+=row(A('talk','Talk'),A('close','Back'))
    }
@@ -201,7 +202,7 @@ export function menus(g,sound,options){
    if(d.pressure!=null)status+=line('Water remaining',Math.ceil(d.water*100)+'%')+line('Purge pressure',Math.round(d.pressure*100)+'%')
    if(g.surface&&!g.surface.out||g.entry){
     const landing=g.surface?.phase==='landed'
-    content=d.pressure!=null&&g.surface.flood!=='ready'?'<p>Engine recovery requires manual input. Return to the flight view and follow the X prompts.</p>':!g.assisting?row(A('launch','Fly to orbit'),landing?'':A(g.surface?'icePilot':'land','Guide landing')):row(A('autopilot','Autopilot off · Manual control',true))
+    content=d.pressure!=null&&g.surface.flood!=='ready'?'<p>Engine recovery requires manual input. Return to the flight view and follow the X prompts.</p>':!g.assisting?row(A('launch','Fly to orbit'),landing?'':A(g.surface?'icePilot':'land','Guide landing')):row(A('autopilot','Take control',true))
     content+=row(A('close','Back'))
    }
    content+='<hr><small>Sensor readings</small>'+status

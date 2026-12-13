@@ -38,8 +38,10 @@ export function callTars(g){
  const s=g.surface
  let near
  if(s?.out){
+  if(s.closing||s.left<24)return 'back'
   near=Math.hypot(s.x-s.bot.x,s.z-s.bot.z)<=reach
   order(s,near?'hold':'call')
+  s.leaving=s.returning=false
   s.faceCrew=true
   if(near)s.paceBot=s.robotSpeed=s.roll=0
  }else{
@@ -113,10 +115,11 @@ export function shipCrew(g,dt){
 // Waypoints in landed hull coordinates. Plan only on a change of destination.
 // The two rows of corners give a clear walk around the hull to the ramp.
 const corners=[[-6,10],[6,10],[-6,-11.6],[6,-11.6]]
+const aftClearance=9.17
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 function clear(a,b){
  let lo=0,hi=1
- for(const [k,min,max] of [[0,-5.43,5.43],[1,-10.9,9.17]]){
+ for(const [k,min,max] of [[0,-5.43,5.43],[1,-10.9,aftClearance]]){
   const v=b[k]-a[k]
   if(Math.abs(v)<1e-8){if(a[k]<min||a[k]>max)return true;continue}
   const i=(min-a[k])/v,j=(max-a[k])/v
@@ -139,16 +142,38 @@ export function order(s,mode){
 }
 const ramp=[0,11.8],post=[1.055,2.72],aisle=[0,2.72]
 const sites=[[3.8,14.4],[9,9.8],[10.5,1.2],[11,-8],[6.8,-13.6]]
+// The pilot can stand closer to the hull than the robot's clearance.
+// Approach the nearest edge, including the front and back of the ship.
+function fieldTarget(x,z){
+ if(Math.abs(x)>=5.65||z>=9.5||z<=-11.2)return [x,z]
+ const side=5.75-Math.abs(x)
+ if(9.5-z<side)return [x,9.5]
+ if(z+11.2<side)return [x,-11.2]
+ return [Math.sign(x||1)*5.75,z]
+}
 export function crewRoute(s,dt,bot,player){
  const [x,z]=player,[bx,bz]=bot
- if(!s.crossed&&z>=11.75){s.crossed=true;s.path=bz>3?[ramp]:[aisle,ramp];s.leaving=true}
- if(s.crossed&&!s.returning&&(s.closing||s.left<24||s.inPassage&&z<10.5&&Math.abs(x)<1.02)){
+ const aboard=bz<11.75&&bz>.3&&Math.abs(bx)<1.18
+ const recall=s.closing||s.left<24
+ if(z>=11.75)s.crossed=true
+ if(s.faceCrew&&!recall&&distance(bot,player)<=reach){
+  s.path.length=0;s.leaving=s.returning=false;s.order='hold';s.botActivity='Holding position'
+  return bot
+ }
+ if(!s.returning&&(recall||s.crossed&&s.inPassage&&z<10.5&&Math.abs(x)<1.02)){
   s.returning=true;s.leaving=false
-  s.path=(bz<11.75&&bz>1.5&&Math.abs(bx)<1.18?[]:outsideRoute(bot,ramp)).concat([aisle,post])
+  s.path=(aboard?[]:outsideRoute(bot,ramp)).concat([aisle,post])
+ }else if(s.crossed&&aboard&&bz<=aftClearance&&!s.returning&&!s.leaving&&s.order!=='hold'){
+  s.path=bz>3?[ramp]:[aisle,ramp];s.leaving=true
  }
  const path=s.path
- if(!s.crossed){s.botActivity='Standing by';return bot}
  if(s.returning)s.botActivity=path.length?'Returning to Ranger':'Aboard Ranger'
+ else if(!s.crossed){
+  if(s.order!=='call'){s.botActivity='Standing by';return bot}
+  path.length=0
+  if(Math.abs(bx)>.01)path.push(aisle)
+  path.push([0,z]);s.botActivity='Regrouping'
+ }
  else if(s.leaving)s.botActivity='Clearing ramp'
  else if(s.order==='survey'){
   if(!path.length&&s.t>=s.nextJob){
@@ -164,18 +189,15 @@ export function crewRoute(s,dt,bot,player){
   // A call tracks the player until TARS arrives. Following waits
   // until the crew has separated, then closes the gap to a stand-off.
   const call=s.order==='call'
-  if(call&&distance(bot,player)<=reach){path.length=0;s.order='hold'}
-  if((!path.length||call)&&s.t>=s.nextJob&&s.order!=='hold'){
+  if((!path.length||call)&&s.t>=s.nextJob){
    if(distance(bot,player)>(call?reach:7)){
     path.length=0
-    const target=[x,z]
-    if(Math.abs(x)<5.65&&z<9.5&&z> -11.2)target[0]=Math.sign(x||1)*5.75
-    path.push(...outsideRoute(bot,target))
+    path.push(...outsideRoute(bot,fieldTarget(x,z)))
    }
    s.nextJob=s.t+(call?.35:1.6)
   }
   if(!call&&path.length===1&&distance(bot,path[0])<3.1)path.length=0
-  s.botActivity=path.length?'Regrouping':s.order==='hold'?'Holding position':'Watching perimeter'
+  s.botActivity=path.length?'Regrouping':'Watching perimeter'
  }
  if(!path.length)return bot
  const goal=path[0],d=distance(bot,goal)
