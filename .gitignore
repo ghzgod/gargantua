@@ -6,3 +6,4 @@ dist/
 checks.cjs
 music/covers/
 reference/
+.claude/
