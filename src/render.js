@@ -5,6 +5,7 @@ import * as T from 'three'
 import ray from './ray.glsl'
 import lightSource from './light.glsl'
 import {blackbodyGLSL,fluxNorm} from './disk'
+import {spaceEnvironment} from './envmap'
 const light=lightSource.replace('//BLACKBODY',blackbodyGLSL)
 export const V=(...a)=>new T.Vector3(...a),clamp=T.MathUtils.clamp;
 export const horizon=a=>1+Math.sqrt(1-a*a)
@@ -27,6 +28,9 @@ export function flightRenderer(canvas){
  const loader=new T.TextureLoader()
  const wide=loader.load(asset('orbit.webp')),field=starMap()
  let galaxy=null
+ // The ships reflect the same star field and Milky Way the sky pass draws.
+ const skyMap=loader.load(asset('milkyway.jpg'));skyMap.wrapS=T.RepeatWrapping
+ const environment=spaceEnvironment(renderer,scene,field,skyMap)
  let grit=new T.DataTexture(Uint8Array.from({length:512*512},()=>Math.random()*256),512,512,T.RedFormat)
  grit.wrapS=grit.wrapT=T.RepeatWrapping;grit.magFilter=grit.minFilter=T.LinearFilter;grit.needsUpdate=true
  const tex=(count=1)=>new T.WebGLRenderTarget(1,1,{count,type:T.HalfFloatType,depthBuffer:false})
@@ -77,6 +81,14 @@ export function flightRenderer(canvas){
   prev=''
  }
  renderer.autoClear=false;resize();window.addEventListener('resize',resize)
+ // Ships are drawn in linear HDR and tone-mapped with the sky's own curve: three's ACESFilmic is the
+ // same fit (exposure/.6, the same input and output matrices), at the post pass's exposure of 1.04.
+ function ships(scale=1){
+  const mapping=renderer.toneMapping,level=renderer.toneMappingExposure
+  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04*scale
+  renderer.render(scene,camera)
+  renderer.toneMapping=mapping;renderer.toneMappingExposure=level
+ }
  function pass(q,out){renderer.setRenderTarget(out);renderer.render(q,camera)}
  let stable=0
  function render(t,r,a,el,orientation,exposure=1,force=false,sol=false){
@@ -87,19 +99,19 @@ export function flightRenderer(canvas){
   if(sol){
    active='WebGL 2 · Solar System'
    cached.material.uniforms.exposure.value=-1
-   pass(cached,null);renderer.clearDepth();renderer.render(scene,camera);prev='';return
+   pass(cached,null);renderer.clearDepth();ships();prev='';return
   }
   if(gpu){
    try{
     gpu.render(W,H,basis,common.size.value,r,a,el,isco(a),t,exposure,fraction,profile)
     if(gpu.canvas.dataset.ready==='yes'){
      active='starfield · WebGPU'
-     renderer.setRenderTarget(null);renderer.clear();renderer.render(scene,camera);return
+     renderer.setRenderTarget(null);renderer.clear();ships(exposure);return
     }
    }catch(e){gpu.canvas.remove();gpu=null;console.warn('WebGL 2 fallback',e)}
   }
   if(!hdr||loading||gpu||slow&&!force&&!ultra&&Math.abs(a-.94)<.001){
-   active=loading?'Compiling WebGPU':'WebGL 2 · Cached sky';cached.material.uniforms.exposure.value=exposure;pass(cached,null);renderer.clearDepth();renderer.render(scene,camera);prev='';return
+   active=loading?'Compiling WebGPU':'WebGL 2 · Cached sky';cached.material.uniforms.exposure.value=exposure;pass(cached,null);renderer.clearDepth();ships(gpu?1:exposure);prev='';return
   }
   active='WebGL 2 · Kerr tracer'
   if(!galaxy){galaxy=loader.load(asset('milkyway.jpg'));galaxy.wrapS=T.RepeatWrapping;shade.material.uniforms.galaxy.value=galaxy}
@@ -125,7 +137,7 @@ export function flightRenderer(canvas){
     bu.src.value=x.texture;bu.shift.value.set(0,.82/h);pass(blur,y);source=y
    })
   }
-  post.material.uniforms.exposure.value=exposure;pass(post,null);renderer.clearDepth();renderer.render(scene,camera)
+  post.material.uniforms.exposure.value=exposure;pass(post,null);renderer.clearDepth();ships()
  }
  function surfaceSize(landed){
   const k=!landed||profile==='ultra'?1:profile==='economy'?.61:slow?.76:Math.min(1,Math.max(.63,Math.round(scale*10)/10))
@@ -136,10 +148,10 @@ export function flightRenderer(canvas){
   for(const rt of [map,rgb,...mips.flat()])rt.dispose()
   gpu?.suspend()
   if(galaxy){galaxy.dispose();shade.material.uniforms.galaxy.value=null;galaxy=null}
-  field.dispose();wide.dispose();grit.dispose()
+  environment.clear();field.dispose();wide.dispose();grit.dispose()
   renderer.renderLists.dispose();prev='';stable=0
   active='Local atmosphere · WebGL 2'
  }
  function restore(){gpu?.canvas.remove();gpu=null;prev='';resize()}
- return {renderer,camera,scene,render,suspend,surfaceSize,slow,restore,profile:p=>{profile=p;resize()},ultra:()=>profile==="ultra",backend:()=>active+" · "+canvas.width+" × "+canvas.height,ready:()=>wide.image?.width,quality:s=>scale=s}
+ return {renderer,camera,scene,render,ships,environment,hdr,suspend,surfaceSize,slow,restore,profile:p=>{profile=p;resize()},ultra:()=>profile==="ultra",backend:()=>active+" · "+canvas.width+" × "+canvas.height,ready:()=>wide.image?.width,quality:s=>scale=s}
 }

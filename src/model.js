@@ -8,7 +8,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {V} from './render'
 import {paintedMetal} from './surface'
 export const dark=0x1b2029,metal=0x575f6b,white=0xe6e1d6,amber=0xf0993a,black=0x070b12
-const mats=[paintedMetal(),new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})]
+const mats=[paintedMetal(),new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false})]
 export function group(par,x=0,y=0,z=0){
  let g=new T.Group();par.add(g);g.position.set(x,y,z);return g
 }
@@ -51,20 +51,21 @@ export function glow(par,x,y,z,w,h,col,op=1){
   for(let [p,l] of [[0,1],[.09,.85],[.2,.46],[.45,.17],[.75,.046],[1,0]])g.addColorStop(p,'rgba(255,255,255,'+l+')')
   c.fillStyle=g;c.fillRect(0,0,128,128);glowMap=new T.CanvasTexture(cv)
  }
- let s=new T.Sprite(new T.SpriteMaterial({map:glowMap,color:col,opacity:op,depthWrite:false,blending:T.AdditiveBlending,transparent:true}))
+ let s=new T.Sprite(new T.SpriteMaterial({toneMapped:false,map:glowMap,color:col,opacity:op,depthWrite:false,blending:T.AdditiveBlending,transparent:true}))
  par.add(s);s.position.set(x,y,z);s.scale.set(w,h,1);return s
 }
 // Uploaded obj_1_Ranger2.stl. The print bed's +Y is the nose, +Z is dorsal.
 // Retain the supplied vertices. The extra channels are baked AO and recessed glass.
 export function makeShip(scene){
  let ship=group(scene),body=group(ship),scale=shellScale,ready=false
- let engines=[],light={value:V(-.54,.88,.53).normalize()}
+ // keyLight carries the live light colour and strength (relative to the old fixed sun); starlight scales the cool fill.
+ let engines=[],light={value:V(-.54,.88,.53).normalize()},lighting={dir:V(-.57,.96,.46).normalize(),keyLight:{value:V(1,.79,.58)},starlight:{value:1},diskWrap:{value:0}}
  const loaded=fetch(asset('ship.bin')).then(r=>r.arrayBuffer()).then(buf=>{
   let values=new Float32Array(buf)
   if(values.length!==25846*24)throw new Error('Ranger geometry is incomplete.')
   let bufgeo=new T.BufferGeometry(),data=new T.InterleavedBuffer(values,8)
   for(let [name,n,k] of [['position',3,0],['normal',3,3],['occlusion',1,6],['glass',1,7]])bufgeo.setAttribute(name,new T.InterleavedBufferAttribute(data,n,k))
-  let mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{sun:light},vertexShader:`
+  let mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{sun:light,...lighting},vertexShader:`
     varying vec3 p,N,eye;
     varying float shade,pane;
     attribute float occlusion,glass;
@@ -77,7 +78,8 @@ export function makeShip(scene){
   `,fragmentShader:`
    varying vec3 p,N,eye;
    varying float shade,pane;
-   uniform vec3 sun;
+   uniform vec3 sun,keyLight;
+   uniform float starlight,diskWrap;
    float random(vec2 v){return fract(sin(dot(v,vec2(23.41,47.78)))*5678.5);}
    void main(){
     vec3 n=normalize(N);
@@ -110,12 +112,18 @@ export function makeShip(scene){
     base*=1.-seam*(frame?.18:.31)-variation-micro;
     float diff=max(dot(n,sun),0.);
     float edge=pow(1.-abs(dot(normalize(eye),n)),3.);
-    vec3 c=base*(vec3(.23,.27,.325)*(.77+n.z*.23)+vec3(1.,.79,.58)*diff*1.14);
+    // The disk and its lensed arc fill a wide patch of sky, so light wraps past the terminator.
+    float wrap=max(dot(n,sun)+.6,0.)/1.6;
+    vec3 c=base*(vec3(.23,.27,.325)*(.77+n.z*.23)*starlight+keyLight*(diff*1.14+wrap*.42*diskWrap));
     float spec=pow(max(0.,dot(normalize(sun+normalize(eye)),n)),34.);
-    c+=spec*(frame?.13:.24)+edge*vec3(.061,.074,.09);
+    // Broad glossy lobe of the light source plus a thin rim lit from its side.
+    vec3 refl=reflect(-normalize(eye),n);
+    float lobe=pow(max(0.,dot(refl,sun)),7.)*(frame?.03:.075);
+    c+=keyLight*(spec*(frame?.13:.24)+lobe)+edge*(vec3(.061,.074,.09)*starlight+keyLight*.05*(.35+.65*max(dot(n,sun),0.)));
     c*=mix(.12,1.,shade*shade);
     if(pane>.5)c=vec3(.003,.008,.012)+vec3(.052,.087,.11)*edge+spec*spec*vec3(.52,.67,.95);
     gl_FragColor=vec4(c,1.);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`})
   bufgeo.userData.shell=true
@@ -234,7 +242,7 @@ export function makeShip(scene){
   for(let i=0;i<3;i++)tor(i?dark:metal,x,-1.52,-pos,5.41-i*1.16,.27,Math.PI/2,0,0,24)
  }
  finish()
- return {ship,body,loaded,ready:()=>ready,update(t,thrust,turn,stretch,surface,position,translation,gap=Infinity,vertical=0,precision=false){
+ return {ship,body,loaded,lighting,ready:()=>ready,update(t,thrust,turn,stretch,surface,position,translation,gap=Infinity,vertical=0,precision=false){
   const lift=Math.sqrt(vertical)
   for(const column of liftPlumes){
    column.visible=lift>.001
@@ -255,7 +263,7 @@ export function makeShip(scene){
   leaf.position.z=-8.205+.121*k
   ramp.scale.y=1+k*(Math.hypot(3.53,drop)/1.77-1)
   body.scale.z=stretch
-  const sunlight=(position||ship.position).clone().negate().normalize().add(V(-.57,.96,.46)).normalize()
+  const sunlight=lighting.dir.clone()
   if(surface){
    sunlight.applyQuaternion(surface.local.basis.clone().invert())
    sunlight.lerp(V(-.43,.34,-.88).normalize(),1-T.MathUtils.smoothstep(surface.h,370,1800)).normalize()
@@ -445,7 +453,7 @@ function fitWindowTrim(hull,data){
  }
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setIndex(indices);geo.computeVertexNormals()
- hull.add(new T.Mesh(geo,new T.MeshStandardMaterial({color:0x393e43,metalness:.5,roughness:.48,side:T.DoubleSide})))
+ hull.add(new T.Mesh(geo,new T.MeshStandardMaterial({color:0x393e43,metalness:.7,roughness:.42,side:T.DoubleSide})))
 }
 
 // A sealed bulkhead face. Both sides use the same local XY pattern, +Z
