@@ -229,7 +229,7 @@ export function menus(g,sound,options){
  const secsSafe=t=>[Math.floor(t/3600),Math.floor(t/60)%60,Math.floor(t)%60].map(n=>('0'+n).slice(-2)).join(':')
  function respond(id,only){sound.say(id,false,only);if($('reply'))$('reply').textContent=sound.caption}
  const talks=talkOrder(lines)
- // A new humor or honesty value changes which lines fit; an exact favourite value gets its own reply.
+ // A new humor or honesty value changes which lines fit; an exact favorite value gets its own reply.
  function setting(k){sound.setTone(state);respond(settingKey(k,state[k]))}
  function command(raw){
   let s=raw.toLowerCase(),i=destinations.findIndex(d=>s.includes(d[0].toLowerCase().replace('the ','')))

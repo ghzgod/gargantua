@@ -1,6 +1,6 @@
 // Thin-disk physics shared by the WebGPU and WebGL 2 sky passes.
-// Page and Thorne (1974) radiative flux, and blackbody colour from Planck's law integrated
-// against the CIE 1931 colour matching functions (Wyman, Sloan and Shirley 2013 fit), then XYZ to linear sRGB.
+// Page and Thorne (1974) radiative flux, and blackbody color from Planck's law integrated
+// against the CIE 1931 color matching functions (Wyman, Sloan and Shirley 2013 fit), then XYZ to linear sRGB.
 import {isco} from './render'
 export const DISK_OUT=22,DISK_TEMP=9000,BB_MIN=1000,BB_MAX=40000,BB_SIZE=48
 
@@ -38,7 +38,7 @@ export function roots(a){
  const t=Math.acos(a)
  return [2*Math.cos((t-Math.PI)/3),2*Math.cos((t+Math.PI)/3),-2*Math.cos(t/3)]
 }
-// Unnormalised Page-Thorne flux at radius r (zero inside the ISCO).
+// Unnormalized Page-Thorne flux at radius r (zero inside the ISCO).
 export function pageThorne(r,a,inner=isco(a)){
  if(r<inner)return 0
  const x=Math.sqrt(r),x0=Math.sqrt(inner),[x1,x2,x3]=roots(a)

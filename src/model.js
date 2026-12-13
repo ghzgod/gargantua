@@ -60,7 +60,7 @@ export function glow(par,x,y,z,w,h,col,op=1){
 // Retain the supplied vertices. The extra channels are baked AO and recessed glass.
 export function makeShip(scene){
  let ship=group(scene),body=group(ship),scale=shellScale,ready=false,out={}
- // keyLight carries the live light colour and strength (relative to the old fixed sun); starlight scales the cool fill.
+ // keyLight carries the live light color and strength (relative to the old fixed sun); starlight scales the cool fill.
  let engines=[],light={value:V(-.54,.88,.53).normalize()},lighting={dir:V(-.57,.96,.46).normalize(),keyLight:{value:V(1,.79,.58)},starlight:{value:1},diskWrap:{value:0}}
  const loaded=fetch(asset('ship.bin')).then(r=>r.arrayBuffer()).then(buf=>{
   let values=new Float32Array(buf)

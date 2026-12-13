@@ -12,7 +12,7 @@ light around the hole on its way to your eye, and clocks run slower the deeper y
 ## What you can do
 
 - Fly a Ranger around a real Kerr black hole. The sky is traced along curved light
-  paths each frame, with an accretion disk coloured by its temperature, Doppler beaming and catalogue stars.
+  paths each frame, with an accretion disk colored by its temperature, Doppler beaming and catalog stars.
   Time dilation is computed from your orbit, so ship time and Earth time drift apart.
 - Dock with Endurance. Line up on the spinning ring's hub by hand with precision
   thrust and lateral jets, or let TARS fly the approach. Hard seal, then undock when
@@ -222,7 +222,7 @@ The flash and vent effects are simulated light and gas.
 In orbit, choose guided or manual descent from the arrival prompt. You can also stay in orbit. Fly manually from orbit or ask
 TARS to guide you. W builds forward thrust. Watch the entry bands and use
 B to slow before the cloud deck. Keep room to brake. At 100 m/s downward,
-even 17 m/s² of net upward acceleration needs about 294 metres to arrest
+even 17 m/s² of net upward acceleration needs about 294 meters to arrest
 the descent without drag. Steer between the shelves on Mann’s Planet.
 T hands control back without ordering an ascent. E opens the TARS panel
 with sensor readings and assisted flight commands.
@@ -335,7 +335,7 @@ fall takes about twenty seconds. Taking the controls hands you the real state
 at once. Free flight everywhere follows Kerr geodesics, and time dilation is
 tuned so that Miller's orbit runs at one hour to seven years, rising toward
 the horizon. At the horizon the clock slows again and the final plunge is
-shown in slow motion, modelled as radial infall. The stretch and squeeze
+shown in slow motion, modeled as radial infall. The stretch and squeeze
 follow the actual tidal acceleration 2/r^3 on the hull, in the cockpit view
 and the chase view alike. The Signal lost card appears only after the craft
 is completely stretched, then a short hold. At this mass a real craft would
@@ -427,7 +427,7 @@ the crest displacement between times 15 and 20 to set the travel speed.
 The test suite also runs a separate one-dimensional shallow-water solver
 against the four snapshots. That solver runs only during testing.
 The game scales height and horizontal length independently for the scene.
-The benchmark cannot verify kilometre-scale breaking waves, pressure on
+The benchmark cannot verify kilometer-scale breaking waves, pressure on
 the Ranger, or the real motion of a spacecraft riding a wave.
 
 ## Music

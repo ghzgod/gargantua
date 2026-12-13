@@ -151,7 +151,7 @@ export function instruments(){
     c.beginPath();c.arc(0,0,39,0,6.29);c.stroke()
     line(0,-39,0,-62,9,c.strokeStyle);c.restore()
    }else if(i===3){
-    // Log radius map: horizon at the centre, ISCO in amber, the ship on its true bearing.
+    // Log radius map: horizon at the center, ISCO in amber, the ship on its true bearing.
     const hz=horizon(g.spin),ring=r=>22+150*clamp01(Math.log(r/hz)/Math.log(60/hz))
     c.save();c.translate(226,156);c.rotate(-.29)
     for(const [r,tone] of [[isco(g.spin),'#ffcd79'],[10,col],[30,col],[g.r,'#e1faff']]){c.strokeStyle=tone;c.lineWidth=r===g.r?1:2;c.beginPath();c.ellipse(0,0,ring(r),ring(r)*.36,0,0,Math.PI*2);c.stroke()}
