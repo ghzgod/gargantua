@@ -6,6 +6,18 @@ export const sealTime=12
 // Shared limits for both pilot and guidance. The cap is in chart units/s.
 export const speedLimit=.12, portDrive=(scale,boost=false)=>(boost?.017:.005)*scale
 export const spinRamp=24,standOff=90
+// Ranger pitch and yaw reaction control: top rate rad/s and angular acceleration rad/s^2.
+export const turnRate=.262,turnAccel=.22
+// A pilot's flip: full torque up to a held rate, then full counter-torque to stop on the mark.
+// Scheduled at 90% of the rate and 80% of the torque so the controller tracks it with margin.
+const flipRate=turnRate*.9,flipAccel=turnAccel*.8
+export function slewTime(angle){const ramp=flipRate/flipAccel;return angle<flipRate*ramp?2*Math.sqrt(angle/flipAccel):angle/flipRate+ramp}
+export function slewFraction(t,angle){
+ const T=slewTime(angle),peak=Math.min(flipRate,flipAccel*T/2),ramp=peak/flipAccel
+ t=Math.min(Math.max(t,0),T)
+ const done=t<ramp?.5*flipAccel*t*t:t>T-ramp?angle-.5*flipAccel*(T-t)**2:.5*peak*ramp+peak*(t-ramp)
+ return angle>0?done/angle:1
+}
 export const fuelPerDeltaV=.24,hotelLoad=.00018
 export const dockCost=a=>a.legs.reduce((sum,l)=>sum+Math.abs(l.rate1-l.rate0)*fuelPerDeltaV+l.seconds*hotelLoad,.12)
 export function rendezvous(from,target,axis,scale,manual=false,velocity=null,attitude=null,fuel=100){
@@ -65,29 +77,39 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
  const accel=portDrive(scale,true)
  const cap=Math.min(speedLimit*scale,Math.sqrt(length*accel),budget/(2*fuelPerDeltaV))
  if(length>=36&&range>contactRange+standOff&&cap>.5){
-  const burn=cap/accel
+  // Flip and burn, as a pilot would: point at the port, burn, coast, flip end over end
+  // close in, then brake on the main engines with the aft already leading toward the port.
+  // The coast is stretched to fit the flip by lowering the peak speed if the run is short.
+  const flipSeconds=slewTime(Math.PI),slack=flipSeconds+1.5
+  const top=Math.min(cap,(-slack+Math.sqrt(slack*slack+4*length/accel))*accel/2)
+  const burn=top/accel
   const p=start.clone(),dir=end.clone().sub(p).normalize()
-  const run=.5*cap*burn,point=d=>p.clone().addScaledVector(dir,d/scale)
+  const run=.5*top*burn,point=d=>p.clone().addScaledVector(dir,d/scale)
   const turnStart=duration
   const current=attitude?dir.clone().set(0,0,-1).applyQuaternion(attitude):null
   const pointing=current?attitude.clone().setFromUnitVectors(current,dir).multiply(attitude):null
   const turnSeconds=current?Math.max(1.5,.9+current.angleTo(dir)*6):21
   wait(turnSeconds,'Aligning for burn')
-  function pulse(to,v0,v1,drive,label){
+  function pulse(to,v0,v1,drive,label,extra={}){
    leg(to,v0,v1,label)
-   Object.assign(legs.at(-1),{drive,boost:true})
+   Object.assign(legs.at(-1),{drive,boost:true,...extra})
   }
-  pulse(point(run),0,cap,1,'Main burn')
-  if(length-2*run>1e-5)pulse(point(length-run),cap,cap,0,'Rendezvous')
-  pulse(end,cap,0,-1,'Braking')
-  // Let the same throttle tail as manual flight finish before turning.
+  pulse(point(run),0,top,1,'Main burn')
+  const flipRun=top*slack
+  if(length-2*run>flipRun+.5)pulse(point(length-run-flipRun),top,top,0,'Coasting')
+  const flipStart=duration+.5
+  pulse(point(length-run),top,top,0,'Flipping')
+  pulse(end,top,0,1,'Braking burn',{brakeBurn:true})
+  // Let the same throttle tail as manual flight finish before trimming onto the axis.
   wait(2.6,'Settling',{drive:0,boost:true})
-  cruise={dir,turnStart,turnSeconds,pointing,finish:duration,peak:cap}
+  // Only the small turn from the braking line onto the port axis is left.
+  const settle=Math.max(3,.9+dir.clone().negate().angleTo(axis)*6)
+  cruise={dir,turnStart,turnSeconds,pointing,flipStart,flipSeconds,settle,finish:duration,peak:top}
  }else if(length>.00001)lineTo(end,2.4,'Rendezvous')
  // Bring the aft collar on axis before rolling. Allow the same yaw and
  // pitch authority as a pilot, including on a restart right at the port.
- const turnStart=cruise?.finish||0
- if(duration-turnStart<21)wait(21-(duration-turnStart),'Turning aft')
+ const turnStart=cruise?.finish||0,turnFor=cruise?.settle||21
+ if(duration-turnStart<turnFor)wait(turnFor-(duration-turnStart),cruise?'Trimming onto axis':'Turning aft')
  if(bypass)lineTo(at(align),2.4,'Port alignment')
  const spinStart=duration
  if(!manual){
