@@ -6,6 +6,7 @@ import {rendezvous,approach,spinRamp,sealTime,contactRange,receiver,rangerFace} 
 import {route,travel,flightPower,burnCost,dockCost,assistRoute} from './transfers'
 import {beginLanding,surfaceStep} from './landing'
 import {coast,velocity,orbitalFrame} from './orbit'
+import {thrustPerMs2,energyOf} from './geodesic'
 import {rangerEye,commandEye,transom} from './airframe'
 import {nodes,roomAt} from './layout'
 import * as T from 'three'
@@ -40,11 +41,71 @@ export function targets(t,spin){
 }
 // The fictional Miller ratio is prescribed, independent of the enlarged
 // map radius. Blend into it on entry and reverse that path on departure.
-export const millerRate=7*365.25*24
+export const cockpitPitch=.052
+export const diveBurn=3,lostHold=3.9
+// Final plunge: radial infall on the geodesic from the horizon, shown on a slowed clock. The remaining
+// proper time to the singularity shrinks by e every plungeClock wall seconds. A hull element feels the real
+// tidal acceleration 2/r^3 per unit length; the hull holds until its strain passes 0.15, then it gives way.
+export const plungeClock=.42,hullStiffness=1e7,breakStrain=.15,stretchSpan=30
+// Proper time left to the singularity from radius r, on the radial geodesic with energy E (drift = 1 - E^2).
+// With r = s^2 the integrand 2 s^2 / sqrt(2 - drift s^2) is smooth.
+export function plungeTime(r,drift){
+ const top=Math.sqrt(r),n=64
+ let sum=0
+ for(let i=0;i<=n;i++){
+  const s=top*i/n,w=i===0||i===n?1:i%2?4:2
+  sum+=w*2*s*s/Math.sqrt(Math.max(2-drift*s*s,1e-9))
+ }
+ return sum*top/n/3
+}
+function plungeRadius(rem,drift,rmax){
+ let lo=0,hi=rmax
+ for(let i=0;i<48;i++){const mid=.5*(lo+hi);if(plungeTime(mid,drift)<rem)lo=mid;else hi=mid}
+ return .5*(lo+hi)
+}
+export function startPlunge(r,E,spin){
+ const h=Math.min(r,horizon(spin)),drift=1-E*E
+ return {E,drift,r:h,rmax:h,rem:plungeTime(h,drift),lam:1,vlam:0,broken:false,spag:0}
+}
+export function plungeStep(p,dt){
+ const before=p.rem,r0=p.r
+ p.rem=before*Math.exp(-dt/plungeClock)
+ const r1=Math.max(1e-5,plungeRadius(p.rem,p.drift,p.rmax))
+ const span=before-p.rem
+ // Between the ends of the step the radius follows tau^(2/3), the singular approach.
+ let n=Math.ceil(span*Math.sqrt(2/Math.min(r1,r0)**3)/.08)
+ n=Math.min(2000,Math.max(1,n))
+ const h=span/n
+ for(let i=1;i<=n;i++){
+  const rem=before-h*(i-.5),rr=r0*Math.pow(Math.max(rem,1e-300)/before,2/3)
+  const rs=Math.max(1e-5,Math.min(r0,rr)),tide=2/rs**3
+  if(!p.broken){
+   // The hull holds: the element sits where the tide and its stiffness balance.
+   p.lam=hullStiffness/(hullStiffness-Math.min(tide,.99*hullStiffness));p.vlam=0
+   if(p.lam-1>breakStrain){p.broken=true;p.lam=1+breakStrain;p.vlam=Math.sqrt(tide)*p.lam}
+  }else{
+   p.vlam+=h*tide*p.lam
+   p.lam=Math.min(1e6,p.lam+h*p.vlam)
+  }
+ }
+ p.r=r1
+ p.spag=Math.max(p.spag,T.MathUtils.smoothstep(p.lam,1,stretchSpan))
+ return p.r
+}
+export const millerRate=7*365.25*24,maxRate=3e6
+// Map radius of Miller's orbit. Miller's planet runs at millerRate there (one hour is seven years),
+// every smaller radius runs at least that fast, rising toward the horizon, and the rate falls
+// continuously to the circular-orbit value of the true radius beyond the outer blend radius.
+export const millerMap=coord(10.3,-1.11,.34).length(),farBlend=24
+export function orbitRate(r,a){
+ const z=Math.max(isco(a),r)
+ return (1+a/z**1.5)/Math.sqrt(Math.max(.0000001,1-3/z+2*a/z**1.5))
+}
 export function timeRate(r,a){
- let z=Math.max(isco(a),r)
- let orbit=(1+a/z**1.5)/Math.sqrt(Math.max(.0000001,1-3/z+2*a/z**1.5))
- return Math.min(61362,orbit*(z-horizon(a))/Math.max(.000001,Math.min(z,r)-horizon(a)))
+ const h=horizon(a)
+ if(r<=millerMap)return Math.min(maxRate,millerRate*(millerMap-h)/Math.max(.002,r-h))
+ const w=T.MathUtils.smoothstep(r,millerMap,farBlend)
+ return Math.exp((1-w)*Math.log(millerRate)+w*Math.log(orbitRate(r,a)))
 }
 export function orbital(r,a){
  return {speed:299792.458*r/(r**1.5+a),period:TAU*492.55*(r**1.5+a),rate:timeRate(r,a)}
@@ -54,12 +115,14 @@ export class Flight{
   this.say=say;this.spin=.94;this.reset()
  }
  reset(){
-  Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,gateZone:false,scope:-1,precision:false,liftAxis:null,innerDoor:0,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),endFuel:100,warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,fuel:100,local:0,far:0,t:0,auto:null,fall:0,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
-  this.updateEnvironment()
+  Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,gateZone:false,scope:-1,precision:false,liftAxis:null,innerDoor:0,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),endFuel:100,warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,fuel:100,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
+  // Gargantua sits dead ahead in the cockpit windscreen, which is pitched down by the seat camera offset.
+ this.q.copy(look(this.pos.clone().negate(),up)).multiply(euler(cockpitPitch,0,0))
+ this.updateEnvironment()
  }
  updateEnvironment(){
   this.r=this.pos.length()
-  if(!this.frame||this.frame.spin!==this.spin||this.auto||this.docked||this.vel.lengthSq()===0&&this.r>isco(this.spin))this.frame=orbitalFrame(this.pos,up,this.spin)
+  if(!this.frame||this.frame.spin!==this.spin||this.auto&&this.auto.type!=='dive'||this.docked||this.vel.lengthSq()===0&&this.r>isco(this.spin))this.frame=orbitalFrame(this.pos,up,this.spin)
   this.speed=this.auto?.curve?this.auto.kps||0:this.sol||this.gateZone?this.vel.length()*U/1000:velocity(this.pos,this.vel,this.frame)
   this.body=targets(this.t,this.spin)
   if(this.carrier){
@@ -99,7 +162,7 @@ export class Flight{
  warn(id){if(!this.seen[id]){this.say(id);this.seen[id]=true}}
  resumeSeat(){this.inRanger=true;this.seatMove=null;this.aboardWalk=this.walk=false;this.pitch=this.yaw=0;this.walkPos.set(...rangerEye)}
  viewAs(i){
-  if(this.fall)return
+  if(this.fall&&(this.carrier||i>2))return
   if(this.walk&&this.view===1)this.aboardWalk=true
   this.walk=i===1&&this.aboardWalk
   if(!this.walk&&!this.aboardWalk)this.yaw=this.pitch=0
@@ -335,7 +398,7 @@ export class Flight{
   this.scan=0;this.thrust=0
   const plan=selected
   if(!plan&&id!==1&&type==='fly'){this.message('Already in orbit');return}
-  let duration=plan?.duration??(type==='tour'?orbital(Math.max(this.r,isco(this.spin)),this.spin).period:type==='dive'?14:Math.max(30,Math.sqrt(this.range)*1.23+24))
+  let duration=plan?.duration??(type==='tour'?orbital(Math.max(this.r,isco(this.spin)),this.spin).period:type==='dive'?600:Math.max(30,Math.sqrt(this.range)*1.23+24))
   let a=this.auto={id,type,elapsed:0,duration,from:this.pos.clone(),fromQ:this.q.clone()}
   if(id===1&&!plan){
    Object.assign(a,rendezvous(this.pos,this.body[1],this.dockAxis,U,type==='approach',this.vel,this.q,this.fuel))
@@ -436,7 +499,7 @@ export class Flight{
    endQ=look(n.clone().negate(),a.axis).multiply(euler(-.13,.08,-.14*Math.sin(TAU*u)))
    if(!a.world)for(let [i,line] of ['first','second','third','fourth','fifth'].entries())if(u>=(i+.5)/5&&(a.elapsed-dt)/duration<(i+.5)/5)this.say(line)
   }else if(type==='dive'){
-   this.pos.copy(from).setLength(T.MathUtils.lerp(from.length(),.45,Math.pow(u,1.65)))
+   this.diveStep(dt)
    endQ=look(this.pos.clone().negate(),up)
   }else if(id===1){
    a.goal=approach(a)
@@ -488,9 +551,10 @@ export class Flight{
   }else{
    // Long-haul translation follows the analytic 2 g chart solution.
    // The same rate limits and flight controls point the ship on live frames.
-   if(dt<=.4)actuate(this,dt,{...aimInputs(this,dt,aim),drive:a.curve?1:0,boost:!!a.curve},false)
-   else{this.q.copy(aim);this.omega.set(0,0,0);this.thrust=a.curve?1:0}
-   this.vel.subVectors(this.pos,prev).multiplyScalar(1/dt)
+   const burning=type==='dive'&&a.elapsed<diveBurn
+   if(dt<=.4)actuate(this,dt,{...aimInputs(this,dt,aim),drive:a.curve||burning?1:0,boost:!!a.curve},false)
+   else{this.q.copy(aim);this.omega.set(0,0,0);this.thrust=a.curve||burning?1:0}
+   if(type!=='dive')this.vel.subVectors(this.pos,prev).multiplyScalar(1/dt)
   }
   if(u>=1){
    this.stopAuto(true);this.vel.set(0,0,0);this.thrust=0;this.frame=null
@@ -505,6 +569,27 @@ export class Flight{
    }
    else this.say(type==='tour'?'endtour':id===5?'gate':'arrive')
   }
+ }
+ // The cinematic descent. A burn takes the sideways motion out of the orbit, then the craft falls on the
+ // geodesic with the clock sped up so the fall fits in a few seconds. Interrupting hands over the real state.
+ diveStep(dt){
+  const a=this.auto
+  // An inertial frame (no turning): the velocity is then the true velocity relative to the distant stars.
+  if(!a.inertial){const old=orbitalFrame(this.pos,up,this.spin);this.vel.add(V().crossVectors(old.axis,this.pos).multiplyScalar(old.omega));this.frame=Object.assign(old,{omega:0});a.inertial=true}
+  const f=this.frame,spinV=V()
+  if(a.elapsed<diveBurn){
+   const inertial=this.vel.clone().add(spinV),n=this.pos.clone().normalize()
+   const goal=n.multiplyScalar(inertial.dot(n)).sub(spinV)
+   this.vel.lerp(goal,1-Math.exp(-dt/.7))
+   coast(this.pos,this.vel,f,dt)
+   return
+  }
+  // Wall seconds map to ship seconds so that the radius shrinks by about 45 percent of itself each second.
+  const r=this.pos.length(),vr=Math.max(.04,Math.sqrt(Math.max(0,2/r-.05)))
+  const want=.45*r,warpNow=T.MathUtils.clamp(want*492.55/vr,1,40000)
+  const sim=Math.min(dt*warpNow,500)
+  coast(this.pos,this.vel,f,sim)
+  this.t+=sim-dt;this.local+=sim-dt;this.far+=(sim-dt)*this.rate
  }
  lock(){
   this.translation.set(0,0,0);this.seal=0;this.securedAt=this.t;this.docked=true;this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U);this.q.copy(this.stationQ).multiply(aft);this.omega.set(0,0,-this.stationSpin);this.thrust=0;this.vel.set(0,0,0);this.fuel=100
@@ -526,8 +611,11 @@ export class Flight{
    this.pos.copy(before).addScaledVector(delta,hit)
   }else this.pos.copy(before)
   if(this.pos.lengthSq()<1e-14)this.pos.set(0,0,.001)
+  const energy=this.frame?energyOf(before,this.vel,this.frame):NaN
+  this.plunge=startPlunge(this.pos.length(),Number.isFinite(energy)?clamp(energy,.2,4):1,this.spin)
+  this.spag=0;this.lam=1;this.lostAt=null
   this.velocityHold();this.fall=.001;this.alarm='';this.scan=0
-  this.docked=false;this.view=2;this.walk=false;this.aboardWalk=false
+  this.docked=false;this.view=this.view===1&&!this.walk&&!this.carrier?1:2;this.walk=false;this.aboardWalk=false
   this.pitch=this.yaw=0;this.say('fall');this.updateEnvironment()
   return true
  }
@@ -609,10 +697,12 @@ export class Flight{
    return
   }
   if(this.fall){
-   this.fall+=dt;this.pos.setLength(Math.max(.001,this.r*Math.exp(-dt*.5)))
+   this.fall+=dt;this.pos.setLength(plungeStep(this.plunge,dt))
+   this.lam=this.plunge.lam;this.spag=this.plunge.spag
    this.faceInward(dt,3.8);this.updateEnvironment()
-   if(this.fall>4.2)this.warn('stress')
-   if(this.fall>=8)this.dead=true
+   if(this.lam>1.15)this.warn('stress')
+   if(this.spag>=1&&this.lostAt===null)this.lostAt=this.fall
+   if(this.lostAt!==null&&this.fall-this.lostAt>=lostHold)this.dead=true
    return
   }
   const before=this.pos.clone()
@@ -671,14 +761,17 @@ export class Flight{
     this.pos.addScaledVector(this.vel,dt)
    }else if(near)portMotion(this,dt,input,U)
    else{
-   this.vel.addScaledVector(forward,dt*this.thrust*flightPower(boost)/147660000000)
    if(brake){this.vel.multiplyScalar(Math.exp(-4.4*dt));this.thrust=0}
-   this.vel.clampLength(0,near?.12:.0019)
    // Port and proximity maneuvers use local distances in meters.
-   if(this.sol||near)this.pos.addScaledVector(this.vel,dt)
-   else{
-    if(this.r<isco(this.spin))this.vel.addScaledVector(this.pos,-dt*.29/this.r**3)
-    if(this.vel.lengthSq()>0)coast(this.pos,this.vel,this.frame,dt)
+   if(this.sol||near){
+    this.vel.addScaledVector(forward,dt*this.thrust*flightPower(boost)/147660000000)
+    this.vel.clampLength(0,near?.12:.0019)
+    this.pos.addScaledVector(this.vel,dt)
+   }else{
+    // The pull is the Kerr geodesic itself; the engine adds a proper acceleration along the nose.
+    const accel=this.thrust*flightPower(boost)*thrustPerMs2
+    if(this.r>isco(this.spin))this.vel.clampLength(0,.0019)
+    if(this.vel.lengthSq()>0||this.r<isco(this.spin)||accel)coast(this.pos,this.vel,this.frame,dt,accel?{accel,dir:forward}:null)
    }
    if(brake&&this.vel.length()<(near?.00012:1e-12))this.vel.set(0,0,0)
    }
