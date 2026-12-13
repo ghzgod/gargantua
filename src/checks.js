@@ -1,4 +1,8 @@
-import {Flight,U,euler,port,portQ,timeRate,spinRate} from './flight'
+import {Flight,U,euler,port,portQ,timeRate,spinRate,millerRate,millerMap,orbitRate,startPlunge,plungeStep,lostHold,cockpitPitch} from './flight'
+import {alpha} from './controls'
+import {circularClockRate,geoStep} from './geodesic'
+import {tidalGPerM,tideEigen} from './kerr/tide'
+import {orbitalFrame as frameOf} from './orbit'
 import {horizon,isco} from './render'
 import assert from 'node:assert/strict'
 const idle={x:0,y:0,z:0,drive:0,side:0,boost:false,brake:false}
@@ -10,7 +14,21 @@ function t(sec,cmd={}){
 assert.equal(isco(0),6);assert.equal(horizon(0),2)
 assert(Math.abs(isco(.998)-1.237)<.003)
 assert(timeRate(6,.94)>timeRate(35,.94))
-t(2,{x:1,y:1});assert(Math.abs(g.omega.x-.262)<.001);t(3);assert(g.omega.length()<.001)
+// Constant-torque attitude: the rate never passes its limit, changes by at most alpha per second,
+// reaches the limit within limit/alpha, and returns to rest in the same time.
+{
+ const a=alpha(g),before=g.omega.clone();let top=0,steepest=0,reached=-1
+ for(let i=0;i<150;i++){
+  const w=g.omega.x;g.step(1/60,{...idle,x:1,y:1})
+  top=Math.max(top,Math.abs(g.omega.x));steepest=Math.max(steepest,Math.abs(g.omega.x-w)*60)
+  if(reached<0&&Math.abs(g.omega.x-.262)<1e-9)reached=(i+1)/60
+ }
+ assert(top<=.262+1e-9&&steepest<=a.x+1e-6&&reached>0&&reached<=.262/a.x+.1)
+ assert(Math.abs(g.omega.x-.262)<.001)
+ let rest=-1
+ for(let i=0;i<150;i++){g.step(1/60,idle);if(rest<0&&g.omega.length()<1e-9)rest=(i+1)/60}
+ assert(rest>0&&rest<=.384/a.z+.1&&g.omega.length()<.001&&before.length()<1e-9)
+}
 t(3,{drive:1});assert(g.thrust>.9);let l=g.vel.length();t(3);assert(g.vel.length()>=l)
 t(2,{brake:true});assert(g.vel.length()<.001)
 g.reset();t(6);assert(Math.abs(g.r-29)<.001)
@@ -531,4 +549,41 @@ import {attitudeJets} from './jets'
  assert(Object.keys(g.sections).length===2)
  g.go(1);g.sleep(g.auto.duration+.5);assert(g.docked)
  console.log('Localized breaches, hub recoil, off-axis angular momentum, pressure decay and re-docking passed.')
+}
+
+{
+ // A craft at rest in the turning frame is not on a geodesic of the hole, so it feels a real inward pull.
+ const p=V(0,0,29),v=V(),f=frameOf(p,V(0,1,0),.94)
+ const circular=p.clone();geoStep(circular,v,f,10)
+ assert(Math.abs(circular.length()-29)<1e-4,'circular reference holds its radius')
+ const held=V(0,0,29),vh=V(),still={...f,omega:0}
+ geoStep(held,vh,still,10)
+ assert(held.length()<29&&vh.dot(held)<0,'an inertially held craft is pulled inward')
+ const expected=1/(29*29)/492.55**2
+ assert(Math.abs(vh.length()/10-expected)<.15*expected,'inward acceleration matches 1/r^2 within the Kerr correction')
+ // Clock rate of a circular orbit times the coordinate rate is one.
+ for(const r of [isco(.94),8,15,29,60])assert(Math.abs(circularClockRate(r,.94)*orbitRate(r,.94)-1)<1e-9)
+ // The tide the stretch is driven by matches the readout.
+ for(const r of [1.4,5,29])assert(Math.abs(tidalGPerM(r)-tideEigen(r)*299792458**2/147660000000**2/9.80665)<1e-4*tidalGPerM(r))
+ // Miller's orbit runs at the film rate; closer in is faster, rising toward the horizon; farther out is slower.
+ assert(Math.abs(timeRate(millerMap,.94)-millerRate)<1e-6)
+ assert(timeRate(6.86,.94)>millerRate&&timeRate(2,.94)>timeRate(6.86,.94)&&timeRate(30,.94)<millerRate)
+ for(let r=1.4;r<60;r+=.2)assert(timeRate(r,.94)>=timeRate(r+.2,.94)-1e-9,'monotone '+r)
+ assert(Math.abs(timeRate(200,.94)-orbitRate(200,.94))/orbitRate(200,.94)<1e-3)
+ // Plunge: spag rises monotonically to 1 and the card waits for it plus the hold.
+ const plunge=startPlunge(horizon(.94),.9,.94);let last=0
+ for(let i=0;i<2000&&plunge.spag<1;i++){plungeStep(plunge,1/60);assert(plunge.spag>=last);last=plunge.spag}
+ assert(plunge.spag===1)
+ g.reset();g.go(0,'dive');let sawBefore=false
+ for(let i=0;i<60*60&&!g.dead;i++){g.step(1/60,idle);if(g.fall&&g.spag<1)sawBefore=true;assert(!g.dead||g.spag>=1)}
+ assert(g.dead&&g.spag===1&&g.lostAt!==null&&g.fall-g.lostAt>=lostHold-1/30&&lostHold>=3.5&&sawBefore)
+ // Interrupting the dive leaves a real state: speed below c and controls that move the craft.
+ g.reset();g.go(0,'dive');t(11);assert(g.auto)
+ t(.5,{drive:1});assert(!g.auto&&g.speed<299792.458&&g.speed>0&&g.r>horizon(g.spin))
+ const rr=g.r;t(1);assert(g.r!==rr)
+ // Spawn: the hole is centred in the windscreen.
+ g.reset();t(60)
+ const fwd=V(0,0,-1).applyQuaternion(g.q.clone().multiply(euler(-cockpitPitch,0,0))),toHole=g.pos.clone().negate().normalize()
+ assert(Math.acos(Math.min(1,fwd.dot(toHole)))<Math.PI/180,'hole within one degree of cockpit forward')
+ console.log('Hover pull, clock rates, tide, Miller rate, spaghettification timing, dive handoff and spawn centring passed.')
 }
