@@ -192,7 +192,7 @@ export function updateHud(g,camera,sound){
  // Keep this control independent of the frequently replaced guidance panel.
  const assistedSeat=g.view===1&&(g.assisting||g.seal)&&g.canStand
  $('leaveSeat').hidden=!assistedSeat
- const ap=()=>btn('autopilot',(g.assisting?'Autopilot off':'Autopilot on')+' '+key('T'),g.assisting?'Take manual control':'Engage TARS')
+ const ap=()=>btn('autopilot',(g.assisting?'Take control':g.surface?.phase==='landed'?'TARS':'Engage autopilot')+' '+key('T'),g.assisting?'Take manual control':'Engage TARS')
  let a=''
  if(g.auto)a=ap()
  else if(g.canBail)a=btn('bail','Bail out')
@@ -351,11 +351,12 @@ export function updateHud(g,camera,sound){
  data.hidden=!current||s?.out||s?.impact||s?.flood&&s.flood!=='ready'
  if(!data.hidden){
   const gear=g.gearTravel===0?'Up':g.gearTravel===1?'Down':'Moving'
-  const speed=s?Math.hypot(s.vx,s.vz):current.velocity.length()
+  // Show horizontal speed across the cloud boundary, separately from sink.
+  const speed=s?Math.hypot(s.vx,s.vz):Math.sqrt(Math.max(0,current.velocity.lengthSq()-current.sink**2))
   const mode=current.hold!=null?'HOLD  '+current.hold.toFixed(1)+' m':g.assisting?'TARS':s?.phase==='landed'?'ON SURFACE':s?.support>.97?'FORWARD FLIGHT':s?.support>.03?'TRANSITION':'MANUAL'
   const warning=s?.unsafe?'PULL UP · BRAKE':mode
   data.classList.toggle('unsafe',!!s?.unsafe)
-  put('flightData',warning+'\n'+Math.round(speed)+' m/s   ·   '+g.fuel.toFixed(1)+'% fuel\nMain '+Math.round(g.thrust*100)+'%   Lift '+Math.round(g.liftPower*100)+'%\nGear '+gear)
+  put('flightData',warning+'\nGround '+speed.toFixed(1)+' m/s\nMain '+Math.round(g.thrust*100)+'%  Lift '+Math.round(g.liftPower*100)+'%\nGear '+gear+'  Fuel '+g.fuel.toFixed(1)+'%')
   if(s?.free&&!s.impact&&s.phase!=='landed'){
    put('status',current.hold!=null?'Altitude hold':s.sink<0?'Climbing':'Descending')
    put('expedition',s.unsafe?'SINK RATE HIGH':current.hold!=null?'HOLD   /   '+current.hold.toFixed(1)+' m':s.support>.97?'FORWARD FLIGHT   /   LIFT STABLE':g.liftPower>.01?'VTOL   /   Lift':'MANUAL FLIGHT')

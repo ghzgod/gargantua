@@ -688,7 +688,7 @@ export class Flight{
  lock(){
   this.translation.set(0,0,0);this.seal=0;this.securedAt=this.t;this.docked=true;this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U);this.q.copy(this.stationQ).multiply(aft);this.omega.set(0,0,-this.stationSpin);this.thrust=0;this.vel.set(0,0,0);this.fuel=100
   if(this.scans.length===4&&!this.won){this.won=true;this.message('Survey delivered  /  Mission complete',12)}
-  else this.message(this.aboardWalk?'Hard seal confirmed · Passage opening':'Hard seal confirmed · F to leave seat',5)
+  else this.message('Hard seal confirmed · Passage opening',1.81)
   this.say('dock')
  }
  // Intersect the actual displacement with the horizon. A long step may

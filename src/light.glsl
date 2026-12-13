@@ -43,7 +43,11 @@ vec4 emitDisk(vec2 hit,float b){
   float dr=log(r);
   float swirl=dr+.009*noise2(p*4.+dr*17.)+.002*noise2(p*17.+dr*60.);
   float w=sin(angle-2.*dr);
-  float n=(noise2(vec2(swirl*53.,w*1.7))-.5)*1.3+(noise2(vec2(swirl*186.,w*4.4))-.5)*1.36+(noise2(vec2(swirl*578.,w*12.))-.5)*1.28+(noise2(vec2(swirl*1136.,w*25.))-.5)*.8;
+  // Keep the fine filaments for close passes. In wide views their
+  // subpixel spacing turns into bright speckles across the lensed arc.
+  float detail=1.-smoothstep(7.,23.,r0);
+  float n=(noise2(vec2(swirl*53.,w*1.7))-.5)*1.3+(noise2(vec2(swirl*186.,w*4.4))-.5)*1.36;
+  n+=detail*((noise2(vec2(swirl*578.,w*12.))-.5)*1.28+(noise2(vec2(swirl*1136.,w*25.))-.5)*.8);
   float env=smoothstep(inner,inner*1.25,r)*(1.-smoothstep(.55*22.,22.,r));
   float dens=mix(.26,.94,smoothstep(-.64,.72,n))*env;
   float g=sqrt(max(1.-3./r+2.*a/pow(r,1.5),.008))/(1.+a/pow(r,1.5))/max(.12,1.+omega*b);
@@ -52,7 +56,8 @@ vec4 emitDisk(vec2 hit,float b){
   // A pale hot spine and amber filaments, with a gentler photographic shoulder.
   vec3 hot=blackbody(g*9000.*pow(max(flux,0.),.25));
   float streak=.77+.31*smoothstep(-.45,.65,n);
-  vec3 emission=mix(hot,vec3(1.,.72,.54),.31)*(brightness*flux*g2*g2*streak);
+  float intensity=brightness*flux*g2*g2*streak;
+  vec3 emission=mix(hot,vec3(1.,.68,.46),.42)*(intensity/(1.+.13*intensity));
   float opacity=1.-exp(-dens*2.35);
   return vec4(emission*opacity,opacity);
 }

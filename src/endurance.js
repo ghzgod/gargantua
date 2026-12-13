@@ -338,10 +338,17 @@ function hubAndSpoke(root){
   emits(0xffefd5,-t+.022,s*.53,midZ,.026,.057,depth-.08)
   rod(amber,[-.093,s*.7,hub.front],[-.093,s*.7,end],.023,12)
  }
- for(const [r,w,c] of [[1.23,.048,metal],[1.16,.045,black],[1.1,.035,white]])tor(c,0,0,hub.front-.09,r,w)
+ // Recessed pressure rings and segmented catches surround the open bore.
+ for(const [r,w,c] of [[1.42,.046,gray],[1.34,.028,dark],[1.23,.048,metal],[1.16,.045,black],[1.1,.035,white]])tor(c,0,0,hub.front-.09,r,w)
  for(let i=0;i<24;i++){
-  const a=i*Math.PI/12
-  cyl(dark,Math.cos(a)*1.3,Math.sin(a)*1.3,hub.front-.09,.029,.08)
+  const a=i*Math.PI/12,c=Math.cos(a),s=Math.sin(a)
+  cyl(dark,c*1.3,s*1.3,hub.front-.09,.029,.08)
+  cyl(gray,c*1.3,s*1.3,hub.front-.135,.018,.016,Math.PI/2,0,0,6)
+  if(i%4===2){
+   box(pad,c*1.3,s*1.3,hub.front-.15,.23,.31,.095,0,0,a,.02)
+   box(bone,c*1.26,s*1.26,hub.front-.21,.22,.21,.062,0,0,a,.016)
+   emits(glow,c*1.26,s*1.26,hub.front-.243,.027,.12,.008,0,0,a)
+  }
  }
  // Spoke shaft along +X: quilted staves, light rings and a ladder that carries on to the Command floor.
  const x0=R+.12,x1=floorR-2.78,ladder=spokeZ+spokeRadius-.14
@@ -361,7 +368,7 @@ function hubAndSpoke(root){
  for(let x=x0;x<floorR-.15;x+=.32)rod(gray,[x,-.23,ladder],[x,.23,ladder],.017,6)
  for(const x of [x0+.6,x1-.6])box(amber,x,0,ladder+.08,.4,.5,.02)
  finish()
- sign(grp,'Ranger   /   Aft',-1.2,0,hub.front-.03,1.6,.27,'#ffcb89',Math.PI,-Math.PI/2)
+ sign(grp,'Ranger   /   Aft',-1.68,0,hub.front-.1,1.6,.27,'#ffcb89',Math.PI,-Math.PI/2)
  sign(grp,'Endurance   /   Hub',-1.05,0,hub.back+.26,1.7,.27,'#99ffe6',0,Math.PI/2)
  sign(grp,'Spoke   ↓   01 Command',1.15,0,hub.back+.26,1.9,.28,'#ffb660',0,Math.PI/2)
  return grp

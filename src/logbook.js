@@ -1,7 +1,7 @@
 import {Quaternion,Vector2,Vector4,Euler,CatmullRomCurve3} from 'three'
 import {V} from './render'
 import {U} from './flight'
-import {contactRange} from './rendezvous'
+import {contactRange,rangerFace,receiver} from './rendezvous'
 // An active course is persisted. Rebuild the arc from the departure
 // point and integrate the unsimulated time. The same clock applies during docking.
 const key='gargantua.transfer.v1',legacyKey='periapsis.transfer.v1'
@@ -97,6 +97,16 @@ export function logbook(g,prefs={}){
    // Saves from the earlier contact-only build had no section map.
    if(g.damage.some(e=>!e.hits))g.damage=g.damage.filter(e=>e.hits)
    if(g.auto?.first)g.auto.curve=g.auto.first.curve
+   // The old collars extended farther on both ships. Keep a saved walker
+   // on the same side of the seal until they actually walk through.
+   if(g.linked&&g.aboardWalk&&(g.inRanger||g.zone==='float')){
+    const face=g.inRanger?rangerFace:receiver
+    if(g.walkPos.z>=face)g.walkPos.z=face-.01
+   }
+   if((g.docked||g.seal)&&Math.abs(g.range-contactRange)>.01){
+    g.pos.copy(g.body[1]).addScaledVector(g.dockAxis,contactRange/U)
+    g.updatePort()
+   }
    // Older approaches stop at the old gasket. Keep the saved position,
    // velocity and onward destination, then target the current collar.
    const a=g.auto

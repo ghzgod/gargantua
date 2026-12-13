@@ -338,7 +338,7 @@ crew.z=-14;crew.inPassage=false;surfaceAct(g,'board')
 assert(crew.out&&!crew.seatMotion)
 console.log('Autonomous field survey and exterior boarding interlock passed.')
 import {callTars,order} from './companion'
-import {atPilotSeat} from './airlock'
+import {atPilotSeat,onHull} from './airlock'
 import {gravity} from './gravity'
 for(const id of [2,3,4]){
  g.practice(id);t(31);surfaceAct(g,'exit');t(4)
@@ -643,6 +643,23 @@ import {attitudeJets} from './jets'
  assert(field.surface.bot.equals(aboard.surface.bot))
  field.step(1/60,idle)
  console.log('Legacy key, full cabin pose, automatic migration and new key precedence passed.')
+ for(const inRanger of [true,false]){
+  stored.clear()
+  const dock=new Flight(),write=logbook(dock)
+  dock.go(1);dock.sleep(5000)
+  for(let i=0;i<120;i++)dock.step(1/60,idle)
+  assert.equal(dock.openPort,1)
+  dock.pos.copy(dock.body[1]).addScaledVector(dock.dockAxis,15/U);dock.updatePort()
+  dock.aboardWalk=dock.walk=true;dock.view=1;dock.inRanger=inRanger;dock.zone='float'
+  dock.walkPos.set(0,inRanger?1.575:0,inRanger?9:5);dock.yaw=Math.PI
+  write(true);stored.set(old,stored.get(key));stored.delete(key)
+  const restored=new Flight();logbook(restored)
+  assert(Math.abs(restored.range-contactRange)<.001)
+  restored.step(1/60,idle);assert.equal(restored.inRanger,inRanger)
+  for(let i=0;i<30;i++)restored.step(1/60,{...idle,drive:1})
+  assert.notEqual(restored.inRanger,inRanger)
+ }
+ console.log('Legacy docking passage on both sides of the seal passed.')
  Date.now=now;delete globalThis.window;delete globalThis.localStorage
  console.log('Saved throttle, rendezvous reload, older schedule migration and departure passed.')
 }
@@ -774,6 +791,14 @@ import lines from './dialogue.json'
  assert.equal(callTars(g),'ready');t(1.5)
  assert(before.distanceTo(s.bot)<1e-7&&s.stride-stride<1e-7)
  assert(Math.cos(s.heading-Math.atan2(s.x-s.bot.x,s.z-s.bot.z))>.999)
+ for(const [x,z,bx,bz] of [[0,-10.65,10,1],[2,8.75,10,1],[2,8.75,-10,1],[0,12,0,5]]){
+  const p=onHull(s,x,z);s.x=p.x;s.z=p.z
+  s.bot.copy(onHull(s,bx,bz));s.leaving=bz===5
+  assert.equal(callTars(g),'walk');t(15)
+  assert(Math.hypot(s.bot.x-s.x,s.bot.z-s.z)<=2&&s.order==='hold')
+ }
+ s.closing=true;assert.equal(callTars(g),'back');t(10)
+ assert(s.crewInside&&s.returning&&!s.path.length)
  console.log('TARS approach, close acknowledgment, facing and return on both ships and surface passed.')
 }
 import {pick,eligible,toneOf,talkOrder,settingKey} from './lines'
