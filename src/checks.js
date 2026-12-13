@@ -1,4 +1,4 @@
-import {Flight,U,euler,port,portQ,timeRate,spinRate,millerRate,millerMap,orbitRate,startPlunge,plungeStep,lostHold,cockpitPitch} from './flight'
+import {Flight,U,euler,port,portQ,timeRate,spinRate,millerRate,millerMap,orbitRate,startPlunge,plungeStep,lostHold,cockpitPitch,aft} from './flight'
 import {alpha} from './controls'
 import {circularClockRate,geoStep} from './geodesic'
 import {tidalGPerM,tideEigen} from './kerr/tide'
@@ -57,18 +57,18 @@ g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.vel.copy(port).multiplyScalar
 assert(!g.eva&&g.damage.length===1&&g.integrity<100);t(.6,{drive:1});assert(g.thrust>.92)
 // That hit broke the docking port: TARS refuses the docking, and a manual contact cannot seal.
 assert(g.dockFault==='portbroken');g.go(1);assert(!g.auto)
-g.vel.set(0,0,0);g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.q.copy(g.stationQ).multiply(euler(0,Math.PI,0));g.omega.set(0,0,-g.stationSpin);g.vel.copy(port).multiplyScalar(-.1/U);t(.1);assert(!g.seal&&!g.docked)
+g.vel.set(0,0,0);g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.q.copy(g.stationQ).multiply(aft);g.omega.set(0,0,-g.stationSpin);g.vel.copy(port).multiplyScalar(-.1/U);t(.1);assert(!g.seal&&!g.docked)
 g.reset()
-g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.q.copy(g.stationQ).multiply(euler(0,Math.PI,0));g.omega.z=-spinRate;g.vel.copy(port).multiplyScalar(-.1/U);t(.06);assert(!g.docked&&g.seal);t(12.1);assert(g.docked)
+g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.q.copy(g.stationQ).multiply(aft);g.omega.z=-spinRate;g.vel.copy(port).multiplyScalar(-.1/U);t(.06);assert(!g.docked&&g.seal);t(12.1);assert(g.docked)
 g.reset();g.go(0,'tour');t(50);assert(g.auto.duration>36000&&!g.fall);g.stopAuto(true)
 g.go(0,'dive');t(24);assert(g.dead);let z=g.local;t(2);assert.equal(g.local,z)
 console.log('Flight, throttle, navigation, mission, docking, time dilation and horizon checks passed.')
 g.reset();g.go(1);g.sleep();g.sleep(5000);t(.1)
 g.seatChange(false);t(1.5);assert(g.docked&&g.walk&&g.inRanger)
 t(5.1,{drive:1});assert(!g.inRanger&&g.docked&&g.zone==='float'&&g.deck===12)
-// Float to the spoke hatch, turn to it and go down the ladder: up swings to the axis on the way.
+// Float to the spoke hatch in the hub floor, look down through it and go down the ladder.
 t(2.8,{drive:1});assert(Math.abs(g.walkPos.z-spokeZ)<.5)
-g.walkPos.z=spokeZ;g.yaw=-Math.PI/2;g.pitch=0
+g.walkPos.z=spokeZ;g.yaw=0;g.pitch=-1.5
 for(let n=0;n<300&&g.zone!=='ring';n++)t(.05,{drive:1,boost:true})
 assert(g.zone==='ring'&&g.deck===0&&g.pitch<-1)
 g.seatChange(true);t(1.4);assert(g.carrier&&!g.walk&&!g.inRanger)
@@ -169,7 +169,7 @@ const drawDeck=deck(new Scene(),{array(){}})
 drawDeck(g)
 assert(g.deckMove)
 g.seatChange(false);t(1.4);t(5,{drive:1});assert(!g.inRanger)
-g.walkPos.z=spokeZ;g.yaw=-Math.PI/2;g.pitch=0
+g.walkPos.z=spokeZ;g.yaw=0;g.pitch=-1.5
 for(let n=0;n<300&&g.zone!=='ring';n++)t(.05,{drive:1,boost:true})
 assert(g.zone==='ring'&&g.deck===0)
 // Back up the ladder to the hub, then aft through the throat into the Ranger.

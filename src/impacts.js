@@ -1,4 +1,5 @@
 import {Vector3,Quaternion,Euler} from 'three'
+import {hull,driveModules,connector,spokeZ} from './layout'
 const vec=(...a)=>new Vector3(...a),spinAxis=vec(0,0,1)
 const safeSpeed=.4
 // How far from the struck point an impact knocks hull pieces off, in meters. The breakup view and
@@ -19,12 +20,11 @@ export const hubVented=g=>{const s=g.sections.E12;return !!s?.area&&s.pressure<6
 // Sample the fore and aft ends, the pressure cabin and both wing roots.
 const modules=[]
 for(let i=0;i<12;i++){
- const drive=[1,5,7,11].includes(i),wide=i%6===0
- const width=drive?11.74:wide?11.68:6.78,tip=drive?5.95:wide?3.84:4.83
- const a=i*Math.PI/6
- modules.push([a,Math.sqrt(1024-width**2/4)-tip,tip,width*.5,3.54],[a+Math.PI/12,25.5,2.3,3.9,2.35])
+ const a=i*Math.PI/6,c=a+Math.PI/12
+ modules.push([a,(hull.inner+hull.outer)/2,(hull.outer-hull.inner)/2,driveModules.includes(i)?hull.driveHalf:hull.half,hull.depth+.3],[c,connector,2.4,3.3,2.35])
+ if(hull.pods.includes(i))modules.push([c,28.3,2.7,1.9,1.9])
 }
-modules.push([0,12.4,10.1,1.78,1.78,1.5],[0,0,3.6,6.1,3.7])
+modules.push([0,(2.3+hull.inner)/2,(hull.inner-2.3)/2,1.95,1.95,spokeZ],[0,0,3.6,6.1,3.7],[0,0,7.6,8.7,3.2,-7.2],[0,-6.6,2.3,1.6,1.6,-1.23])
 const probes=[[0,0,-8.6,1],[0,0,-4,1.8],[0,0,0,2],[0,0,4,1.7],[0,0,8.15,1],[4,0,2,1.4],[-4,0,2,1.4]]
 export function structureHit(g,U){
  if(g.range>46)return
