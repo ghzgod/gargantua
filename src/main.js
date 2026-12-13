@@ -113,8 +113,9 @@ function main(){
   if(k==='KeyX'&&g.carrier&&!$('seatPrompt').hidden){ui.act('stand');return}
   if(k==='KeyX')Array.from($('actions').querySelectorAll('button')).find(b=>b.querySelector('kbd')?.textContent==='X')?.click()
   if(k==='KeyQ')$('actions').querySelector('[data-do="scan"]')?.click()
+  if(k==='KeyU'&&g.linked){$('actions').querySelector('[data-do="undock"]')?.click();return true}
   if(k==='KeyC')ui.act('view'+(g.view%(g.surface?.out||g.eva?3:g.surface?6:8)+1))
-  let a={Digit1:'view1',Digit2:'view2',Digit3:'view3',Digit4:'view4',Digit5:'view5',Digit6:'view6',Digit7:'view7',Digit8:'view8',KeyR:'reset',KeyP:'pause',KeyF:'stand',KeyE:'tars',KeyB:'deck',KeyG:'map',Slash:'help'}[k]
+  let a={Digit1:'view1',Digit2:'view2',Digit3:'view3',Digit4:'view4',Digit5:'view5',Digit6:'view6',Digit7:'view7',Digit8:'view8',KeyR:'reset',KeyP:'pause',KeyF:'stand',KeyE:'tars',KeyG:'map',Slash:'help'}[k]
   if(a)ui.act(a)
  }
  function toggleHud(){
@@ -154,7 +155,7 @@ function main(){
    sound.setTone(ui.state)
    ui.syncSound()
    if(p.hide)toggleHud()
-   if(p.panel&&['damage','settings','credits','pause','map','help','tars','mounts','deck','end'].includes(p.panel))ui.show(p.panel)
+   if(p.panel&&['damage','settings','credits','pause','map','help','tars','mounts','end'].includes(p.panel))ui.show(p.panel)
   }
  })
  function centerHead(){if(g.view===1&&!g.walk)head={yaw:0,pitch:0}}
