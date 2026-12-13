@@ -6,6 +6,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {V} from './render'
+import {hullCeiling} from './hullfit'
 import {paintedMetal} from './surface'
 export const dark=0x1b2029,metal=0x575f6b,white=0xe6e1d6,amber=0xf0993a,black=0x070b12
 const mats=[paintedMetal(),new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false})]
@@ -57,7 +58,7 @@ export function glow(par,x,y,z,w,h,col,op=1){
 // Uploaded obj_1_Ranger2.stl. The print bed's +Y is the nose, +Z is dorsal.
 // Retain the supplied vertices. The extra channels are baked AO and recessed glass.
 export function makeShip(scene){
- let ship=group(scene),body=group(ship),scale=shellScale,ready=false
+ let ship=group(scene),body=group(ship),scale=shellScale,ready=false,out={}
  // keyLight carries the live light colour and strength (relative to the old fixed sun); starlight scales the cool fill.
  let engines=[],light={value:V(-.54,.88,.53).normalize()},lighting={dir:V(-.57,.96,.46).normalize(),keyLight:{value:V(1,.79,.58)},starlight:{value:1},diskWrap:{value:0}}
  const loaded=fetch(asset('ship.bin')).then(r=>r.arrayBuffer()).then(buf=>{
@@ -121,15 +122,42 @@ export function makeShip(scene){
     float lobe=pow(max(0.,dot(refl,sun)),7.)*(frame?.03:.075);
     c+=keyLight*(spec*(frame?.13:.24)+lobe)+edge*(vec3(.061,.074,.09)*starlight+keyLight*.05*(.35+.65*max(dot(n,sun),0.)));
     c*=mix(.12,1.,shade*shade);
-    if(pane>.5)c=vec3(.003,.008,.012)+vec3(.052,.087,.11)*edge+spec*spec*vec3(.52,.67,.95);
-    gl_FragColor=vec4(c,1.);
+    // Window panes are glass: a dark tint with a Fresnel sheen and the light's highlight, the cabin visible behind.
+    float alpha=1.;
+    if(pane>.5){c=vec3(.003,.008,.012)+vec3(.052,.087,.11)*edge+spec*spec*vec3(.52,.67,.95);alpha=clamp(.16+edge*.7+spec*spec,0.,1.);}
+    // Seen from inside, the skin is the cabin's padded lining (film stills 22 and 44): dark quilting lit
+    // by the cabin lamps, and the panes clear enough to fly by.
+    if(!gl_FrontFacing){
+     vec2 q=abs(fract(uv/2.4)-.5);
+     float quilt=1.-.35*smoothstep(.36,.5,max(q.x,q.y));
+     c=vec3(.02,.021,.023)*quilt*(.6+.4*shade);
+     if(pane>.5){c=vec3(.004,.008,.012)+spec*spec*vec3(.4,.5,.7);alpha=.12+spec*spec;}
+    }
+    #ifdef OPAQUE_SHELL
+    if(pane>.5)discard;
+    #else
+    if(pane<.5)discard;
+    #endif
+    gl_FragColor=vec4(c,alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`})
   bufgeo.userData.shell=true
+  mat.defines={OPAQUE_SHELL:''}
   let mesh=new T.Mesh(bufgeo,mat)
   mesh.scale.setScalar(scale);mesh.rotation.x=-Math.PI/2;mesh.position.set(0,-10*scale,8.212+39.69*scale);body.add(mesh)
+  // The same panes drawn again after the opaque pass as glass, over the cabin behind them.
+  const panes=[]
+  for(let i=0;i<values.length/8;i+=3)if(values[i*8+7]>.5)panes.push(i,i+1,i+2)
+  const glassGeo=new T.BufferGeometry()
+  for(const name of ['position','normal','occlusion','glass'])glassGeo.setAttribute(name,bufgeo.getAttribute(name))
+  glassGeo.setIndex(panes)
+  const glass=new T.Mesh(glassGeo,mat.clone());glass.material.defines={};glass.material.transparent=true;glass.material.depthWrite=false
+  glass.material.uniforms=mat.uniforms
+  glass.scale.copy(mesh.scale);glass.rotation.copy(mesh.rotation);glass.position.copy(mesh.position);glass.renderOrder=2;body.add(glass)
   fitWindowTrim(mesh,values)
+  out.ceiling=hullCeiling(values,scale,mesh.position)
+  {const b=batch(group(body));for(const [a,c,d,e] of out.ceiling.skirt)b.patch(0x2b2e33,a,c,d,e);b.finish()}
   ready=true
  })
  let parts=group(body),{box,cyl,tor,finish}=batch(parts)
@@ -242,7 +270,7 @@ export function makeShip(scene){
   for(let i=0;i<3;i++)tor(i?dark:metal,x,-1.52,-pos,5.41-i*1.16,.27,Math.PI/2,0,0,24)
  }
  finish()
- return {ship,body,loaded,lighting,ready:()=>ready,update(t,thrust,turn,stretch,surface,position,translation,gap=Infinity,vertical=0,precision=false){
+ return Object.assign(out,{ship,body,loaded,lighting,ready:()=>ready,update(t,thrust,turn,stretch,surface,position,translation,gap=Infinity,vertical=0,precision=false){
   const lift=Math.sqrt(vertical)
   for(const column of liftPlumes){
    column.visible=lift>.001
@@ -277,7 +305,7 @@ export function makeShip(scene){
    else s.material.opacity=power*(.98+Math.sin(42*t)*.045)
   }
   jets(t,turn,translation,0,precision)
- }}
+ }})
 }
 export function makeStation(scene){
  let station=group(scene),{box,cyl,tor,rod,add,finish}=batch(station)

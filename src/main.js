@@ -52,7 +52,8 @@ function main(){
  const damageView=breakup(scene)
  let av=instruments(),model=makeShip(scene),station=makeStation(scene),updateWorld=worlds(scene),interior=cabin(scene,av),updateDeck=deck(scene,av)
  // ?debug exposes live state for headless checks.
- if(new URLSearchParams(location.search).has('debug'))globalThis.__game={g,camera,model,station,sound,view}
+ model.loaded.then(()=>interior.fit(model.ceiling))
+ if(new URLSearchParams(location.search).has('debug'))globalThis.__game={g,camera,model,station,sound,view,interior,T}
  model.loaded.catch(e=>{console.error(e);let boot=$('boot');if(boot)boot.innerHTML='<b>GARGANTUA</b><div>Ranger data unavailable. Reload the page to retry.</div>'})
  // The sky is drawn in a separate pass. This depth occluder stops
  // foreground scene geometry on the far side from leaking through it.
@@ -254,13 +255,15 @@ function main(){
   else if(ground&&(!g.entry||g.entry.alt>6800))ground.release()
   station.userData.actuate(g)
   model.ship.position.copy(g.pos).multiplyScalar(U);model.ship.quaternion.copy(g.q)
-  model.ship.visible=g.view!==1;station.visible=(g.sol===g.stationSol||g.carrier)&&!(g.view===1&&g.linked&&!g.inRanger)
+  // One Ranger in every view: the hull and the cabin inside it are both drawn, from the pilot seat and from outside.
+  model.ship.visible=true;station.visible=(g.sol===g.stationSol||g.carrier)&&!(g.view===1&&g.linked&&!g.inRanger)
   station.position.copy(g.body[1]).multiplyScalar(U);station.quaternion.copy(g.stationQ)
   if(g.carrier||g.docked){
    if(g.carrier)station.position.copy(g.pos).multiplyScalar(U)
    model.ship.position.copy(station.position).add(V(0,0,contactRange).applyQuaternion(g.mount))
    model.ship.quaternion.copy(g.stationQ).multiply(euler(0,Math.PI,0))
   }
+  g.cabinInView=camera.position.distanceTo(model.ship.position)<160
   interior.update(g,sound,dt)
   let free=g.view===3
   // The free camera rides along with the ship's orbit; its own thrust moves it relative to that frame.
@@ -401,9 +404,10 @@ function main(){
   camera.updateMatrixWorld()
   roll+=(-.057+g.omega.y*.44-roll)*(1-Math.exp(-dt*3.1))
   const drift=g.docked||g.carrier?0:T.MathUtils.smoothstep(g.range,50,100)
-  if(g.view>=4)model.body.rotation.set(0,0,0)
+  if(g.view>=4||g.view===1)model.body.rotation.set(0,0,0)
   else model.body.rotation.set(drift*(-.023+g.omega.x*.22),0,drift*roll)
   model.update(g.t,exhaust(g),g.carrier||g.docked||g.seal||g.fall||g.eva?null:g.omega,1,null,null,g.translation,g.carrier||g.docked||g.seal?0:g.range-contactRange,g.liftPower,g.precision)
+  interior.follow(model.body)
   if(cockpit)av.update(g)
   updateDeck(g)
   damageView(g,model.ship,station,camera,model.ready())
