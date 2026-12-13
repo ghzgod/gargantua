@@ -37,13 +37,14 @@ export function exhaust(g){
 
 // Both flight decks, the HUD and telemetry read the same actuator outputs.
 export function propulsion(g){
- const main=g.precision?0:g.thrust
- const jets=Math.max(Math.abs(g.translation.x),Math.abs(g.translation.y),g.precision?Math.abs(g.translation.z):0)
+ const secured=g.docked||g.seal
+ const main=secured||g.precision?0:g.thrust
+ const jets=secured?0:Math.max(Math.abs(g.translation.x),Math.abs(g.translation.y),g.precision?Math.abs(g.translation.z):0)
  const rcs=jets>.0005&&Math.abs(main)<.0005
  const activity=rcs?jets:Math.abs(main)
  const label=rcs?'RCS':main<-.0005?'Reverse':'Thrust'
  const percent=(activity>.0005&&activity<.01?(activity*100).toFixed(1):Math.round(activity*100))+'%'
  return {main,jets,rcs,activity,label,percent}
 }
-export const relativeSpeed=g=>!!(g.sol||g.gateZone||g.auto?.legs||g.docked||
- (!g.auto&&!g.carrier&&g.sol===g.stationSol&&(g.range<125||g.interrupted?.id===1)))
+export const relativeSpeed=g=>!g.auto?.curve&&!!(g.sol||g.gateZone||g.auto?.legs||g.docked||
+ (!g.auto&&!g.carrier&&g.sol===g.stationSol&&(g.range<4000||g.interrupted?.id===1)))

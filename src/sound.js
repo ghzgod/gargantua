@@ -3,7 +3,7 @@ import {asset} from './assets'
 import lines from './dialogue.json'
 import {toneOf,pick as pickLine} from './lines'
 import {clamp} from './render'
-import {voiceChain} from './voiceChain'
+import {voiceChain,TARS_FX} from './voiceChain'
 import {createScore} from './score'
 export function audio(){
  let s={volume:.54,music:.38,musicCredit:'',muted:false,ready:false,caption:'',level:0,failed:false}
@@ -15,14 +15,10 @@ export function audio(){
  const URGENT=['warn','deep','isco','noreturn','fall','stress','fast','fail','backnow','wave','missed','hotentry']
  const CACHE=40
  let voiceTone=toneOf(),ext=globalThis.gargantuaFiles?['m4a','webm']:['webm','m4a'],clips=new Map(),inflight=new Map(),pinned=new Set()
- // Short, literal reports over the radio. Reserve banter for conversation.
- const calls={auto:'ap_engage_ds',dock:'dk_capture_1_d',undock:'dk_undock_0_d',near:'dk_approach_1_d',
-  stress:'wn_stretch_ds_0',fall:'wn_horizon_ds_1',isco:'wn_unsafe_ds_1',noreturn:'wn_noreturn_ds_0'}
- const report=k=>lines[k]?.find(e=>e.id===calls[k])||lines[k]?.[0]
- const last={}
+ const report=(k,id)=>pickLine(lines[k],voiceTone,id)
  function remember(id,buffer){
   clips.delete(id);clips.set(id,buffer)
-  for(const old of [...clips.keys()]){
+  for(const old of clips.keys()){
    if(clips.size<=CACHE+pinned.size)break
    if(!pinned.has(old))clips.delete(old)
   }
@@ -31,7 +27,7 @@ export function audio(){
   if(clips.has(id)){const b=clips.get(id);clips.delete(id);clips.set(id,b);return Promise.resolve(b)}
   if(inflight.has(id))return inflight.get(id)
   const job=(async()=>{
-   for(const e of [...ext]){
+   for(const e of ext){
     try{
      const response=await fetch(asset('voice/'+id+'.'+e))
      if(!response.ok)continue
@@ -71,7 +67,10 @@ export function audio(){
    if(mine!==token||!ac||performance.now()>=until)return
    if(voice)voice.stop()
    voice=ac.createBufferSource();voice.buffer=buffer;voice.connect(ana)
-   voice.start()
+   // Duration is in source seconds. Cut transfer and boost reports in
+   // the quiet gap after their first sentence, in either audio format.
+   voice.playbackRate.value=TARS_FX.rate
+   voice.start(0,0,line.dur)
    // Spoken once: an audio resume after a tab switch must not say it again.
    if(chosen===line)chosen=null
   },()=>{})
@@ -124,18 +123,13 @@ export function audio(){
  s.pause=flag=>{if(!ac)return;halted=!!flag;if(flag){ac.suspend();cur?.el.pause()}else{ac.resume();cur?.el.play().catch(()=>{})}}
  let automatic=false
  s.say=(k,auto=false,only)=>{
-  automatic=auto
-  const entries=lines[k]
-  if(!entries)return
-  // Use a consistent callout for each flight event. Only requested replies vary.
-  const line=auto?report(k):only&&entries.find(e=>e.id===only)||pickLine(entries,voiceTone,last[k])
+  const line=report(k,only)
   if(!line)return
-  last[k]=line.id;chosen=line
-  until=performance.now()+Math.max(2400,(line.dur+.5)*1000)
+  automatic=auto;chosen=line
+  until=performance.now()+Math.max(2400,(line.dur/TARS_FX.rate+.5)*1000)
   s.caption=line.text;queue=k
   if(voice){voice.stop();voice=null}
   token++
-  if(s.ready&&(k==='dock'||k==='win'))s.clunk()
   play()
  }
  s.clunk=(x=0)=>{
@@ -144,6 +138,30 @@ export function audio(){
   let g=gain(.22,p),now=ac.currentTime
   for(let f of [73,129,310,978]){let o=tone(f,g,f===73?'triangle':'sine');o.frequency.exponentialRampToValueAtTime(f*.43,now+.22);o.stop(now+.31)}
   g.gain.exponentialRampToValueAtTime(.0001,now+.28)
+ }
+ // Conducted vibration from the collar. A short strike excites several
+ // fixed hull modes, followed by a smaller rebound inside the ratchet.
+ function catchArm(index,weight=1){
+  const out=ac.createStereoPanner()
+  out.pan.value=Math.sin(index*Math.PI/3+.43)*.56;out.connect(master)
+  const now=ac.currentTime,variation=1+.016*Math.sin(7*index)
+  const strike=(delay,level)=>{
+   const t=now+delay
+   for(const [hz,amp,decay] of [[56,.14,.53],[103,.085,.29],[189,.05,.22],[428,.025,.13],[913,.009,.08]]){
+    const env=gain(0,out),mode=ac.createOscillator()
+    mode.frequency.value=hz*variation
+    env.gain.setValueAtTime(0,t)
+    env.gain.linearRampToValueAtTime(amp*level,t+.004)
+    env.gain.exponentialRampToValueAtTime(.00001,t+decay)
+    mode.connect(env);mode.start(t);mode.stop(t+decay)
+   }
+   const env=gain(0,out),src=ac.createBufferSource()
+   src.buffer=texture;src.connect(filter(1700*variation,1.3,'bandpass',env))
+   env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(.19*level,t+.002)
+   env.gain.exponentialRampToValueAtTime(.00001,t+.084)
+   src.start(t,.12*index);src.stop(t+.09)
+  }
+  strike(0,weight);strike(.043+.012*variation,.33*weight)
  }
  // Short filtered transients for spray, snow crust, grit, hatches and impact.
  function burst(freq,level,duration,panX=0){
@@ -266,7 +284,7 @@ export function audio(){
  let impactEvent=null
  s.update=(g,panX=0)=>{
   if(automatic&&queue&&!reportable(g,queue)){
-   queue=null;until=0;token++;s.caption='';if(voice){voice.stop();voice=null}
+   chosen=queue=null;until=0;token++;s.caption='';if(voice){voice.stop();voice=null}
   }
   if(performance.now()>until)s.caption=''
   if(!ac)return
@@ -297,12 +315,18 @@ export function audio(){
    roar.gain.setTargetAtTime(v*.66,t,.13)
    low.gain.setTargetAtTime(v*.044,t,.1)
   }
-  const next=g.seal?1+Math.min(6,Math.floor(g.seal*2))+(g.seal>=6?1:0)+(g.seal>=8?1:0):0
-  if(next!==latch&&next){
-   if(next===9)burst(2350,.12,1.5)
-   else {burst(next===8?125:480,.34,.3);s.clunk(next%2?.42:-.42)}
+  // Follow the same six arm stops and seal travel as the station model.
+  // Time compression can skip stops. Only sound the latest contact.
+  const sec=g.seal
+  if(sec>0){
+   if(!latch){burst(104,.9,.76);catchArm(0,1.15)}
+   const hook=Math.min(5,Math.floor((sec-.62)*2))
+   if(hook>=0&&latch<.62+.5*hook)catchArm(hook,.74+.03*hook)
+   if(latch<3.4&&sec>=3.4){burst(610,.18,2.9);burst(165,.34,3.2)}
+   if(latch<6.6&&sec>=6.6){catchArm(6,1.48);burst(108,1,.81)}
+   if(latch<8&&sec>=8)burst(1880,.105,2.6)
   }
-  latch=next
+  latch=sec
   master.gain.setTargetAtTime(s.muted?0:s.volume,t,.04)
   motor.gain.setTargetAtTime((g.view===1||g.surface)?g.spool*.011+Math.max(Math.abs(g.thrust),g.liftPower)*.64:0,t,.15)
 

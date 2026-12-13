@@ -19,8 +19,8 @@ export function slewFraction(t,angle){
  const done=t<ramp?.5*flipAccel*t*t:t>T-ramp?angle-.5*flipAccel*(T-t)**2:.5*peak*ramp+peak*(t-ramp)
  return angle>0?done/angle:1
 }
-export const fuelPerDeltaV=.24,hotelLoad=.00018
-export const dockCost=a=>a.legs.reduce((sum,l)=>sum+Math.abs(l.rate1-l.rate0)*fuelPerDeltaV+l.seconds*hotelLoad,.12)
+export const fuelPerDeltaV=.24,spoolRate=6
+export const dockCost=a=>a.legs.reduce((sum,l)=>sum+Math.abs(l.rate1-l.rate0)*fuelPerDeltaV,.12)
 export function rendezvous(from,target,axis,scale,manual=false,velocity=null,attitude=null,fuel=100){
  let start=from.clone(),legs=[],duration=0,cruise=null
  const entryVelocity=velocity?.clone()||from.clone().setScalar(0)
@@ -86,6 +86,25 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
  const budget=Math.max(0,fuel-dockCost({legs})-1.6)
  const accel=portDrive(scale,true)
  const initial=inbound?speed:0
+ // Integrate the same exponential throttle rise as portMotion. Cut the
+ // main engine at cruise speed, then cover the remaining distance by inertia.
+ function burnAndCoast(point,top,to){
+  if(top>initial){
+   const impulse=(top-initial)/accel
+   let low=impulse,high=impulse+1/spoolRate
+   for(let i=0;i<36;i++){
+    const t=(low+high)/2
+    if(t+Math.expm1(-spoolRate*t)/spoolRate<impulse)low=t
+    else high=t
+   }
+   const seconds=high,length=initial*seconds+accel*(.5*seconds**2-impulse/spoolRate)
+   const end=point(length)
+   legs.push({start,end,length,time:duration,seconds,rate0:initial,rate1:top,
+    ramp:accel,drive:1,boost:true,label:'Main burn'})
+   duration+=seconds;start=end
+  }
+  leg(point(to),top,top,'Coasting',{drive:0,coast:true})
+ }
  const cap=Math.min(speedLimit*scale,Math.sqrt(length*accel+initial**2),budget/(2*fuelPerDeltaV)+initial/2)
  // Starting on short final with the nose still toward the hub also calls
  // for a pitch-over. A ship already backing in just trims on the jets.
@@ -101,14 +120,11 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
   // Intersect the actual approach line with the 100 m sphere around the
   // receiver. On short runs reserve some distance for a nose-first burn.
   const axial=-align*dir.dot(axis),radius=100+contactRange
-  const left=Math.min(inbound?length:length*.88,Math.sqrt(radius**2-align**2+axial**2)-axial)
+  const left=Math.min(inbound&&initial>12?length:length*.88,Math.sqrt(radius**2-align**2+axial**2)-axial)
   const straight=length-left
-  // Leave two seconds for the main engine to spool down. Its 6/s response
-  // costs top/6 meters on acceleration and adds entry/6 on the final pulse.
-  const top=Math.max(initial,Math.min(cap,Math.sqrt(initial**2+2*straight*accel+(2*accel)**2)-2*accel))
-  const run=.5*(top*top-initial*initial)/accel
-  if(run>.00001)pulse(point(run),initial,top,1,'Main burn')
-  pulse(point(straight+(top-initial)/6),top,top,0,'Coasting')
+  // Reserve two seconds of unpowered flight before pitching over.
+  const top=Math.max(initial,Math.min(cap,Math.sqrt(initial**2+2*(straight-initial/spoolRate)*accel+(2*accel)**2)-2*accel))
+  burnAndCoast(point,top,straight)
   const flipStart=duration,flipSeconds=5.6,brakeSeconds=1.5
   // The pilot's velocity brake works while pitching. Solve its cutoff
   // speed so the full flip, coast and aft burn finish at stand-off.
@@ -144,10 +160,12 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
   const entry=Math.min(cap*.9,.75*length/coast,(manual?23:50-align)/(coast-lead+brakeSeconds/2+1/6))
   const flipRun=entry*coast,stop=entry*brakeSeconds/2
   const available=length-flipRun-stop
-  // Both thrust directions have the same spool time, so their distance
-  // errors cancel after settling. Leave a coast between the two pulses.
-  const top=Math.min(cap,.94*Math.sqrt((2*available+entry*entry/reverse)/(1/accel+1/reverse)))
-  const run=.5*top*top/accel,slow=.5*(top*top-entry*entry)/reverse
+  // Fit both ramps and a short coast even on a short manual handoff.
+  // The first moment of the rising thrust costs at most a / (2 k²).
+  const inverse=1/accel+1/reverse,lag=1/spoolRate+.2
+  const room=2*available+entry**2/reverse-accel/spoolRate**2
+  const top=Math.min(cap,(Math.sqrt(lag**2+inverse*room)-lag)/inverse)
+  const slow=.5*(top*top-entry*entry)/reverse
   const p=start.clone(),dir=end.clone().sub(p).normalize()
   const point=d=>p.clone().addScaledVector(dir,d/scale)
   const turnStart=duration
@@ -155,8 +173,9 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
   const pointing=current?attitude.clone().setFromUnitVectors(current,dir).multiply(attitude):null
   const turnSeconds=current?Math.max(1.5,.5+slewTime(current.angleTo(dir))):21
   wait(turnSeconds,'Aligning for burn')
-  pulse(point(run),0,top,1,'Main burn')
-  pulse(point(available-slow),top,top,0,'Coasting')
+  burnAndCoast(point,top,available-slow-top/spoolRate)
+  // The reference is ahead of the ship until the opposing burns settle.
+  start=point(available-slow)
   pulse(point(available),top,entry,-reverse/accel,'Slowing for flip')
   const flipStart=duration+lead
   pulse(point(length-stop),entry,entry,0,'Flipping')
@@ -195,12 +214,14 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
 }
 export function approach(a){
  const leg=a.legs.find(l=>a.elapsed<=l.time+l.seconds+1e-8)||a.legs.at(-1)
- a.drive=leg?.drive;a.brake=!!leg?.brake;a.boost=!!leg?.boost
+ a.drive=leg?.drive;a.brake=!!leg?.brake;a.boost=!!leg?.boost;a.coast=!!leg?.coast
  if(!leg)return a.from
  const t=Math.min(leg.seconds,Math.max(0,a.elapsed-leg.time))
- const v=leg.damping?leg.rate0*Math.exp(-brakeRate*t):leg.rate0+(leg.rate1-leg.rate0)*t/leg.seconds
+ const impulse=leg.ramp?t+Math.expm1(-spoolRate*t)/spoolRate:0
+ const v=leg.ramp?leg.rate0+leg.ramp*impulse:leg.damping?leg.rate0*Math.exp(-brakeRate*t):leg.rate0+(leg.rate1-leg.rate0)*t/leg.seconds
  a.stage=leg.label;a.rate=v;a.force=leg.accel;a.velocity=leg.end.clone().sub(leg.start).setLength(v)
  if(!leg.length)return leg.start.clone()
+ if(leg.ramp)return leg.start.clone().lerp(leg.end,(leg.rate0*t+leg.ramp*(.5*t*t-impulse/spoolRate))/leg.length)
  if(leg.damping)return leg.start.clone().lerp(leg.end,(leg.rate0-v)/(leg.rate0-leg.rate1))
  return leg.start.clone().lerp(leg.end,(leg.rate0+v)*t*.5/leg.length)
 }

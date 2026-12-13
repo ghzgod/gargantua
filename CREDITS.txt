@@ -432,7 +432,11 @@ SOFTWARE.
 Solar System planet, ring and cloud textures
 Solar System Scope, https://www.solarsystemscope.com/textures/
 Creative Commons Attribution 4.0 https://creativecommons.org/licenses/by/4.0/
-2K maps and rings via https://github.com/SoumyaEXE/3d-Solar-System-ThreeJS/tree/main/public/textures
+Saturn cloud map (4096 by 2048) https://www.solarsystemscope.com/textures/download/8k_saturn.jpg
+Saturn ring profile (8192 by 500) https://www.solarsystemscope.com/textures/download/8k_saturn_ring_alpha.png
+Ring radii and gaps https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html
+Cassini color and shadow reference https://science.nasa.gov/resource/colorful-threads-and-shadows/
+Other planet maps via https://github.com/SoumyaEXE/3d-Solar-System-ThreeJS/tree/main/public/textures
 Cloud and night layers via https://github.com/GemB1123/gemb-planet-textures
 Maps are lit and composited in real time. Colors, clouds and shadows are illustrative.
 

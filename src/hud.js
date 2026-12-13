@@ -6,10 +6,11 @@ import {atPilotSeat} from './airlock'
 import {withinReach} from './companion'
 import {engineLabel,propulsion,relativeSpeed} from './power'
 import {atPort,sampleRange,risk,onHull} from './landing'
+import {solarPlan} from './solar'
 import {eta} from './transfers'
 import {rooms,placeName} from './layout'
 import {icon} from './icons'
-import {solarNames,destinations,secs,earthTime,localHour,orbital,U,lostHold} from './flight'
+import {solarNames,destinations,secs,earthTime,localHour,U,lostHold,timeFactors} from './flight'
 import {horizon,clamp,V} from './render'
 import * as T from 'three'
 export function sectionName(id){
@@ -58,8 +59,9 @@ export function setup(){
  </div>
  </div>
  <div id="warp" hidden>
+  <button id="cameraRate" data-do="cameraRate" title="Tap Shift to cycle speed. Hold Shift to boost." hidden>${icon('speed',17)}<span>Free look</span><b id="rateValue"></b></button>
   <button id="timeToggle" aria-label="Time speed" aria-controls="timeChoices" aria-expanded="false">${icon('time',17)}<span id="timeValue">1×</span>${icon('down',14)}</button>
-  <div id="timeChoices" hidden>${[1,2,4,8,16].map(k=>btn('warp'+k,k+'×','Set speed to '+k+'×')).join('')}</div>
+  <div id="timeChoices" hidden>${timeFactors.map(k=>btn('warp'+k,k+'×','Set speed to '+k+'×')).join('')}</div>
  </div>
  <button id="engineControl" hidden data-do="engine"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v10M6.5 5.7a9 9 0 1 0 11 0"/></svg><span></span><kbd>I</kbd></button>
  <button id="dockCam" data-do="view7" hidden>Dock cam <kbd>7</kbd></button>
@@ -86,7 +88,8 @@ export function setup(){
  <div id="subtitle"></div>
  <footer>
  ${btn('tars','<span class="vox">'+icon('wave',23)+'</span><span>TARS</span><i></i>'+key('E'),'Talk to TARS (E)','tars')}
- <div class="legend">${keys('W S','Thrust')+keys('A D','Roll')+keys('← ↑ ↓ →','Steer')+keys('Shift','Boost')+keys('Space','Brake')}</div>
+ <div id="flightKeys" class="legend">${keys('W S','Thrust')+keys('A D','Roll')+keys('← ↑ ↓ →','Steer')+keys('Shift','Boost')+keys('Space','Brake')}</div>
+ <div id="cameraKeys" class="legend" hidden>${keys('W A S D','Move')+keys('Shift','Speed')+keys('Drag','Look')}</div>
  ${btn('map',icon('orbit',21)+'<span class="fullMap">System map</span><span class="smallMap">Map</span>'+key('G'),'Open system map (G)','map')}
  </footer>
 `
@@ -139,13 +142,14 @@ function manualPrompt(g){
  el.classList.toggle('folded',!!req.folded)
  if(req===lastReq&&g.t<estimateAt)return
  lastReq=req;estimateAt=g.t+3
- const name=req.type==='tour'?'scenic orbit':destinations[req.id][0]
+ const name=req.type==='solar'?solarName(req.destination):req.type==='tour'?'scenic orbit':destinations[req.id][0]
  put('courseName','TARS · '+name+'?')
- const plan=req.type==='fly'&&req.id!==1?g.plan(req.id,req.via):null
- put('courseEstimate',plan?eta(plan.duration+plan.dockingTime)+(g.realisticFuel?' · '+(plan.cost+.04*plan.rangerCost).toFixed(2)+' t':''):'Manual control')
+ const plan=req.type==='solar'?solarPlan(g,req.destination):(req.type==='fly'||req.type==='cross')&&req.id!==1?g.plan(req.id,req.via):null
+ put('courseEstimate',plan?.solar?eta(plan.duration):plan?eta(plan.duration+plan.dockingTime)+(g.realisticFuel?' · '+(plan.cost+.04*plan.rangerCost).toFixed(2)+' t':''):'Manual control')
 }
+const solarName=i=>solarNames[i]||(i===8?'Wormhole':'Endurance')
 export function updateHud(g,camera,sound){
- let {speed,period}=orbital(g.r,g.spin),st=g.arrival
+ const st=g.arrival
  document.querySelectorAll('.camera').forEach((el,i)=>{
   el.classList.toggle('active',i===3?g.view>=4:g.view===i+1)
   if(i===3){el.hidden=!!g.surface?.out;const span=el.querySelector('span'),txt=mountName(g)||'Mounts';if(span.textContent!==txt)span.textContent=txt}
@@ -163,17 +167,27 @@ export function updateHud(g,camera,sound){
   const label=line+'   ›'
   if(report.textContent!==label)report.textContent=label
  }
- const relative=relativeSpeed(g)
- // Inside the horizon no observer can hold still, so speed is shown as the light speed reached at the crossing.
- put('speedLabel',g.fall?'Infall':relative?'Relative':'Velocity')
- put('speedUnit',relative&&!g.fall?'m/s':'km/s')
- put('speed',g.fall?'299,792':relative?(g.docked?0:g.vel.length()*U).toFixed(2):g.auto?.curve&&g.speed<10?g.speed.toFixed(3):Math.round(g.speed).toLocaleString('en-US'))
+ const free=g.freeCamera
+ $('flightKeys').hidden=free
+ $('cameraKeys').hidden=!free
+ if(free){
+  const km=g.freeSpeed>=1000,rate=km?g.freeSpeed/1000:g.freeSpeed
+  put('speedLabel','Camera speed')
+  put('speedUnit',km?'km/s':'m/s')
+  put('speed',String(+rate.toFixed(rate>=100?0:rate>=10?1:2)))
+ }else{
+  const relative=relativeSpeed(g)
+  // Inside the horizon no observer can hold still, so speed is shown as the light speed reached at the crossing.
+  put('speedLabel',g.fall?'Infall':relative?'Relative':g.auto?.curve?'Velocity':'Orbital speed')
+  put('speedUnit',relative&&!g.fall?'m/s':'km/s')
+  put('speed',g.fall?'299,792':relative?(g.docked?0:g.vel.length()*U).toFixed(2):g.auto?.curve&&g.speed<10?g.speed.toFixed(3):Math.round(g.speed).toLocaleString('en-US'))
+ }
  put('fuel',g.realisticFuel?Math.ceil(g.carrier?g.endFuel:g.fuel):'∞')
  put('fuelUnit',g.realisticFuel?'%':'')
  const {rcs,activity,label,percent}=propulsion(g)
  const drifting=g.auto?.legs&&activity<.0005&&g.vel.length()*U>.02
- const liveLabel=g.liftAxis&&g.liftPower&&!activity?'Lift':drifting?'Coasting':g.auto?.boost&&label==='Thrust'&&activity>.01?'Boost':label
- put('propulsionLabel',liveLabel)
+ const liveLabel=g.liftAxis&&g.liftPower&&!activity?'Lift':drifting?'Coasting':(g.auto?g.auto.boost:g.boosting)&&label==='Thrust'&&activity>.01?'Boost':label
+ put('propulsionLabel',free&&g.carrier&&liveLabel==='Thrust'?'Endurance':liveLabel)
  put('thrust',liveLabel==='Lift'?Math.round(100*g.liftPower)+'%':percent)
  $('burn').style.width=(liveLabel==='Lift'?g.liftPower:activity)*100+'%'
  put('shiptime',secs(g.local));put('earth',earthTime(g.far));put('dilation',(g.rate>=100?Math.round(g.rate).toLocaleString('en-US'):g.rate.toFixed(3))+'×')
@@ -184,7 +198,7 @@ export function updateHud(g,camera,sound){
  let dist=(g.r-horizon(g.spin))*147.66
  put('class',g.carrier?(g.walk?placeName(g):'Ranger secured · '+Math.abs((g.stationSpin-g.omega.z)*60/(2*Math.PI)).toFixed(2)+' rpm'):g.sol?'Solar system':g.docked?'Endurance station':g.auto?.legs?'Hub approach':st?destinations[st][1]:g.fall?'Inside the event horizon':(dist>1000?(dist/1000).toFixed(2)+'B':Math.max(0,dist).toFixed(1)+'M')+' km to horizon')
  let p=g.body[1].clone().multiplyScalar(U).project(camera)
- $('marker').hidden=(st>=2&&st<=4)||g.view===1||!!g.auto||g.carrier||g.sol!==g.stationSol||g.docked||g.fall>0||g.range<120||p.z<0||p.z>1||Math.abs(p.x)>.91||Math.abs(p.y)>.68||g.range>3700
+ $('marker').hidden=(st>=2&&st<=4)||g.view===1||!!g.auto||g.carrier||g.sol!==g.stationSol||g.docked||g.fall>0||g.range<120||p.z<0||p.z>1||Math.abs(p.x)>.91||Math.abs(p.y)>.68||p.y<-.42&&Math.abs(p.x)>.43||g.range>3700
  $('marker').style.left=((p.x+1)*50)+'%';$('marker').style.top=((1-p.y)*50)+'%'
  put('range',g.range>1000?(g.range/1000).toFixed(1)+' km':Math.round(g.range)+' m')
  let n=g.alarm||(g.t<g.until?g.notification:'')
@@ -248,21 +262,25 @@ export function updateHud(g,camera,sound){
   const power=rcs?percent+' RCS':activity<.0005?'':percent+(label==='Reverse'?' reverse':d.boost?' boost':' thrust')
   const velocity=gap<5?Math.round(g.closing*100)+' cm/s':(g.vel.length()*U).toFixed(2)+' m/s'
   const detail=d.spinLocked||d.stage==='Matching spin'?['Roll Δ '+g.phase.toFixed(1)+'°','Spin Δ '+g.spinError.toFixed(1)+'°/s']:
-   coast&&brakeLeg?['Peak '+Math.round(100*d.peakThrust)+'%','Brake in '+eta(brakeLeg.time-d.elapsed)]:
+   coast&&brakeLeg?['Thrust 0%','Brake in '+eta(brakeLeg.time-d.elapsed)]:
    ['Offset '+g.offset.toFixed(1)+' m','Aim '+g.alignment.toFixed(1)+'°']
   const rows=[['TARS · '+(d.stage||'Rendezvous'),power],[distance+' to port',velocity],detail,['Remaining',eta(d.duration-d.elapsed)]]
   a='<div class="guidance docking">'+rows.map(([left,right])=>'<div><span>'+left+'</span><span>'+right+'</span></div>').join('')+'</div>'+ap()
  }
  if(g.auto?.curve){
   let trip=g.auto
-  a='<div class="guidance">'+(trip.via?(trip.passed?'Flyby complete':'Flyby · '+destinations[trip.via][0])+'<br>':'')+'Endurance · '+(trip.braking?'BRAKING':'ACCELERATING')+' · 2g<br>'+eta(trip.duration-trip.elapsed)+' to arrival</div>'+btn('sleep','Crew sleep')+ap()
+  if(trip.solar){put('name',solarName(trip.destination));put('class','Solar System · Transfer')}
+  a='<div class="guidance">'+(trip.via?(trip.passed?'Flyby complete':'Flyby · '+destinations[trip.via][0])+'<br>':'')+(g.carrier?'Endurance':'Ranger')+' · '+(trip.braking?'Braking':'Accelerating')+' · '+(g.carrier?2:1)+'g<br>'+eta(trip.duration-trip.elapsed)+' to arrival</div>'+btn('sleep','Crew sleep')+ap()
  }
  if(!g.surface&&!g.fall&&!g.carrier&&!g.docked&&!g.entry&&!g.walk&&!g.auto&&!g.seal&&!g.guided){
   if(g.engine==='start'||g.engine==='stop')a='<div class="guidance">'+engineLabel(g)+' · '+Math.round(g.spool*100)+'%</div>'
 
  }
- $('warp').hidden=!g.auto||g.auto.type==='dive'||!!g.seal
- if($('warp').hidden){
+ $('warp').hidden=!free&&(!g.auto||g.auto.type==='dive'||!!g.seal)
+ $('timeToggle').hidden=free
+ $('cameraRate').hidden=!free
+ if(free)put('rateValue',g.travelSpeed>=1000?g.travelSpeed/1000+' km/s':g.travelSpeed+' m/s')
+ if(free||$('warp').hidden){
   if(!$('timeChoices').hidden){$('timeChoices').hidden=true;$('timeToggle').setAttribute('aria-expanded','false')}
  }else{
   put('timeValue',g.warp+'×')
@@ -280,7 +298,7 @@ export function updateHud(g,camera,sound){
  let s=g.surface
  const engine=$('engineControl'),offline=g.engine==='off'
  const idle=s?s.phase==='landed'&&!s.launchQueued&&!s.out&&!s.hatch&&!s.impact&&(!s.flood||s.flood==='ready'):!g.fall&&!g.carrier&&!g.docked&&!g.entry&&!g.walk&&!g.auto&&!g.seal&&!g.guided
- engine.hidden=!idle||!(offline||g.engine==='ready')
+ engine.hidden=free||g.scope>=0||!idle||!(offline||g.engine==='ready')
  if(!engine.hidden){
   engine.classList.toggle('offline',offline)
   const text=offline?'Start engines':'Shut down engines'
@@ -394,25 +412,30 @@ export function updateHud(g,camera,sound){
    put('class',g.inRanger?(g.walkPos.z>3.3?g.openPort>.99?'Transfer passage':'Airlock · Hatch sealed':'Flight deck'):placeName(g))
   }
  }
- if((g.arrival===5||g.sol||g.gateZone)&&!g.docked&&!g.seal&&!g.walk&&(!g.auto||g.auto.type==='passage')){
+ const byGate=g.sol?g.arrival===5&&g.solarBody<0:g.gateZone||g.arrival===5
+ if((byGate||g.auto?.type==='passage')&&!g.docked&&!g.seal&&!g.walk&&(!g.auto||g.auto.type==='passage')){
   const away=g.pos.distanceTo(g.body[5])*U-1000
   put('name',g.sol?'Saturn':'Wormhole')
   put('class',g.sol?'Solar System · Outer rings':'Passage to Saturn')
   const d=away>1000?(away/1000).toFixed(2)+' km':Math.max(0,Math.round(away))+' m'
   a='<div class="guidance">'+(g.auto?'TARS · '+g.auto.stage:'Wormhole · '+d+' to surface')+'<br>'+(g.auto?d+' · ':'')+(g.vel.length()*U).toFixed(1)+' m/s</div>'
    +(g.auto?ap():btn('transit',(g.sol?'TARS · Fly back':'TARS · Fly through')+' '+key('X')))
-  if(g.sol&&!g.auto)a+=btn('solMap','Planet telescope')
-  else if(!g.auto&&!g.scans.includes(5))a+=btn('scan',g.scan?'Scanning '+Math.floor(g.scan/3*100)+'%':'Scan wormhole '+key('Q'))
+  if(!g.sol&&!g.auto&&!g.scans.includes(5))a+=btn('scan',g.scan?'Scanning '+Math.floor(g.scan/3*100)+'%':'Scan wormhole '+key('Q'))
   if(g.carrier&&!g.auto)a+=btn('undock','Undock Ranger '+key('U'))
   if(!g.auto&&g.view===1&&!g.aboardWalk)a+=btn('stand','Leave seat '+key('F'))
-  if(g.scope>=0){
-   put('name',solarNames[g.scope]);put('class','Telescope · Drag to rotate')
-   a=btn('solMap','Choose planet')+btn('scopeOff','Exit telescope')
-  }
+ }
+ if(g.sol&&!g.auto&&!g.walk&&!g.docked&&!g.seal&&(g.solarBody>=0||g.arrival!==5)){
+  put('name',solarNames[g.solarBody]||'Solar System');put('class',g.carrier?'Endurance':'Ranger')
+  if(g.carrier)a=btn('undock','Undock Ranger '+key('U'))
+ }
+ if(g.sol&&g.scope>=0){
+  put('name',solarNames[g.scope]);put('class','Telescope · '+new Date().toISOString().slice(11,19)+' UTC')
+  $('marker').hidden=$('dockCam').hidden=$('leaveSeat').hidden=true
+  a=btn('scopeOff','Exit telescope')+(g.auto?ap():'')
  }
  if(g.eva){
   put('status','Hull breach');put('name','Emergency EVA');put('class','Free drift · Arrows to look')
-  put('speedLabel','Drift');put('speedUnit','m/s');put('speed',g.eva.drift.length().toFixed(2))
+  if(!free){put('speedLabel','Drift');put('speedUnit','m/s');put('speed',g.eva.drift.length().toFixed(2))}
   put('propulsionLabel','Suit O₂');put('thrust',Math.ceil(g.eva.oxygen/1.8)+'%')
   $('burn').style.width=g.eva.oxygen/1.8+'%'
   a='<div class="guidance oxygen">Emergency oxygen<br><b>'+secs(Math.ceil(g.eva.oxygen)).slice(-5)+'</b></div>'

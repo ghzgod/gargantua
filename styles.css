@@ -104,6 +104,7 @@ kbd{display:inline-flex;min-width:21px;padding:0 4px;height:21px;align-items:cen
 .window .primary,.choice.selected{border-color:#ffbf7499;color:var(--gold);background:#ffbf7418}
 .window .primary:hover{background:#ffbf7433}
 .kv{display:flex;align-items:center;justify-content:space-between;font-size:14px;gap:8px;margin:11px 0}.kv span{color:#b4c3d6}.kv b{font:12px var(--mono)}
+.kv .row{margin:0}
 .slider{display:block;margin-bottom:18px}input[type=range]{width:100%;margin:0;accent-color:var(--gold);height:15px}
 hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 .window.wide{width:min(834px,100%)}
@@ -548,7 +549,13 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
 #flightOptions .quick:last-child svg,.quick:hover svg{color:var(--gold)}
 #flightOptions .quick:hover{background:#ffbf7421}
 #hud #warp{z-index:4;padding:0}
-#hud #timeToggle{gap:8px;min-height:36px;color:var(--gold);padding:0 12px}
+#hud #timeToggle,#hud #cameraRate{gap:8px;min-height:36px;color:var(--gold);padding:0 12px}
+#cameraRate span{font:600 14px Barlow;color:#e6ebf4}
+#rateValue{width:9ch;text-align:right;font-weight:500;white-space:nowrap}
+#hud:has(#warp:not([hidden])) #notice{top:max(136px,calc(13% + 50px));max-width:45vw}
+@media(max-width:850px){#hud:has(#warp:not([hidden])) #notice{top:calc(var(--cap,6px) + 77px);max-width:48vw}}
+@media(max-width:680px) and (min-height:551px){#hud:has(#warp:not([hidden])) #notice{top:calc(var(--cap) + 365px);max-width:90vw}}
+@media(max-width:420px){#timeChoices{display:grid!important;grid-template-columns:repeat(4,1fr)}#timeChoices[hidden]{display:none!important}}
 #timeValue:before{content:'Time ';font:600 14px Barlow;color:#e6ebf4;margin-right:6px}
 #timeChoices{position:absolute;top:calc(100% + 7px);left:50%;transform:translateX(-50%);width:max-content;padding:4px;display:flex;gap:3px;background:#0b111bf7}
 #hud #timeChoices button{min-width:44px;min-height:42px;border-radius:5px}
@@ -558,7 +565,7 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
 @media(pointer:fine) and (min-width:851px){#hud #warp{top:max(86px,12%)}}
 @media(max-width:980px),(max-height:480px){#optionsToggle{padding:0 9px;gap:6px}.tools{gap:5px}}
 @media(max-width:430px),(min-width:681px) and (max-width:970px),(max-height:480px){#optionsToggle span{display:none}}
-@media(pointer:coarse){#hud #timeToggle{min-height:42px}#flightOptions .quick{min-height:46px}}
+@media(pointer:coarse){#hud #timeToggle,#hud #cameraRate{min-height:42px}#flightOptions .quick{min-height:46px}}
 #hud.evacuated :is(#trim,#powerPad,#engineControl,#location i,#map,.legend,#ball,#actions button,.tars,#dockCam){display:none!important}
 #hud.evacuated #location{pointer-events:none}
 #hud.evacuated .oxygen{color:#ffd2ae;text-align:right;border-color:#ffc47d7a}

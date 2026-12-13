@@ -27,10 +27,11 @@ void main(){
   vec4 v=vec4(-d.z*sqrt(D*S)/(rr*E),b/c,pt*c,-pt*s);
   float cap=1./(1.+sqrt(1.-aa));
   float h=stepAngle*inversesqrt(max(J+aa,0.8));
-  float twist=0.,travel=0.;
+  float twist=0.;
   disk=vec4(0.); sky=vec4(0.);
   vec4 acc=accel(x,J,K,aa,Q);
-  for(int i=0;i<196;i++){
+  // Preserve up to two complete windings at Ultra's smaller angular step.
+  for(int i=0;i<320;i++){
     vec4 old=x;
     v+=acc*(.5*h);
     x+=h*v;
@@ -38,7 +39,7 @@ void main(){
     v+=acc*(.5*h);
     float u=.5*(old.x+x.x);
     float drag=h*a*u*(2.-a*b*u)/max(1.-2.*u+aa*u*u,.006);
-    if(old.z*x.z<=0.){
+    if(old.z*x.z<=0. && old.z!=x.z){
       float f=old.z/(old.z-x.z);
       float inv=mix(old.x,x.x,f);
       if(inv>.018 && inv<1./inner){
@@ -49,14 +50,16 @@ void main(){
         if(inv>.13) break;
       }
     }
-    twist+=drag;travel+=stepAngle;
     if(x.x>=cap)break;
     if(x.x<=0.){
-      vec3 n=normalize(mix(old.yzw,x.yzw,old.x/(old.x-x.x)));
-      n.xz=rotate2(n.xz,twist);
+      float f=old.x/(old.x-x.x);
+      vec3 n=normalize(mix(old.yzw,x.yzw,f));
+      n.xz=rotate2(n.xz,twist+drag*f);
       sky.xyz=n;
       break;
     }
+    twist+=drag;
   }
-  sky.w=travel;
+  // The disk shader uses the same conserved angular momentum as the ray.
+  sky.w=clamp(b,-65504.,65504.);
 }
