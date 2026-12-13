@@ -47,7 +47,6 @@ sharing a copy publicly.
 The Endurance model, cockpit layouts and station rooms were built for this game.
 The film's visual design informed these approximations. The set dimensions and
 instrument layouts are unverified. Reference stills are not bundled.
-Ranger shape and material reference reviewed at https://ghzgod.github.io/ramnets-universe/
 The game uses the supplied Ranger mesh with its own materials.
 Visual references included DNEG's production gallery, the Interstellar
 backdrops gallery on TMDB and Space.com's spacecraft diagram.
