@@ -127,6 +127,7 @@ function main(){
    if(({KeyG:'map',KeyE:'tars',KeyP:'pause',Slash:'help'})[k]===ui.state.panel)ui.close()
    return
   }
+  if(k==='KeyL'&&g.walk&&!g.inRanger){ui.act('ladder');return true}
   if(g.assisting&&(k==='KeyX'||k==='KeyI'||k==='KeyL'||locked()&&flightKeys.has(k))){
    cueTakeControl();return true
   }
@@ -269,7 +270,7 @@ function main(){
    if((g.surface||g.entry)&&g.view===3){
     const rig=g.surface||g
     rig.orbitYaw-=dx*f;rig.orbitPitch=clamp(rig.orbitPitch+dy*f,-1.25,1.35)
-   }else if(g.walk){g.yaw-=dx*f;g.pitch=clamp(g.pitch-dy*f,-1.23,1.23)}
+   }else if(g.walk){g.yaw-=dx*f;g.pitch=clamp(g.pitch-dy*f,-g.walkTilt,g.walkTilt)}
    else g.freeQ.multiply(euler(-dy*f,-dx*f,0))
   }
   dx=dy=0
