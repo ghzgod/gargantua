@@ -1,6 +1,6 @@
 """Generate the private source archive and a self-contained offline game."""
 from pathlib import Path
-import base64, json, zipfile
+import base64, hashlib, json, zipfile
 
 out = Path('dist')
 app = (out/'app.js').read_text()
@@ -38,7 +38,11 @@ html=html.replace('<script src="app.js"></script>', '<script>'+bootstrap+'\n'+ap
 with zipfile.ZipFile(out/'Gargantua.zip','w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
     z.write(out/'app.js','Gargantua/app.js')
     z.write(out/'Gargantua.html','Gargantua/Gargantua.html')
-    z.writestr('Gargantua/index.html',Path('index.html').read_text().replace('<html lang=', '<html data-local lang='))
+    version = hashlib.sha256((app + css).encode()).hexdigest()[:12]
+    page = Path('index.html').read_text().replace('<html lang=', '<html data-local lang=')
+    for name in ('app.js', 'styles.css'):
+        page = page.replace(f'"{name}"', f'"{name}?v={version}"')
+    z.writestr('Gargantua/index.html', page)
     for root in ['assets','src']:
         for p in sorted(Path(root).rglob('*')):
             if p.is_file() and p.name not in ['Gargantua.zip','Gargantua.html']:

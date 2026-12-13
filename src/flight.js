@@ -6,8 +6,9 @@ import {entryInputs,approachPlanet,altitude,frame} from './approach'
 import {rendezvous,approach,spinRamp,sealTime,contactRange,receiver,rangerFace,slewFraction} from './rendezvous'
 import {route,travel,flightPower,burnCost,dockCost,assistRoute} from './transfers'
 import {beginLanding,surfaceStep} from './landing'
+import {passageFrame,solarPlan} from './solar'
 import {coast,velocity,orbitalFrame} from './orbit'
-import {thrustPerMs2,energyOf} from './geodesic'
+import {metresPerM,thrustPerMs2,energyOf} from './geodesic'
 import {rangerEye,commandEye,transom} from './airframe'
 import {rooms,roomAt,toPlan,toStation,frameAt,floatClamp,pitch,eyeHeight,spokeZ,spokeEnd,hub,floorR,roomScale} from './layout'
 import {chatter} from './chatter'
@@ -15,6 +16,8 @@ import {atPost,shipCrew} from './companion'
 import * as T from 'three'
 import {V,horizon,isco,clamp} from './render'
 const TAU=Math.PI*2
+export const timeFactors=[1,2,4,8,16,32,64,100]
+const cameraRates=[100,270,2700,27000,270000]
 export const Q=()=>new T.Quaternion(),euler=(x,y,z,order='YXZ')=>Q().setFromEuler(new T.Euler(x,y,z,order))
 export const look=(dir,up=V(0,1,0))=>Q().setFromRotationMatrix(new T.Matrix4().lookAt(V(),dir,up))
 // Docked aft-first with the wings across the spoke, as on the stat sheet: the Ranger's up is the
@@ -34,7 +37,7 @@ export const destinations=[
  ['Miller’s Planet','Ocean world','Water from horizon to horizon. Scan the giant tidal fronts from above the cloud layer.'],
  ['Mann’s Planet','Frozen world','An atmosphere of suspended ice. Map fractures in the luminous blue cloud deck.'],
  ['Edmunds’ Planet','Rocky world','Iron-rich highlands and silicate deserts. Scan the surface for possible landing sites.'],
- ['Wormhole','The Passage','A spherical window to the rings of Saturn. Record its gravitational signature and travel through.']
+ ['Wormhole','The Passage','Look for a dark lens bending the starlight. Fly Endurance through to the Solar System near Saturn.']
 ]
 export const secs=n=>[Math.floor(n/3600),Math.floor(n/60)%60,Math.floor(n)%60].map(v=>String(v).padStart(2,'0')).join(':')
 const coord=(r,phi,y)=>V(r*Math.sin(phi),r*y,r*Math.cos(phi)).applyQuaternion(axes.clone().invert())
@@ -142,14 +145,16 @@ export class Flight{
  setFuelMode(realistic){
   this.realisticFuel=realistic
   const a=this.auto
-  if(realistic&&a?.curve&&burnCost(this.endFuel,a.duration-a.elapsed)>this.endFuel){
+  const tank=this.carrier?this.endFuel:this.fuel
+  if(realistic&&a?.curve&&burnCost(tank,a.duration-a.elapsed,this.carrier)>tank){
    this.interrupt()
-   this.message('Transfer paused · Insufficient Endurance fuel',5)
+   this.message('Transfer paused · Insufficient fuel',5)
   }
  }
  reset(){
+  this.boosting=false;this.departure=null;this.freeSpeed=0;this.cameraRate=0;this.fastCamera=false
   this.liftJet=null
-  Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,gateZone:false,scope:-1,precision:false,liftAxis:null,innerDoor:0,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),tanks:{ranger:100,endurance:100},warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
+  Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,solarFrame:null,solarBody:-1,gateZone:false,scope:-1,precision:false,liftAxis:null,innerDoor:0,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),tanks:{ranger:100,endurance:100},warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
   this.tars=atPost()
   this.chat.reset()
   // Gargantua sits dead ahead in the cockpit windscreen, which is pitched down by the seat camera offset.
@@ -170,7 +175,7 @@ export class Flight{
   this.stationQ=this.mount.clone().multiply(euler(0,0,this.roll))
   this.updatePort()
   this.arrival=0
-  for(let i=2;i<=5;i++)if(this.pos.distanceTo(this.body[i])<radii[i]*5.4)this.arrival=i
+  for(let i=this.sol?5:2;i<=5;i++)if(this.pos.distanceTo(this.body[i])<radii[i]*5.4)this.arrival=i
   if(this.arrival===5&&!this.auto||this.sol)this.gateZone=true
   if(this.gateZone&&this.pos.distanceTo(this.body[5])*U<12000)this.arrival=5
   this.altitude=this.arrival>=2&&this.arrival<=4?altitude(this,this.arrival,radii[this.arrival]):null
@@ -199,6 +204,7 @@ export class Flight{
  resumeSeat(){this.inRanger=true;this.seatMove=null;this.aboardWalk=this.walk=false;this.pitch=this.yaw=0;this.walkPos.set(...rangerEye)}
  viewAs(i){
   if(this.fall&&(this.carrier||i>2))return
+  this.freeSpeed=0;this.fastCamera=false
   if(this.walk&&this.view===1)this.aboardWalk=true
   this.walk=i===1&&this.aboardWalk
   if(!this.walk&&!this.aboardWalk)this.yaw=this.pitch=0
@@ -244,7 +250,8 @@ export class Flight{
  interrupt(){
   const a=this.auto
   if(!a)return
-  this.interrupted={...(a.next||{id:a.id,type:a.type,via:a.passed?0:a.via||0}),arc:a.arc*(1-a.elapsed/a.duration)||0,released:0}
+  if(a.curve){this.thrust=0;this.translation.set(0,0,0)}
+  this.interrupted={...(a.next||{id:a.id,type:a.type,destination:a.destination,via:a.passed?0:a.via||0}),arc:a.arc*(1-a.elapsed/a.duration)||0,released:0}
   this.until=0;this.warp=1;this.auto=null
  }
  // Moving around the pressure cabin never opens the exterior hatch.
@@ -252,14 +259,17 @@ export class Flight{
   return !this.eva&&!this.surface&&!this.linked&&!this.fall&&!this.dead&&(this.integrity<=.01||!!this.sections.R0?.area)
  }
  bail(){if(this.canBail)abandon(this,U)}
- freeFly(dt,{x=0,y=0,z=0,drive=0,boost=false,side=0}){
+ get freeCamera(){return this.view===3&&!this.surface&&!this.entry}
+ get travelSpeed(){return cameraRates[Math.min(this.cameraRate+Number(this.fastCamera),cameraRates.length-1)]}
+ cycleSpeed(){this.cameraRate=(this.cameraRate+1)%cameraRates.length}
+ freeFly(dt,{x=0,y=0,z=0,drive=0,boost=false,side=0,crewRate=1}){
+  dt*=crewRate
   this.freeQ.multiply(euler(x*dt,y*dt,z*dt))
-  let d=V(side,0,-drive).applyQuaternion(this.freeQ)
-  // Shift boosts; tap then hold Shift to raise the boost tier, ten times faster each step.
-  // The tier drops back after 1.5 s without movement.
-  if(!boost&&!drive&&!side&&this.freeGear>1&&this.t-(this.freeIdle??this.t)>1.5)this.freeGear=1
-  if(drive||side)this.freeIdle=this.t
-  this.freePos.addScaledVector(d,dt*(boost?270*10**((this.freeGear||1)-1):20))
+  const d=V(side,0,-drive).clampLength(0,1).applyQuaternion(this.freeQ)
+  this.fastCamera=boost
+  const speed=this.travelSpeed
+  this.freeSpeed=d.length()*speed
+  this.freePos.addScaledVector(d,dt*speed)
   if(drive||side||boost)this.freeMoved=true
  }
  get canStand(){
@@ -391,6 +401,7 @@ export class Flight{
   const req=this.interrupted
   this.interrupted=null
   if(req){
+   if(req.type==='solar')return this.flySolar(req.destination)
    this.go(req.id,req.type,req.via,true)
    if(this.auto?.type==='tour'&&req.arc){
     this.auto.arc=req.arc
@@ -402,7 +413,7 @@ export class Flight{
   if(this.eva||this.surface||this.auto||this.sol||this.fall||this.arrival<2||this.arrival>4)return
   if(this.engine!=='ready'){this.message('Press I to start engines before descent');return}
   if(!this.inRanger||this.aboardWalk){this.message('Return through the hub to the Ranger pilot seat');return}
-  const view=this.view>=7?2:this.view
+  const view=guided&&this.view>2||this.view>=7?2:this.view
   if(this.carrier)this.ranger()
   if(this.docked){
    this.undock(true)
@@ -411,7 +422,7 @@ export class Flight{
   if(this.entry){this.entry.hold=null;this.entry.departing=false;this.entry.manualLift=false}
   this.updateEnvironment()
   this.liftJet=null
-  this.resumeSeat();if(this.view===3)this.viewAs(2)
+  this.resumeSeat();if(this.view===3||guided&&this.view>2)this.viewAs(2)
   this.scan=0;this.omega.set(0,0,0);this.guided=guided
   this.manualEntry=!guided
   if(!guided)this.message('Manual entry · Aim at the planet and hold W')
@@ -444,12 +455,13 @@ export class Flight{
  go(id,type='fly',via=0,resuming=false){
   if(this.surface||this.seal||this.eva)return
   if(type==='passage'){this.transit();return}
+  if(this.sol&&id===1&&this.stationSol&&!this.linked&&this.range>4000)return this.flySolar(9)
   if(this.sol&&!(id===1&&this.stationSol)){this.message('Cross the wormhole to return to Gargantua');return}
   if(this.engine!=='ready'){this.message('Press I to start engines before departure');return}
   if(id===1&&this.auto?.id===1&&(type==='approach')===(this.auto.type==='approach'))return
   if(!resuming&&this.arrival===id&&id>=2&&!this.auto&&!this.docked&&!via){this.message('Already in orbit');return}
   if(this.fall>0)return
-  const transfer=id!==1&&type==='fly'
+  const transfer=id!==1&&(type==='fly'||type==='cross')
   const selected=transfer?this.plan(id,via):null
   if(transfer&&!selected){this.message('No transfer needed or flyby unavailable');return}
   if(selected&&!selected.allowed){this.message('Insufficient propellant for this transfer',5);return}
@@ -473,9 +485,9 @@ export class Flight{
   }
   if(this.docked)this.undock(true)
   // A transfer can be commanded remotely from the Ranger. Keep crew and camera in place.
-  this.gateZone=false;this.scope=-1
+  this.departure=null;this.gateZone=false;this.scope=-1
   this.sol=id===1?this.stationSol:false
-  if(this.view===3)this.viewAs(2)
+  if(this.view>2)this.viewAs(2)
   if(!this.carrier&&!this.aboardWalk)this.resumeSeat()
   this.stopAuto(true);if(id!==1||selected)this.vel.set(0,0,0)
   this.scan=0;this.thrust=0
@@ -506,10 +518,13 @@ export class Flight{
   if(a.world){this.message('Scenic orbit · '+destinations[a.world][0]);return}
   this.say(type==='tour'?'tour':id===1?'auto':type==='dive'?'warn':id===0?'home':'auto')
  }
- undock(quiet=false){
+ undock(quiet=false,view=this.view){
   this.entryOffer=0
   const releasing=this.docked
   this.docked=false
+  this.thrust=0;this.translation.set(0,0,0)
+  if(!quiet)this.viewAs(view===3?2:view)
+  this.departure=!quiet&&this.view===2?{powered:false,orbit:0}:null
   if(!releasing)this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,49/U)
   // The separation impulse acts along the actual port normal in the
   // moving hub frame. Leave the pilot free to steer or brake immediately.
@@ -517,19 +532,39 @@ export class Flight{
   this.updateEnvironment()
   if(!quiet){this.message('Ranger released');this.say('undock')}
  }
+ flySolar(destination){
+  if(!this.sol||this.auto||this.seal||this.eva)return
+  if(this.engine!=='ready'){this.message('Start engines before departure');return}
+  const plan=solarPlan(this,destination)
+  if(!plan||!plan.allowed){this.message(plan?'Insufficient fuel for this transfer':'No transfer available');return}
+  if(this.docked)this.board()
+  if(this.view>2)this.viewAs(2)
+  this.scope=-1;this.solarBody=-1;this.departure=null;this.interrupted=null
+  this.auto={...plan,type:'solar',id:5,from:this.pos.clone(),fromQ:this.q.clone()}
+  this.say('transfer')
+ }
  // Both mouths share the same chart origin. Crossing maps the incoming
  // normal onto the far side of the throat and preserves inertial velocity.
  transit(){
-  if((this.arrival!==5&&!this.sol&&!this.gateZone)||this.auto||this.docked||this.seal||this.eva)return
+  if(this.sol&&this.pos.distanceTo(this.body[5])*U>4000)return this.flySolar(8)
+  if((this.arrival!==5&&!this.sol&&!this.gateZone)||this.auto||this.seal||this.eva)return
   if(this.engine!=='ready'){this.message('Start engines before transit');return}
-  this.scope=-1;this.interrupted=null
+  if(this.docked)this.board()
+  if(this.view>2)this.viewAs(2)
+  this.scope=-1;this.interrupted=null;this.warp=1;this.departure=null
   this.auto={type:'passage',id:5,elapsed:0,stage:'Line up',through:false}
  }
  flyGate(dt){
   const a=this.auto
   a.elapsed+=dt;a.boost=true
   const to=this.body[5].clone().sub(this.pos),range=to.length()*U
-  const axis=to.normalize().multiplyScalar(a.through?-1:1)
+  // Aim along a chord past the center. A 600 m impact parameter
+  // crosses the throat at about 37 degrees to the local normal.
+  if(!a.chord){
+   const axis=to.normalize(),normal=V().crossVectors(axis,Math.abs(axis.y)>.95?V(1,0,0):up).normalize()
+   a.chord=axis.applyAxisAngle(normal,Math.asin(Math.min(.6,600/range)))
+  }
+  const axis=a.chord
   const forward=V(0,0,-1).applyQuaternion(this.q)
   const aim=Q().setFromUnitVectors(forward,axis).multiply(this.q)
   const aligned=forward.dot(axis)>.998
@@ -560,9 +595,12 @@ export class Flight{
   if(u<-.00001||u>1)return
   n.addScaledVector(delta,u)
   this.pos.addScaledVector(n,-2)
-  if(this.view===3)this.freePos.addScaledVector(n,-2*U)
+  this.solarBody=-1
   this.sol=!this.sol;this.scope=-1;this.interrupted=null;this.frame=null;this.scan=0
-  if(this.sol)this.solarAxis=this.vel.clone().normalize()
+  if(this.sol&&!this.solarAxis){
+   this.solarAxis=this.vel.clone().normalize()
+   this.solarFrame=passageFrame(this.solarAxis)
+  }
   this.solarUp=V(0,1,0).applyQuaternion(this.q)
   this.crossing=this.t
   if(this.auto?.type==='passage')this.auto.through=true
@@ -573,13 +611,16 @@ export class Flight{
   let a=this.auto,{type,id,duration,fromQ}=a
   const previous=a.elapsed
   a.elapsed=Math.min(a.duration,a.elapsed+dt)
-  let u=clamp(a.elapsed/duration,0,1),prev=this.pos.clone(),target=this.body[id]
+  let u=clamp(a.elapsed/duration,0,1),prev=this.pos.clone(),target=a.solar?a.center:this.body[id]
   let endQ=Q()
   if(a.curve){
    this.pos.copy(travel(a))
    // Charge only the part actually flown with finite fuel, including a
    // partial final tick when sleeping through the end of the transfer.
-   if(this.realisticFuel)this.endFuel=Math.max(0,this.endFuel-burnCost(this.endFuel,a.elapsed-previous))
+   if(this.realisticFuel){
+    const tank=this.carrier?'endFuel':'fuel'
+    this[tank]=Math.max(0,this[tank]-burnCost(this[tank],a.elapsed-previous,this.carrier))
+   }
    endQ=id===1?this.mount.clone():id===0?Q():look(target.clone().sub(this.pos),up).multiply(euler(-.09,-.06,0))
   }else if(type==='tour'){
    const n=a.fromV.clone().applyAxisAngle(a.axis,a.arc*u)
@@ -685,13 +726,20 @@ export class Flight{
    // Long-haul translation follows the analytic 2 g chart solution.
    // The same rate limits and flight controls point the ship on live frames.
    const burning=type==='dive'&&a.elapsed<diveBurn
-   if(dt<=.4)actuate(this,dt,{...aimInputs(this,dt,aim),drive:a.curve||burning?1:0,boost:!!a.curve},false)
+   if(dt<=.4)actuate(this,dt,{...aimInputs(this,dt,aim),drive:a.curve||burning?1:0,boost:!!a.curve&&this.carrier},false)
    else{this.q.copy(aim);this.omega.set(0,0,0);this.thrust=a.curve||burning?1:0}
    if(type!=='dive')this.vel.subVectors(this.pos,prev).multiplyScalar(1/dt)
   }
   if(u>=1){
    this.stopAuto(true);this.vel.set(0,0,0);this.thrust=0;this.frame=null
-   if(id===1&&a.curve){this.updateEnvironment();this.go(1,type)}
+   if(a.solar){
+    this.solarBody=a.destination<8?a.destination:-1
+    this.updateEnvironment()
+    if(a.destination===8)this.transit()
+    else if(a.destination===9)this.go(1)
+    else this.message(solarNames[a.destination]+' · Orbit established',5)
+   }
+   else if(id===1&&a.curve){this.updateEnvironment();this.go(1,type)}
    else if(id===1&&type!=='approach'){
     this.lock()
     if(a.next)this.go(a.next.id,a.next.type,a.next.via)
@@ -700,7 +748,9 @@ export class Flight{
     if(a.curve&&this.linked){this.entryOffer=id;this.until=0}
     else this.message(destinations[id][0]+' · Orbit established',5)
    }
-   else this.say(type==='tour'?'endtour':id===5?'gate':'arrive')
+   else if(type==='cross'&&id===5){
+    this.updateEnvironment();this.transit()
+   }else this.say(type==='tour'?'endtour':id===5?'gate':'arrive')
   }
  }
  // The cinematic descent. A burn takes the sideways motion out of the orbit, then the craft falls on the
@@ -725,6 +775,7 @@ export class Flight{
   this.t+=sim-dt;this.local+=sim-dt;this.far+=(sim-dt)*this.rate
  }
  lock(){
+  this.departure=null
   this.translation.set(0,0,0);this.seal=0;this.securedAt=this.t;this.docked=true;this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U);this.q.copy(this.stationQ).multiply(aft);this.omega.set(0,0,-this.stationSpin);this.thrust=0;this.vel.set(0,0,0);this.tanks.ranger=100
   if(this.scans.length===4&&!this.won){this.won=true;this.message('Survey delivered  /  Mission complete',12)}
   else this.message('Hard seal confirmed · Passage opening',1.81)
@@ -799,6 +850,11 @@ export class Flight{
   this.chat.step(dt,c)
   if(!this.surface?.out&&!this.surface?.hatch)shipCrew(this,dt*(c.crewRate??1))
   const onFoot=this.aboardWalk
+  if(this.freeCamera){
+   this.freeFly(dt,c)
+   if(!this.sol&&this.freePos.length()<U*horizon(this.spin)+.5)this.freePos.setLength(U*horizon(this.spin)+.5)
+   c={crewRate:c.crewRate}
+  }
   if(onFoot){
    this.cabinStep(dt*(c.crewRate??1),c)
    // Free camera consumes its own inputs and never steers the ship.
@@ -818,6 +874,7 @@ export class Flight{
   engineStep(this,dt)
   if(this.surface){surfaceStep(this,dt,c);return}
   this.updateEnvironment()
+  if(this.docked||this.seal)this.thrust=0
   if(this.seal){
    this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U)
    this.q.copy(this.stationQ).multiply(aft)
@@ -843,16 +900,12 @@ export class Flight{
   }
   const before=this.pos.clone()
   if(!this.sol&&this.r<=horizon(this.spin)){this.captureHorizon(before);return}
-  let {x=0,y=0,z=0,drive=0,boost=false,brake=false,side=0}=c
+  let {x=0,y=0,z=0,drive=0,boost=false,brake=false}=c
   if(this.entry&&this.arrival!==this.entry.id){
    if(this.liftJet)this.liftAxis=this.pos.clone().sub(this.body[this.entry.id]).normalize()
    this.vel.copy(this.entry.velocity).divideScalar(147660000000);this.frame=orbitalFrame(this.pos,up,this.spin)
    if(this.entry.climbed)this.say('leave')
    this.entry=null;this.guided=false
-  }
-  if(this.view===3){
-   this.freeFly(dt,{x,y,z,drive,boost,side})
-   if(!this.sol&&this.freePos.length()<U*horizon(this.spin)+.5)this.freePos.setLength(U*horizon(this.spin)+.5)
   }
   if(this.interrupted){
    const req=this.interrupted
@@ -880,7 +933,16 @@ export class Flight{
    const input={x,y,z,drive,boost,brake,precision:near&&c.precision,strafe:steer?c.strafe:0,lift:steer?c.lift:0}
    const planet=!this.sol&&!this.carrier&&this.arrival>=2&&this.arrival<=4
    if(planet&&this.guided)Object.assign(input,entryInputs(this,this.arrival,radii[this.arrival],dt))
+   this.boosting=!!input.boost&&!!input.drive
    actuate(this,dt,input,near)
+   if(this.departure){
+    const d=this.departure
+    if(drive>0&&this.thrust>0)d.powered=true
+    // Let the ejection impulse run as long as needed. Only a forward
+    // burn arms the swing, once the camera can clear the station.
+    if(d.orbit>0||d.powered&&this.range-contactRange>=42)d.orbit+=dt/3
+    if(d.orbit>=1)this.departure=null
+   }
    if(this.carrier)this.endFuel=Math.max(0,this.endFuel-burnCost(this.endFuel,dt*Math.abs(this.thrust),boost))
    else if(!near||planet)this.fuel=Math.max(0,this.fuel-dt*Math.abs(this.thrust)*(planet?(boost?.16:.065):(boost?1.38:.32)))
    if(this.fuel<15)this.warn('fuel')
@@ -894,21 +956,22 @@ export class Flight{
     this.vel.addScaledVector(forward,dt*this.thrust*flightPower(boost)/U)
     if(brake&&this.engine==='ready')this.vel.multiplyScalar(Math.exp(-1.6*dt))
     this.pos.addScaledVector(this.vel,dt)
-   }else if(near)portMotion(this,dt,input,U)
-   else{
-   if(brake){this.vel.multiplyScalar(Math.exp(-4.4*dt));this.thrust=0}
-   // Port and proximity maneuvers use local distances in meters.
-   if(this.sol||near){
-    this.vel.addScaledVector(forward,dt*this.thrust*flightPower(boost)/147660000000)
-    this.vel.clampLength(0,near?.12:.0019)
-    this.pos.addScaledVector(this.vel,dt)
+   }else if(near){
+    portMotion(this,dt,input,U)
+    // Switch units at the local boundary without turning a 100 m/s
+    // departure into a relativistic velocity in the orbit solver.
+    if(!this.gateZone&&this.pos.distanceTo(this.body[1])*U>=4000){
+     this.vel.multiplyScalar(U/metresPerM)
+     this.frame=orbitalFrame(this.pos,up,this.spin)
+    }
    }else{
-    // The pull is the Kerr geodesic itself; the engine adds a proper acceleration along the nose.
+    if(brake){this.vel.multiplyScalar(Math.exp(-4.4*dt));this.thrust=0}
     const accel=this.thrust*flightPower(boost)*thrustPerMs2
     if(this.r>isco(this.spin))this.vel.clampLength(0,.0019)
     if(this.vel.lengthSq()>0||this.r<isco(this.spin)||accel)coast(this.pos,this.vel,this.frame,dt,accel?{accel,dir:forward}:null)
-   }
-   if(brake&&this.vel.length()<(near?.00012:1e-12))this.vel.set(0,0,0)
+    if(brake&&this.vel.length()<1e-12)this.vel.set(0,0,0)
+    if(!this.carrier&&!this.stationSol&&!this.liftAxis&&this.range>=4000&&this.pos.distanceTo(this.body[1])*U<4000)
+     this.vel.multiplyScalar(metresPerM/U)
    }
    }
    if(!this.entry&&!this.carrier&&this.sol===this.stationSol&&this.range<125){
@@ -940,7 +1003,7 @@ export class Flight{
     }
    }
   }
-  if((this.gateZone||this.sol)&&!this.docked&&!this.auto?.curve)this.gateContact(before)
+  if((this.gateZone||this.sol)&&!this.docked&&!plan?.curve)this.gateContact(before)
   if(this.captureHorizon(before))return
   this.r=this.pos.length()
   if(!this.sol&&this.r<isco(this.spin)&&!this.auto&&!this.docked){

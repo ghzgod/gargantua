@@ -1,6 +1,6 @@
 import {Flight,U,euler,port,portQ,timeRate,spinRate,millerRate,millerMap,earthTime,localHour,orbitRate,startPlunge,plungeStep,lostHold,cockpitPitch,aft} from './flight'
 import {alpha} from './controls'
-import {circularClockRate,geoStep} from './geodesic'
+import {metresPerM,circularClockRate,geoStep} from './geodesic'
 import {tidalGPerM,tideEigen} from './kerr/tide'
 import {orbitalFrame as frameOf} from './orbit'
 import {horizon,isco} from './render'
@@ -337,7 +337,7 @@ const protectedPlan=g.auto
 t(1,{drive:1,x:1,y:1,z:1,strafe:1,lift:1,brake:true})
 assert(g.auto===protectedPlan&&!g.interrupted&&g.warp===16)
 g.viewAs(3);const cameraStart=g.freePos.clone();t(.5,{drive:1})
-assert(g.auto===protectedPlan&&Math.abs(g.freePos.distanceTo(cameraStart)-10)<.001)
+assert(g.auto===protectedPlan&&Math.abs(g.freePos.distanceTo(cameraStart)-50)<.001)
 const boostStart=g.freePos.clone();t(.1,{drive:1,boost:true});assert(Math.abs(g.freePos.distanceTo(boostStart)-27)<.001)
 g.viewAs(2);g.interrupt();assert(!g.auto&&g.interrupted.id===3&&!g.interrupted.prompt&&g.warp===1)
 t(.55);assert(g.interrupted.prompt);g.resume();assert(g.auto.next.id===3)
@@ -809,11 +809,11 @@ import {burnCost} from './transfers'
  g.interrupt()
  t(.5,{drive:1});assert(!g.auto&&g.speed<299792.458&&g.speed>0&&g.r>horizon(g.spin))
  const rr=g.r;t(1);assert(g.r!==rr)
- // Spawn: the hole is centred in the windscreen.
+ // Spawn: the hole is centered in the windscreen.
  g.reset();t(60)
  const fwd=V(0,0,-1).applyQuaternion(g.q.clone().multiply(euler(-cockpitPitch,0,0))),toHole=g.pos.clone().negate().normalize()
  assert(Math.acos(Math.min(1,fwd.dot(toHole)))<Math.PI/180,'hole within one degree of cockpit forward')
- console.log('Hover pull, clock rates, tide, Miller rate, spaghettification timing, dive handoff and spawn centring passed.')
+ console.log('Hover pull, clock rates, tide, Miller rate, spaghettification timing, dive handoff and spawn centering passed.')
 }
 import lines from './dialogue.json'
 {
@@ -860,7 +860,7 @@ import lines from './dialogue.json'
  assert(s.crewInside&&s.returning&&!s.path.length)
  console.log('TARS approach, close acknowledgment, facing and return on both ships and surface passed.')
 }
-import {pick,eligible,toneOf,talkOrder,settingKey} from './lines'
+import {pick,fits,toneOf,talkOrder} from './lines'
 import {chatter,dilation} from './chatter'
 import {audio} from './sound'
 import {existsSync,readdirSync} from 'node:fs'
@@ -877,22 +877,20 @@ import {existsSync,readdirSync} from 'node:fs'
   assert(!/repositor|\bgit|\bissues?\b|\bcommit|\bfeed\b|station/i.test(e.text),'off-film line '+e.id)
   assert(e.dur>0&&typeof e.text==='string'&&e.text.length>1,k)
  }
- // Tone: only fitting entries, never the same entry twice in a row when another fits.
+ // Each tone selects the same literal report every time, with an untagged fallback.
  for(const h of [20,80])for(const o of [20,80]){
   const tone=toneOf({humor:h,honesty:o})
   for(const [k,list] of Object.entries(lines)){
-   const fit=eligible(list,tone);let prev=null
-   for(let i=0;i<12;i++){
-    const e=pick(list,tone,prev)
-    assert(fit.includes(e),k+' picked an unfitting line')
-    if(fit.length>1)assert(e.id!==prev,k+' repeated')
-    prev=e.id
-   }
+   const selected=pick(list,tone)
+   assert(selected&&fits(selected,tone)&&list.some(e=>!e.tone),k)
+   assert.equal(pick(list,tone),selected)
   }
  }
- assert(settingKey('humor',75)==='humor75'&&settingKey('honesty',90)==='honesty90'&&settingKey('humor',60)==='humor')
  const order=talkOrder(lines),seen=new Set(order.map(t=>t.key+(t.id||'')))
- assert(seen.size===order.length&&order.some(t=>t.key==='talk')&&order.some(t=>t.key==='poke3'))
+ assert.equal(seen.size,order.length)
+ assert.deepEqual(talkOrder(lines),order)
+ assert.deepEqual(order.map(t=>t.id||t.key),['ready','help','guide','e_02','e_16','first','second','third'])
+ assert(!/on course, on schedule|best behavior|wake you on approach|ap_mid_|"poke\d+"/i.test(JSON.stringify(lines)))
  // Routine flight and walking past TARS must stay quiet, even on a long autopilot leg.
  let now=0
  const heard=[],h=new Flight(k=>heard.push(k))
@@ -909,8 +907,9 @@ import {existsSync,readdirSync} from 'node:fs'
  assert.deepEqual(heard,[])
  for(const k of ['boostfuel','fuel','empty'])assert(!reportable(h,k))
  h.setFuelMode(true);tick(25,{drive:1,boost:true});tick(5)
+ assert.deepEqual(heard,[])
  h.r=1;tick(10)
- assert.deepEqual(heard,['boostfuel','noreturn'])
+ assert.deepEqual(heard,['noreturn'])
  // A changing port alignment as we drift out must not trigger instructions to dock.
  h.reset();heard.length=0
  Object.assign(h,{range:35,closing:-1,offset:1,alignment:12});tick(5)
@@ -922,11 +921,122 @@ import {existsSync,readdirSync} from 'node:fs'
  for(let i=0;i<2;i++){
   voice.say('undock',true);assert.equal(voice.caption,'Undocking. Clamps released.')
  }
- const requested=lines.talk[2]
- voice.say('talk',false,requested.id);assert.equal(voice.caption,requested.text)
+ for(const {key,id} of order){
+  const requested=id?lines[key].find(e=>e.id===id):lines[key][0]
+  voice.say(key,false,id);assert.equal(voice.caption,requested.text)
+ }
+ voice.say('transfer',true)
+ assert.equal(voice.caption,'Transfer burn started.')
+ assert.equal(lines.transfer[0].dur,1.455)
+ for(const k of ['idle','walkby','cruise','poke3','humor75','honesty90','lie']){
+  voice.say(k,true);assert.equal(voice.caption,'Transfer burn started.')
+ }
  // Dilation calls: once per decade crossed, with no chatter while hovering on a boundary.
  const st={},calls=[]
  for(const r of [5,50,120,99,101,98,102,1500,900,1100,80,40])calls.push(dilation(st,r))
  assert.deepEqual(calls.filter(Boolean),['faster','faster','faster','slower'])
  console.log('TARS quiet flight and cabin, requested speech, consistent callouts, warnings, tone and audio files passed.')
+}
+{
+ // The end of a burn is a physical cutoff, including the first coast tick.
+ // A changing orientation must not steer an unpowered velocity vector.
+ const quietCoast=(ship,ticks,c=idle)=>{
+  const fuel=ship.fuel,velocity=ship.vel.clone(),origin=ship.pos.clone()
+  for(let i=0;i<ticks;i++){
+   ship.step(1/60,c)
+   assert.equal(ship.thrust,0)
+   assert.equal(exhaust(ship),0)
+   assert.equal(ship.translation.lengthSq(),0)
+   assert.equal(ship.fuel,fuel)
+   assert(ship.vel.equals(velocity))
+  }
+  assert(ship.pos.distanceTo(origin.addScaledVector(velocity,ticks/60))*U<1e-6)
+ }
+ const ship=new Flight()
+ ship.setFuelMode(true)
+ ship.go(1)
+ const a=ship.auto,leg=a.legs.find(l=>l.label==='Coasting')
+ assert(leg.seconds>3)
+ ship.sleep(leg.time)
+ assert(Math.abs(ship.vel.length()-speedLimit)<1e-9)
+ assert.equal(ship.thrust,0)
+ quietCoast(ship,180)
+ assert.equal(a.stage,'Coasting')
+ ship.sleep(a.cruise.flipStart-a.elapsed)
+ assert(Math.abs(ship.range-contactRange-100)<.01)
+ ship.sleep(120);assert(ship.docked)
+ ship.undock()
+ for(let i=0;i<60;i++)ship.step(1/60,{drive:1})
+ assert(ship.vel.length()*U>4&&ship.thrust>.9)
+ quietCoast(ship,90,{y:.4})
+ ship.reset()
+ for(let i=0;i<600;i++)ship.step(1/60,{drive:1,boost:true})
+ assert(Math.abs(ship.vel.length()-speedLimit)<1e-9)
+ quietCoast(ship,60,{drive:1,boost:true})
+ const boundary=new Flight()
+ boundary.pos.copy(boundary.body[1]).addScaledVector(port,3999.8/U)
+ boundary.vel.copy(port).multiplyScalar(100/U)
+ boundary.step(1/60,{})
+ assert(Math.abs(boundary.vel.length()*metresPerM-100)<1e-7)
+ boundary.step(1/60,{})
+ assert(boundary.speed<80000,'Departure impulse must retain its physical units')
+ const beforeBrake=ship.fuel
+ ship.step(1/60,{brake:true})
+ assert(ship.vel.length()<speedLimit&&ship.fuel<beforeBrake)
+ console.log('Coasting at cruise, manual cutoff, conserved velocity, zero fuel use and braking passed.')
+}
+
+import {solarPlan,solarPosition} from './solar'
+import {planetRotation} from './rotation'
+import {timeFactors} from './flight'
+{
+ const h=new Flight()
+ for(let v=1;v<=8;v++){
+  h.reset();h.viewAs(v);h.go(3)
+  assert.equal(h.view,v===1?1:2)
+  assert.equal(h.auto.next.id,3)
+ }
+ for(const factor of timeFactors){
+  h.reset();h.go(1);h.warp=factor
+  const frames=Math.ceil(h.auto.duration*60/factor)+3
+  for(let i=0;i<frames&&h.auto;i++){
+   const n=Math.ceil(factor*24/60)
+   for(let j=0;j<n&&h.auto;j++)h.step(factor/(60*n),{})
+  }
+  assert(h.docked,'Missed capture at '+factor+'x')
+ }
+ h.reset();h.go(5,'cross');h.sleep(h.auto.duration+.1);h.sleep()
+ assert.equal(h.auto.type,'passage')
+ for(let j=0;j<110*24&&!h.sol;j++)h.step(1/24,{})
+ assert(h.sol)
+ const angle=h.vel.angleTo(h.pos.clone().sub(h.body[5]))
+ assert(angle>.4&&angle<.9,'Oblique arrival')
+ for(let j=0;j<110*24&&h.auto;j++)h.step(1/24,{})
+ assert(h.carrier&&!h.auto)
+ const epoch=Date.UTC(2026,11,13,12)
+ for(let i=0;i<8;i++){
+  const plan=solarPlan(h,i,epoch)
+  assert(plan?.allowed&&plan.meters>0&&plan.duration>0)
+  assert(solarPosition(h,i,epoch).distanceTo(plan.center)<1e-8)
+  assert(Math.abs(planetRotation(i,epoch).length()-1)<1e-8)
+ }
+ h.viewAs(5);h.setFuelMode(true)
+ const tank=h.endFuel
+ h.flySolar(2)
+ assert.equal(h.view,2)
+ const endCost=h.auto.cost
+ h.sleep()
+ assert.equal(h.solarBody,2);assert(Math.abs(tank-h.endFuel-endCost)<1e-7)
+ h.ranger();h.undock();h.viewAs(1)
+ const initial=h.fuel,held=h.endFuel
+ h.flySolar(3)
+ assert(!h.auto.boost&&h.view===1)
+ h.sleep(20);h.interrupt();h.resume();assert.equal(h.auto.destination,3)
+ h.sleep();assert(h.fuel<initial&&h.endFuel===held&&h.solarBody===3)
+ h.go(1);assert.equal(h.auto.destination,9);h.sleep()
+ assert(h.auto.legs);h.sleep(h.auto.duration+.1);assert(h.docked)
+ h.transit();if(h.auto.curve)h.sleep()
+ for(let j=0;j<125*24&&h.auto;j++)h.step(1/24,{})
+ assert(!h.sol&&!h.auto)
+ console.log('Course views, all warp rates, angled passage, Solar System flights, fuel, redocking and return passed.')
 }

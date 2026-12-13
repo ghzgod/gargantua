@@ -1,9 +1,8 @@
 import * as T from 'three'
-import {contactRange} from './rendezvous'
-import {transom} from './airframe'
+import {receiver} from './rendezvous'
 import {deckCollisions} from './collision'
 import {chair,knobs,breakers,dial,moveParts} from './panels'
-import {rooms,floorR,roomScale,pitch,corridor,spokeZ,spokeRadius,hub,bend,bendAngle,pieceFrame,windowRooms,windows,hull} from './layout'
+import {rooms,floorR,roomScale,pitch,spokeZ,spokeRadius,hub,bend,bendAngle,pieceFrame,windowRooms,windows,hull} from './layout'
 import {group,batch,dark,metal,white,black,amber} from './model'
 import {cutMaterials} from './hullfit'
 import {fractureReach} from './impacts'
@@ -246,12 +245,12 @@ const zAxis=V(0,0,1),tmp=V(),nrm=V()
 // A is the piece's plan rotation and scale; positions come back in the piece's own frame.
 function bent(geo,A,Ai){
  const names=Object.keys(geo.attributes),src=names.map(n=>geo.attributes[n]),pi=names.indexOf('position'),ni=names.indexOf('normal')
- const out=names.map(()=>[]),n=src[pi].count,verts=new Array(n)
+ const out=names.map(()=>[]),n=src[pi].count,verts=[]
  for(let i=0;i<n;i++){
   const v=src.map(a=>Array.from(a.array.subarray(i*a.itemSize,(i+1)*a.itemSize)))
   v[pi]=tmp.fromArray(v[pi]).applyMatrix4(A).toArray()
   if(ni>=0)v[ni]=nrm.fromArray(v[ni]).transformDirection(A).toArray()
-  verts[i]=v
+  verts.push(v)
  }
  const emit=t=>{
   for(const v of t){
@@ -324,14 +323,15 @@ function hubAndSpoke(root){
   box(dark,-(y*.9+.45),x*.82+.25,hub.back+.23,.2,.05,.02)
  }
  // A square, lined transfer passage within the round docking flange.
- // Its outer lip overlaps the cabin trim even across the two rotating frames.
- const t=hub.throat,end=contactRange-transom+.075,depth=end-hub.front,midZ=hub.front+depth/2
+ // The two liners overlap under the ring, but the station sleeve fits
+ // outside the Ranger sleeve. Coplanar skins flicker as the hub rotates.
+ const t=hub.throat,end=receiver+.01,depth=end-hub.front,midZ=hub.front+depth/2
  for(let s of [-1,1]){
   box(bone,s*(R+t+.3)/2,0,hub.front,R-t+.3,2*R+.6,.12)
   box(soft,0,s*(R+t+.3)/2,hub.front,2*t,R-t+.3,.12)
-  box(soft,s*(t+.052),0,midZ,.105,t*2+.21,depth)
-  box(bone,0,s*(t+.052),midZ,t*2+.03,.105,depth)
-  for(const z of [hub.front,midZ,end-.06]){
+  box(soft,s*(t+.067),0,midZ,.105,t*2+.21,depth)
+  box(bone,0,s*(t+.067),midZ,t*2+.03,.105,depth)
+  for(const z of [hub.front,midZ,end-.045]){
    box(metal,s*t,0,z,.053,t*2,.065)
    box(metal,0,s*t,z,t*2,.053,.065)
   }
@@ -386,7 +386,7 @@ const alarmTint=`gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(dot(gl_FragColor.rgb
 export function deck(scene,av){
  const root=group(scene)
  let built=false,doors=[]
- const holes=Array.from({length:8},()=>new T.Vector4(0,0,0,-1)),vented=new Array(14).fill(0)
+ const holes=Array.from({length:8},()=>new T.Vector4(0,0,0,-1)),vented=new Float32Array(14)
  const uniforms={holes:{value:holes},vented:{value:vented}}
  function build(g){
   const solids=deckCollisions()

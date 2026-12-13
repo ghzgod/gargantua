@@ -19,10 +19,10 @@ export function sensors(g){
  const {main,jets}=propulsion(g)
  return {crew,hatch,state,outside:crew==='Outside',hazard,controls:g.assisting?'TARS':s?.hold!=null?'Altitude hold':'Manual',fuel:g.carrier?g.endFuel:g.fuel,engine:ground?.flood&&ground.flood!=='ready'?ground.flood:g.engine,main,rcs:jets,lift:g.liftPower,gear:g.gearTravel<=0?'Up':g.gearTravel>=1?'Down':'Moving',sink:riding?-ground.heaveRate:s?.sink,altitude:riding?ground.heave:s?.alt??s?.h,water:ground?.water,pressure:ground?.charge}
 }
-const flightReports=['engineup','enginedown','boostfuel','leave','faster','slower','near','aligned','spinok','soft','deep','isco','noreturn','recover']
+const flightReports=['engineup','enginedown','leave','faster','slower','near','aligned','spinok','soft','deep','isco','noreturn','recover']
 export function reportable(g,k){
  if(g.eva)return false
- if(!g.realisticFuel&&['fuel','empty','boostfuel'].includes(k))return false
+ if(!g.realisticFuel&&['fuel','empty'].includes(k))return false
  const s=g.surface
  if(['stay','exit','down','sample','seal','idle','walkby','boost','boostoff','turn','cruise'].includes(k))return false
  if(k==='backnow'||k==='dustwarn')return crewLocation(g)==='Outside'&&s?.left<50

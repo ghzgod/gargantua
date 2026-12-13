@@ -70,7 +70,7 @@ export async function makeSky(readback=false){
  }`+FILMIC})
  await GPU.pipelinesReady()
  if([trace,history,...blur,end].some(p=>!p.pipeline))throw new Error('starfield pipeline unavailable')
- let last='',count=0,lost=false
+ let last='',count=0,lost=false,pending=0
  GPU.device.lost.then(()=>lost=true)
  GPU.device.addEventListener('uncapturederror',()=>lost=true)
  let samples=[[0,0],[-.25,.17],[.25,-.39],[-.375,-.06],[.125,.28],[-.125,-.28],[.375,.06],[-.438,.39]]
@@ -81,14 +81,15 @@ export async function makeSky(readback=false){
   if(!busy&&stage){stage.destroy();transfer?.destroy();transfer=null}
  },render(W,H,matrix,span,r,a,el,inner,t,exposure,scale,profile){
   if(lost)throw new Error('WebGPU device lost')
-  if(busy)return
+  // Do not queue unbounded work behind a slow high-resolution sky frame.
+  if(busy||pending>=2)return
   if(W!==canvas.width||H!==canvas.height){canvas.width=W;canvas.height=H}
   let w=Math.max(2,Math.round(W*scale)),h=Math.max(2,Math.round(H*scale))
   let key=profile+[...matrix.elements,W,H,w,r,a,el].map(x=>x.toFixed(5)).join(',')
   count=last===key?count+1:0;last=key
   raw.resize(w,h);output.resize(W,H);saved.resize(W,H)
   let [x,y]=samples[count%8]
-  Object.assign(hole.values,{camera:matrix,span:[span.x,-span.y],jitter:[x/w,y/h],spin:a,radius:r,latitude:el,inner,delta:profile==='ultra'?.057:profile==='economy'?.16:count>2?.069:scale<.88?.146:.102,t,history:Math.min(.84,count/(count+1)),exposure,norm:fluxNorm(a),brightness:DISK_GAIN})
+  Object.assign(hole.values,{camera:matrix,span:[span.x,-span.y],jitter:[x/w,y/h],spin:a,radius:r,latitude:el,inner,delta:profile==='ultra'?.04:profile==='economy'?.16:count>2?.069:scale<.88?.146:.102,t,history:Math.min(.84,count/(count+1)),exposure,norm:fluxNorm(a),brightness:DISK_GAIN})
   GPU.beginFrame()
   trace.render({colorViews:[raw],clear});history.render({colorViews:[output],clear})
   for(let i=0;i<chain.length;i++){
@@ -110,9 +111,9 @@ export async function makeSky(readback=false){
     ctx.putImageData(new ImageData(pixels,pixels.length/(H*4),H),0,0)
     canvas.dataset.ready='yes';busy=false
    }).catch(()=>{lost=true})
-  }else if(!canvas.dataset.ready){
-   canvas.dataset.ready='pending'
-   GPU.queue.onSubmittedWorkDone().then(()=>canvas.dataset.ready='yes').catch(()=>{lost=true})
+  }else{
+   pending++
+   GPU.queue.onSubmittedWorkDone().then(()=>{pending--;canvas.dataset.ready='yes'}).catch(()=>{lost=true})
   }
  }}
 }

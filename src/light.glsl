@@ -1,9 +1,7 @@
 precision highp float;
 in vec2 uv0;
 uniform sampler2D disks,skies,galaxy,stars,grit;
-uniform mat3 basis;
-uniform vec2 size;
-uniform float r0,a,elev,inner,time;
+uniform float r0,a,inner,time;
 out vec4 color;
 float noise2(vec2 p){return textureLod(grit,p/512.,0.).r;}
 vec3 heavens(vec3 dir){
@@ -65,8 +63,7 @@ void main(){
   vec4 sk=texture(skies,uv0);
   vec4 hit=texture(disks,uv0);
   vec3 col=vec3(0.);
-  vec3 d=normalize(basis*vec3((uv0-.5)*size,-1.));
-  float b=d.x*r0*cos(elev)*inversesqrt(max(.05,1.-2./r0+a*a/r0/r0));
+  float b=sk.w;
   if(dot(sk.xyz,sk.xyz)>.36) col+=heavens(sk.xyz);
   if(dot(hit.zw,hit.zw)>1.){
     vec4 disk=emitDisk(hit.zw,b);

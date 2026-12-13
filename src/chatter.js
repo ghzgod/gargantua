@@ -1,6 +1,6 @@
 import {isco} from './render'
 // Automatic callouts require a change in flight conditions. Hazards bypass the usual gap.
-export const NEAR_RANGE=4000,NEAR_REARM=6000,BOOST_FUEL=10
+export const NEAR_RANGE=4000,NEAR_REARM=6000
 // Retrograde photon orbit is outside this; the prograde one is where an outbound ray from a circular orbit still escapes.
 export const photon=a=>2*(1+Math.cos(2/3*Math.acos(-Math.max(-1,Math.min(1,a)))))
 // Radii of the descent calls, outermost first.
@@ -17,20 +17,14 @@ export function dilation(state,rate){
 }
 export function chatter(g,clock=()=>performance.now()/1000){
  const c={}
- c.reset=()=>Object.assign(c,{last:clock(),boostFor:0,decade:null,descent:null,nearArmed:false,docking:{}})
+ c.reset=()=>Object.assign(c,{last:clock(),decade:null,descent:null,nearArmed:false,docking:{}})
  c.mark=()=>{c.last=clock()}
  function report(k,gap=3){if(clock()-c.last>=gap)g.say(k)}
  function flying(){
   return !g.surface&&!g.entry&&!g.fall&&!g.docked&&!g.seal&&!g.eva&&!g.dead&&!g.walk&&!g.aboardWalk&&g.view!==3&&
    !(g.sol===g.stationSol&&!g.carrier&&g.range<500)
  }
- c.step=(dt,{drive,boost}={})=>{
-  // Warn once per sustained burn. Paused time does not consume propellant.
-  if(g.realisticFuel&&boost&&drive&&flying()&&!g.auto&&g.engine==='ready'){
-   const previous=c.boostFor
-   c.boostFor+=dt
-   if(previous<BOOST_FUEL&&c.boostFor>=BOOST_FUEL)report('boostfuel')
-  }else c.boostFor=0
+ c.step=()=>{
   // faster and slower: the dilation factor crosses a power of ten
   if(!g.sol&&!g.surface){
    const k=dilation(c,g.rate)

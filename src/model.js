@@ -225,7 +225,7 @@ export function makeShip(scene){
    for(let j=0;j<6;j++)shield.box(0x15181c,s*1.53,.843-j*.045,6.94+j*.18,1.04,.063,.087,.22,0,-s*.29)
   }
   shield.box(0x94948c,0,.941,7.375,1.86,.091,1.57,.05)
-  for(let j=0;j<11;j++)shield.box(0x33373a,0,.992-j*.006,6.75+j*.124,1.68,.041,.078,.05)
+  for(let j=0;j<11;j++)shield.box(0x33373a,0,1.034-j*.0062,6.75+j*.124,1.68,.041,.078,.05)
   for(const [a,c,d,e] of out.ceiling.skirt)shield.patch(0x2b2e33,a,c,d,e)
   // Stagger the ceramic rows around the circular service hatch.
   for(let i=0;i<25;i++)for(let j=0;j<14;j++){
@@ -677,7 +677,7 @@ export function makeStation(scene){
  // flanks, as in the film (still 10): pale octagonal pods half the Ranger's aft width.
  // Inner faces clear the docked hull by about 0.3 m.
  // Each pod is an octagonal prism with pyramid ends, flat shaded so every facet catches the light on its own.
- const facet=(r1,r2,h,z,s)=>{
+ const facet=(r1,r2,h,z)=>{
   const g=new T.CylinderGeometry(r1,r2,h,8,1).toNonIndexed()
   g.rotateY(Math.PI/8);g.rotateX(Math.PI/2);g.scale(1.55,1.15,1);g.translate(0,0,z);g.computeVertexNormals()
   return g

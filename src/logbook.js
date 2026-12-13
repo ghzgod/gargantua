@@ -97,6 +97,8 @@ export function logbook(g,prefs={}){
    if(!f.pos?.isVector3||!f.q?.isQuaternion||!Number.isFinite(f.t)||!f.vel?.isVector3)throw Error('Invalid flight')
    for(const [k,val] of Object.entries(f))if(!(k in Object.getPrototypeOf(g))&&k!=='say'&&k!=='chat')g[k]=val
    restoreTanks(g,f)
+   g.freeSpeed=0;g.fastCamera=false
+   if(g.docked||g.seal){g.thrust=g.liftPower=0;g.translation.set(0,0,0)}
    if(g.surface?.entry)g.surface.local=g.surface.entry
    if(v.prefs?.panel==='damage'&&!g.damage.length)v.prefs.panel=''
    // Saves from the earlier contact-only build had no section map.

@@ -1,7 +1,7 @@
 import * as T from 'three'
-import {V} from './render'
 export const flightPower=boost=>9.80665*(boost?2:1)
 const c=299792458, gravity=flightPower(true), unit=147660000000
+export const transferDuration=(meters,acceleration=gravity)=>4*c/acceleration*Math.asinh(Math.sqrt(meters*acceleration)/(2*c))
 export function eta(seconds){
  let n=Math.max(0,Math.ceil(seconds)),d=Math.floor(n/86400),h=Math.floor(n/3600)%24,m=Math.floor(n/60)%60
  return d?d+'d '+h+'h '+m+'m':h?h+'h '+m+'m':m?m+'m '+n%60+'s':n+'s'
@@ -18,7 +18,7 @@ export function route(p,end,normal){
  }
  points.push(end.clone())
  const curve=new T.CatmullRomCurve3(points),meters=curve.getLength()*unit
- const duration=2*c/gravity*Math.acosh(1+meters*gravity/(2*c*c))
+ const duration=transferDuration(meters)
  return {curve,duration,meters}
 }
 export function travel(a){
@@ -31,12 +31,12 @@ export function travel(a){
   a.remaining=leg.remaining+(first?a.last.meters/1000:0)
   return result
  }
- const {duration,elapsed,curve,meters}=a
+ const {duration,elapsed,curve,meters,acceleration=gravity}=a
  const braking=elapsed>(a.flip??duration/2)
  const proper=braking?Math.max(0,duration-elapsed):elapsed
  const start=(braking?a.endRapidity:a.startRapidity)||0
- const rapidity=start+proper*gravity/c
- const part=2*c*c*(Math.sinh(rapidity*.5)**2-Math.sinh(start*.5)**2)/gravity/Math.max(1,meters)
+ const rapidity=start+proper*acceleration/c
+ const part=2*c*c*(Math.sinh(rapidity*.5)**2-Math.sinh(start*.5)**2)/acceleration/Math.max(1,meters)
  const fraction=braking?1-part:part
  a.kps=c*Math.tanh(rapidity)/1000
  a.remaining=meters*(1-fraction)/1000
