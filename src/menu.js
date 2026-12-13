@@ -1,7 +1,7 @@
 import {sensors} from './sensors'
 import {manual} from './poweredFlight'
 import {atPilotSeat} from './airlock'
-import {order} from './companion'
+import {callTars,order} from './companion'
 import {engineToggle} from './power'
 import {beginLanding,surfaceAct} from './landing'
 import {rendezvous} from './rendezvous'
@@ -187,7 +187,8 @@ export function menus(g,sound,options){
    if(matchMedia('(any-pointer:coarse),(max-width:600px)').matches)content='<small>Touch controls</small><p>Steer with the left stick. Hold Main or Reverse for thrust. Use the curved arrows to roll. Drag the cockpit view to look around. Tap Face forward to recenter.</p><p>Near Endurance, tap Fine for low power. Tap RCS to move sideways or vertically with the stick. Tap it again to steer.</p><p>Hold Lift to climb. Double-tap Lift to hold height. Press again to climb. Slide from Main onto Lift to use both while steering. Tap Gear to deploy or retract. Hold Drag to slow in air or Brake to arrest your motion.</p><p>On foot, walk with the stick and drag the scene to look. Hold Run while moving, or tap Jump outside. Walk to a seat and tap the seat prompt.</p><p>Use the top icons for cockpit, chase, free camera and mounted views. Tap the last icon repeatedly to cycle through mounts.</p>'+content
   }else if(panel==='tars'){
    title='TARS'
-   content='<small id="link">Co-pilot · '+(sound.ready?'Online':sound.failed?'Audio error':'Loading voice')+'</small><p id="reply">'+(sound.caption||'Select a command or enter a destination, humor setting or honesty percentage.')+'</p><form id="command"><input aria-label="Command TARS" placeholder="Fly to Mann’s Planet" autocomplete="off" maxlength="80"><button class="action" aria-label="Send">'+icon('arrow')+'</button></form>'+row(A('talk','Talk'),A('hint','Mission brief'),A('tour','Scenic tour'))+row(A('map','Set course'),g.linked?A('undock','Undock Ranger'):A('dock','Fly to Endurance and dock'))+(g.view===1&&g.inRanger?row(A('call',g.called?'Return to post':'Call TARS')):'')+'<hr>'+slider('Humor %','humor',state.humor)+slider('Honesty %','honesty',state.honesty)+row(A('close','Back to flight',true))
+   const crew=g.view===1?row(A('call','Call TARS'),g.called?A('post','Return to post'):''):''
+   content='<small id="link">Co-pilot · '+(sound.ready?'Online':sound.failed?'Audio error':'Loading voice')+'</small><p id="reply">'+(sound.caption||'Select a command or enter a destination, humor setting or honesty percentage.')+'</p><form id="command"><input aria-label="Command TARS" placeholder="Fly to Mann’s Planet" autocomplete="off" maxlength="80"><button class="action" aria-label="Send">'+icon('arrow')+'</button></form>'+row(A('talk','Talk'),A('hint','Mission brief'),A('tour','Scenic tour'))+row(A('map','Set course'),g.linked?A('undock','Undock Ranger'):A('dock','Fly to Endurance and dock'))+crew+'<hr>'+slider('Humor %','humor',state.humor)+slider('Honesty %','honesty',state.honesty)+row(A('close','Back to flight',true))
    if(g.surface?.out){
     const s=g.surface
     content='<small>Surface team · '+(s.botActivity||'Standing by')+'</small><p>Local readings collected · '+s.readings+'</p>'
@@ -256,6 +257,7 @@ export function menus(g,sound,options){
   if(g.eva&&!/^view[123]$/.test(k)&&!['damage','pause','sound','reset','confirm','close','help','settings','credits','hideHud','full'].includes(k))return
   if((g.fall||g.seal&&k!=="stand"&&!k.startsWith("view")&&k!=="mounts")&&!g.dead&&!['pause','sound','reset','confirm','close','help','settings','credits','hideHud','full'].includes(k))return
   if(k!=='sound')collapse()
+  if(k==='call'||k==='bot-call'){g.chat.mark();respond(callTars(g));close();return}
   if(k.startsWith('bot-')&&g.surface?.out){order(g.surface,k.slice(4));close();return}
   if(k.startsWith('warp')){if(g.auto&&[1,2,4,8,16].includes(+k.slice(4)))g.warp=+k.slice(4);return}
   if(k==='foldCourse'||k==='unfoldCourse'){if(g.interrupted)g.interrupted.folded=k==='foldCourse';return}
@@ -362,7 +364,7 @@ export function menus(g,sound,options){
   else if(k==='tars'){show('tars')}
   else if(k==='talk'){if(state.honesty<30)respond('lie');else if(state.humor<33)respond('calm');else{const t=talks[state.pokes++%talks.length];respond(t.key,t.id)}}
   else if(k==='hint')respond('help')
-  else if(k==='call'&&sound.ready){g.called=!g.called;respond(g.called?'walk':'back');close()}
+  else if(k==='post'){g.called=false;respond('back');close()}
   else if(k==='retry')sound.retry()
   else if(k==='full'){
    const root=document.documentElement

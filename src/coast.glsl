@@ -17,6 +17,11 @@ void main(){
  float m=max(abs(uv.x-.5),abs(uv.y-.5));
  float seam=smoothstep(.42,.5,m);
  vec3 c=texture(wide,uv).rgb;
+ // Keep the low-power sky's white core and copper falloff close to the traced disk.
+ float intensity=dot(c,vec3(.3,.55,.15));
+ float hot=smoothstep(.15,.83,intensity);
+ c=mix(c*vec3(1.,.95,.93),vec3(1.,.88,.8)*intensity,hot*.55);
+ c+=vec3(.05,.047,.045)*hot;
  vec2 st=vec2(atan(d.x,-d.z)*.15915494,.5+asin(d.y)*.31831);
  vec3 stars=texture(field,st).rgb;
  c=mix(c,vec3(.014,.02,.036)+stars*.64,seam);

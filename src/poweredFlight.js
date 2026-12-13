@@ -25,14 +25,34 @@ export function lockHeight(g){
  if(target.hold!=null){target.hold=null;g.message('Altitude hold off',1.6);return}
  if(s?.phase==='landed'){s.phase='up';s.manualLift=true;s.guided=false;s.h=Math.max(0,s.heave);s.heave=s.heaveRate=0}
  manual(g)
+ g.liftJet=null
  target.hold=s?Math.max(s.h,1):e.alt
  g.message('Altitude hold · '+target.hold.toFixed(1)+' m',2)
+}
+// Keep one throttle across entry, surface flight and escape. Start a new
+// press at the actual output, including any thrust left from the last tap.
+export function spoolLift(g,dt,pressed){
+ const s=g.surface
+ if(!g.fuel||g.engine!=='ready'||!(s||g.entry||g.liftAxis)||s&&(s.out||s.hatch||!s.crewInside||s.impact||s.flood&&s.flood!=='ready')){
+  g.liftJet=null
+  return
+ }
+ if(pressed){
+  const power=Math.min(1,g.liftPower+dt/.46)
+  g.liftJet={power,peak:power,released:0}
+ }else if(g.liftJet){
+  const jet=g.liftJet
+  jet.released+=dt
+  const t=clamp((jet.released-.24)/1.76,0,1)
+  jet.power=jet.peak*(1-t*t*(3-2*t))
+  if(t===1)g.liftJet=null
+ }
 }
 // Positive sink is downward. Hold height using feedback and gravity feed-forward.
 // The force is limited, so arresting a high sink rate requires real clearance.
 export function liftDemand(f,h,gravityNow,passive,limit,vertical,brake){
  if(vertical)f.hold=null
- if(vertical)return limit
+ if(vertical&&!brake)return limit*vertical
  if(f.hold!=null)return clamp(gravityNow-passive+1.6*(f.hold-h)+2.53*f.sink,0,limit)
  if(brake)return clamp(gravityNow-passive+f.sink*2.35,0,limit)
  return 0
@@ -43,7 +63,7 @@ export function driftBrake(speed,limit,lift){
  return Math.min(speed*1.6,16,Math.sqrt(Math.max(0,limit*limit-lift*lift)))
 }
 export function poweredFlight(g,s,dt,c){
- const {drive=0,vtol=false,brake=false,x=0,y=0,side=0,boost=false}=c
+ const {drive=0,brake=false,x=0,y=0,side=0,boost=false}=c
  const weight=gravity[s.id]/(1+s.h/(s.local.radius*s.local.scale))**2
  const air=Math.exp(-s.h/4200),limit=gravity[s.id]+17
  const powered=g.fuel>0&&g.engine==='ready'
@@ -68,7 +88,7 @@ export function poweredFlight(g,s,dt,c){
  const share=clamp(q/weight,0,1)*demand
  const wing=share*clamp(weight+1.32*s.sink,-3,weight*1.65)*Math.cos(s.bank)*Math.max(0,Math.cos(s.pitch))
  const passive=wing+acceleration*Math.sin(s.pitch)+.00051*air*s.sink*Math.abs(s.sink)
- const lift=powered?liftDemand(s,s.h,weight,passive,limit,vtol,brake):0
+ const lift=powered?liftDemand(s,s.h,weight,passive,limit,g.liftJet?.power,brake):0
  const arrest=powered&&s.hold!=null&&!drive&&!side?driftBrake(speed,limit,lift):0
  g.liftPower=Math.hypot(lift,arrest)/limit
  s.hover=!!brake||s.hold!=null
@@ -101,7 +121,7 @@ export function poweredFlight(g,s,dt,c){
    g.resumeClimb=false;s.heave=level;s.h=0;s.phase='landed';s.hold=null;s.free=s.manualLift=false
    s.sink=s.vx=s.vz=s.pitch=s.bank=s.pitchRate=s.rollRate=s.yawRate=0
    s.touch=s.t;s.run=0;s.waveOrigin=s.shipZ;s.abort=false
-   g.thrust=g.liftPower=0;g.message(g.gear?'Touchdown · Engines idle':'Belly landing · Engines idle')
+   g.liftJet=null;g.thrust=g.liftPower=0;g.message(g.gear?'Touchdown · Engines idle':'Belly landing · Engines idle')
   }
  }
 }

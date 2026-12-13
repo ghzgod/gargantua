@@ -1,8 +1,14 @@
 import {Quaternion,Vector2,Vector4,Euler,CatmullRomCurve3} from 'three'
 import {V} from './render'
+import {U} from './flight'
+import {contactRange} from './rendezvous'
 // An active course is persisted. Rebuild the arc from the departure
 // point and integrate the unsimulated time. The same clock applies during docking.
-const key='periapsis.transfer.v1'
+const key='gargantua.transfer.v1',legacyKey='periapsis.transfer.v1'
+function replan(g,course){
+ g.stopAuto(true);g.go(1,course.type,0,true)
+ if(g.auto&&course.next)g.auto.next=course.next
+}
 function migrate(g,v){
   if(v&&Number.isFinite(v.elapsed)&&Number.isInteger(v.id)&&v.id>=0&&v.id<=5){
    for(let p of ['t','far','local','spin','fuel','endFuel','scans','won','carrier','stationSol','sol','view'])g[p]=v[p]
@@ -19,10 +25,6 @@ function migrate(g,v){
    if(last?.curve||last?.legs||last?.type==='tour'){
     // Retain progress on older 1g transfers when reloading at 2g.
     last.elapsed=last.curve&&v.duration>0?v.elapsed*last.duration/v.duration:v.elapsed
-    if(v.cabin?.eye?.length===3&&v.cabin.eye.every(Number.isFinite)&&(v.carrier||v.inRanger)){
-     g.aboardWalk=true;g.walk=g.view===1;g.walkPos.fromArray(v.cabin.eye)
-     g.yaw=v.cabin.yaw;g.pitch=v.cabin.pitch;g.deck=v.cabin.deck;g.innerDoor=v.cabin.innerDoor
-    }
     if(last.legs){
      if(v.position){
       g.pos.fromArray(v.position);g.q.fromArray(v.attitude);g.omega.fromArray(v.omega);g.vel.fromArray(v.velocity);g.fuel=v.fuel
@@ -32,8 +34,7 @@ function migrate(g,v){
       if(Math.abs(last.duration-v.duration)>.01){
        // A previous release may have used a different speed schedule. Keep
        // the saved state and replan, never apply elapsed time to a new path.
-       g.stopAuto(true);g.go(1,v.type,0,true)
-       if(g.auto&&v.next)g.auto.next=v.next
+       replan(g,v)
       }else if(v.elapsed>=last.contact&&v.type!=='approach')g.seal=Math.max(.001,v.elapsed-last.contact)
      }else{
       last.elapsed=0;g.t-=v.elapsed;g.local-=v.elapsed;g.far-=v.elapsed*g.rate;g.sleep(v.elapsed)
@@ -67,7 +68,8 @@ function unpack(k,v){
  if(v.v2)return new Vector2().fromArray(v.v2)
  if(v.v4)return new Vector4().fromArray(v.v4)
  if(v.euler)return new Euler().fromArray(v.euler)
- if(Array.isArray(v.path))return new CatmullRomCurve3(v.path)
+ // A surface team also has a path, the list of TARS's next waypoints.
+ if(Array.isArray(v.path)&&Object.keys(v).length===1)return new CatmullRomCurve3(v.path)
  if(Object.keys(v).length===1&&Math.abs(v.limit)===1)return v.limit*Infinity
  return v
 }
@@ -78,12 +80,14 @@ export function logbook(g,prefs={}){
   if(!force&&at-stamp<1000)return
   stamp=at
   try{
+   // The full flight includes walkPos, zone, deck, yaw, pitch and innerDoor.
    const data={version:2,at,flight:g,prefs:prefs.read?.()}
    localStorage.setItem(key,JSON.stringify(data,pack))
   }catch(e){if(!failed)console.warn('Flight save unavailable',e);failed=true}
  }
  try{
-  const v=JSON.parse(localStorage.getItem(key)||'null',unpack)
+  const current=localStorage.getItem(key)
+  const v=JSON.parse(current??localStorage.getItem(legacyKey)??'null',unpack)
   if(v?.version===2){
    const f=v.flight
    if(!f.pos?.isVector3||!f.q?.isQuaternion||!Number.isFinite(f.t)||!f.vel?.isVector3)throw Error('Invalid flight')
@@ -93,6 +97,11 @@ export function logbook(g,prefs={}){
    // Saves from the earlier contact-only build had no section map.
    if(g.damage.some(e=>!e.hits))g.damage=g.damage.filter(e=>e.hits)
    if(g.auto?.first)g.auto.curve=g.auto.first.curve
+   // Older approaches stop at the old gasket. Keep the saved position,
+   // velocity and onward destination, then target the current collar.
+   const a=g.auto
+   if(a?.legs?.length&&a.center&&!g.seal&&a.type!=='approach'&&
+      Math.abs(a.legs.at(-1).end.distanceTo(a.center)*U-contactRange)>.01)replan(g,a)
    prefs.write?.(v.prefs||{})
    // On refresh, preserve the exact frame. When reopening a long cruise
    // later, keep the established real-time travel behavior.
@@ -101,6 +110,7 @@ export function logbook(g,prefs={}){
     if(gap>5)g.sleep(gap)
    }
   }else if(v)migrate(g,v)
+  if(current==null&&v)save(true)
  }catch(e){console.warn('Cannot restore flight',e);g.reset()}
  window.addEventListener('pagehide',()=>save(true))
  globalThis.document?.addEventListener?.('visibilitychange',()=>{if(document.hidden)save(true)})

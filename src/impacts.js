@@ -5,7 +5,8 @@ const safeSpeed=.4
 // How far from the struck point an impact knocks hull pieces off, in meters. The breakup view and
 // the docking collars both read it, so a collar that looks broken from outside cannot seal.
 export const fractureReach=e=>3.6+e.strength*2.7
-const portFace=vec(0,0,5.79),collarFace=vec(0,0,9.21)
+import {receiver,rangerFace} from './rendezvous'
+const portFace=vec(0,0,receiver),collarFace=vec(0,0,rangerFace)
 export function dockFault(g){
  let port=false,collar=false
  for(const e of g.damage){
@@ -24,8 +25,11 @@ for(let i=0;i<12;i++){
  modules.push([a,(hull.inner+hull.outer)/2,(hull.outer-hull.inner)/2,driveModules.includes(i)?hull.driveHalf:hull.half,hull.depth+.3],[c,connector,2.4,3.3,2.35])
  if(hull.pods.includes(i))modules.push([c,28.3,2.7,1.9,1.9])
 }
-modules.push([0,(2.3+hull.inner)/2,(hull.inner-2.3)/2,1.95,1.95,spokeZ],[0,0,3.6,6.1,3.7],[0,0,7.6,8.7,3.2,-7.2],[0,-6.6,2.3,1.6,1.6,-1.23])
-const probes=[[0,0,-8.6,1],[0,0,-4,1.8],[0,0,0,2],[0,0,4,1.7],[0,0,8.15,1],[4,0,2,1.4],[-4,0,2,1.4]]
+modules.push([0,(2.3+hull.inner)/2,(hull.inner-2.3)/2,1.95,1.95,spokeZ],[0,0,3.6,6.1,3.38,-.32],[0,0,7.6,8.7,3.2,-7.2],[0,-6.6,2.3,1.6,1.6,-1.23])
+// The docked Lander extends aft of the cradle. Leave the space between its pods open.
+modules.push([0,0,2.4,8.9,1.35,-11.8])
+for(const s of [-1,1])for(const end of [-1,1])modules.push([0,s*4.38,2.92,3.8,2.52,-12.8,end*4.85])
+const probes=[[0,0,-8.6,1],[0,0,-4,1.8],[0,0,0,2],[0,0,4,1.7],[0,0,rangerFace-1,1],[4,0,2,1.4],[-4,0,2,1.4]]
 export function structureHit(g,U){
  if(g.range>46)return
  const inverse=g.stationQ.clone().invert()
@@ -33,10 +37,10 @@ export function structureHit(g,U){
  let hit=null
  for(const [x,y,z,r] of probes){
   const pos=vec(x,y,z).applyQuaternion(g.q).applyQuaternion(inverse).add(center)
-  for(const [angle,d,w,b,h,zc=0] of modules){
+  for(const [angle,d,w,b,h,zc=0,offset=0] of modules){
    if(Math.abs(pos.z-zc)>h+r)continue
    const c=Math.cos(angle),s=Math.sin(angle)
-   const u=pos.x*c+pos.y*s-d,v=-pos.x*s+pos.y*c
+   const u=pos.x*c+pos.y*s-d,v=-pos.x*s+pos.y*c-offset
    if(Math.abs(u)>w+r||Math.abs(v)>b+r)continue
    const normal=vec(u,v,pos.z-zc)
    normal.sub(normal.clone().clamp(vec(-w,-b,-h),vec(w,b,h)))

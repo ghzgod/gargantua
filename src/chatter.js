@@ -54,7 +54,7 @@ export function chatter(g,clock=()=>performance.now()/1000,rand=Math.random){
    c.idleWait=IDLE_MIN+rand()*IDLE_SPAN
   }
   // walkby: the player walks within reach of TARS in the Ranger cabin
-  if(g.walk&&g.inRanger&&!g.eva&&!g.surface?.out){
+  if(g.walk&&g.inRanger&&!g.eva&&!g.surface?.out&&!g.called&&(!g.tars?.zone||g.tars.zone==='ranger')){
    const bot=g.tars||HOME
    if(Math.hypot(g.walkPos.x-bot.x,g.walkPos.z-bot.z)<WALKBY_NEAR)c.say('walkby',{cool:WALKBY_COOL})
   }

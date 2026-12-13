@@ -10,6 +10,12 @@ import {Quaternion,Matrix4} from 'three'
 const span=[0,0,12000,13500,14700]
 
 export const ceiling=1800
+// The scaled atmosphere ends below the station's 1.23-radius holding orbit.
+// Taper to vacuum above the solid deck. Heat, drag and haze share the cutoff.
+export function airDensity(id,h){
+ const t=clamp((h-ceiling)/(.2*span[id]-ceiling),0,1)
+ return Math.exp(-Math.max(0,h)/4200)*(1-t*t*(3-2*t))
+}
 export function altitude(g,id,radius){
  return (g.pos.distanceTo(g.body[id])/radius-1)*span[id]
 }
@@ -95,11 +101,11 @@ export function approachPlanet(g,id,radius,dt,forward,drive,boost,brake,vtol=fal
  const v=entry.velocity
  const gravityAtAltitude=localGravity[id]/(1+alt/span[id])**2
  const descent=v.dot(toward)
- const density=Math.exp(-Math.max(0,alt)/4200)
+ const density=airDensity(id,alt)
  // The flight computer reserves braking authority as the cloud deck nears.
  const target=Math.sqrt(Math.max(0,alt-ceiling)*16+86**2)
  const slow=g.guided&&g.fuel>0?clamp((descent-target)*2,0,45):0
- const lifting=vtol&&g.fuel>0&&g.engine==='ready'
+ const lifting=g.liftJet?.power
  const thrust=(boost?19.61:9.80665)*g.thrust
  const drag=Math.min(.48,density*(airbrake?.0018:.00016)*v.length())
  const limit=localGravity[id]+17
@@ -129,6 +135,7 @@ export function approachPlanet(g,id,radius,dt,forward,drive,boost,brake,vtol=fal
  entry.sink=v.dot(toward);entry.braking=slow>0
  g.pos.addScaledVector(v,dt/scale);g.vel.copy(v).divideScalar(scale)
  entry.alt=altitude(g,id,radius)
+ entry.density=airDensity(id,entry.alt)
  if(entry.sink>0&&!lifting)entry.manualLift=false
  if(entry.alt<11000&&entry.sink>=0&&!entry.manualLift&&!lifting&&entry.hold==null)advise(g,entry,id,forward.dot(toward),target)
  if(entry.alt<=ceiling){
@@ -137,13 +144,11 @@ export function approachPlanet(g,id,radius,dt,forward,drive,boost,brake,vtol=fal
   const drift=v.clone().applyQuaternion(f.basis.clone().invert())
   beginLanding(g,{...f,guided:g.guided,height:entry.alt,sink:-drift.y,lateral:drift.x,longitudinal:drift.z})
   g.surface.hold=entry.hold
-  if(lifting){
-   g.surface.phase='up';g.surface.manualLift=true;g.surface.abort=true;g.surface.abortAttitude=f.attitude.clone()
-  }else if(id===3)g.say('icepath')
+  if(!lifting&&id===3)g.say('icepath')
  }else if(entry.alt>4.4*span[id]&&entry.sink<0){
   // The held lift control continues to fire across the outer boundary.
   // Never reinterpret a held Space as the spaceflight brake on exit.
-  g.liftAxis=vtol?normal.clone():null
+  g.liftAxis=lifting?normal.clone():null
   g.entry=null;g.guided=false;g.vel.copy(v).divideScalar(147660000000);g.frame=null
   g.message('Leaving local flight')
  }

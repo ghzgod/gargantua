@@ -127,7 +127,7 @@ If you see a key in the instructions, tap the corresponding action on screen.
 ## Rendezvous
 
 Press E and choose Fly to Endurance and dock, or use G, Endurance, Auto dock.
-Allow about 2 minutes 9 seconds from the default start through pressure equalization at 1×.
+Allow about 2 minutes 3 seconds from the default start through pressure equalization at 1×.
 Open the time control to choose a speed. At 16× the same maneuver takes about 8 seconds.
 Use 1× to watch the initial burn. Press F or tap Leave seat while TARS flies.
 Walking and looking around leave the course active. Return to the pilot seat and use F to sit.
@@ -137,11 +137,12 @@ Walking and looking around leave the course active. Return to the pilot seat and
 | Alignment | TARS turns toward the staging point and cancels existing drift. |
 | Acceleration | TARS commands W and Boost. The rear engines light and spool up to 100%. |
 | Coast | Long approaches reach the 100.8 m/s local speed limit. The HUD shows coasting and the time until braking. |
-| Braking | Reverse thrust stops the Ranger about 90 m short of the contact point. |
-| Spin match | The aft collar turns toward Endurance. Spin synchronization begins about 43 s after departure and takes 24 s. |
+| Braking | Reverse thrust slows the Ranger to 1.64 m/s as it approaches the hub head-on. |
+| Flip | At 50 m from the hub the nose pitches up through 180°. A short engine burn stops the Ranger with 12 m between the collars. |
+| Spin match | The wings roll level with the port. The Ranger spins up over 24 s to match the ring before closing the gap. |
 | Final approach | Translation jets control alignment. Closure slows to 0.115 m/s for the last 75 cm. |
 
-At the standard start, docking consumes about half the Ranger’s tank.
+At the standard start, docking consumes about a third of the Ranger’s tank.
 Range, drift, available fuel, the ring and braking distance constrain the burn.
 Very short maneuvers may use just the reaction control system (RCS).
 A full-power translation jet provides much less acceleration than a main engine.
@@ -157,13 +158,18 @@ of aim error, 6 degrees of roll error and 2 degrees per second of spin error.
 A missed latch keeps the hatch closed and pushes the Ranger away.
 
 After docking you remain in the Ranger. Press F to stand and walk down
-the aisle with W. Continue through the round aft opening and along the
-hub passage to Command. B displays a diagram. F at the pilot station
+the aisle with W. Continue through the square passage into the hub.
+Look down and move forward to take the ladder to Command. B displays
+a diagram. F at the pilot station
 takes the helm. Retrace the passage and sit in the Ranger to undock.
-The aft adapter sits on the closed loading hatch. It retracts for ramp
-access on the surface. The other circular hatch is in the airlock floor.
+The aft adapter sits on the loading hatch. The ramp folds down on the
+surface and clears the passage after docking. The floor hatch is circular.
 Press 8 outside or look down while walking aft to see its two faces.
 It stays sealed. Use the aft port to transfer to Endurance.
+
+Call TARS from either ship or on a surface walk. Within two meters he
+turns and answers where he stands. Farther away, he comes to you.
+Reloading restores your position and viewing direction aboard ship.
 
 The Ranger is attached ahead of the hub, with its aft hatch facing the ring.
 The ring and Ranger exhausts point in the same direction. 2 shows a rear
@@ -227,7 +233,9 @@ the descent without drag. Steer between the shelves on Mann’s Planet.
 T hands control back without ordering an ascent. E opens the TARS panel
 with sensor readings and assisted flight commands.
 
-Hold Space to apply vertical thrust. Combine it with W to build speed.
+Hold Space or touch Lift to build vertical thrust. On release the jets
+hold briefly and fade to idle over two seconds. Tap again during the
+fade to build from the current level. Combine lift with W to build speed.
 Look for the forward flight indicator before easing off Space. Pitch up
 to flare and use Z for extra drag. The lifting body needs power and airspeed
 to sustain flight. Without power it loses altitude. Double-tap Space to
@@ -247,6 +255,10 @@ amber sensor. Walk back up the ramp, through the cabin to the front seats
 and press F. Wait for the crew and seal before takeoff.
 
 ### Surviving Miller’s Planet
+
+One hour here adds seven years to the Earth clock. After the first day,
+the clock shows elapsed years, days and hours. The line under the time
+dilation factor shows how much time passes on Earth per local hour.
 
 The wave train follows the ship clock even while off-world. The local
 period is 250 seconds. Arriving near a wave can leave very little time.
@@ -405,7 +417,8 @@ supplied meshes whose redistribution terms have not been verified.
 The uploaded Ranger mesh has 25,846 triangles. Scaling its length to
 18.50 m gives a mesh width of 9.796 m. Both floor hatch faces sit 5.56 m
 aft of the model origin, 0.251 m apart. The opposing aft seal planes
-meet at a 15 m center separation. These are measurements of the game.
+meet at a 12.1 m center separation, putting the nose 22.3 m ahead of
+the station center. These are measurements of the game.
 The visual review used stills 19, 21–23, 26, 32, 40–41 and 47 for cabin,
 silhouette, seating and hatch details. Exact production dimensions, hidden
 surfaces and one-to-one instrument positions remain unverified.

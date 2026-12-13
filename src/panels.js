@@ -2,7 +2,7 @@ import {propulsion,relativeSpeed} from './power'
 import {contactRange} from './rendezvous'
 import * as T from 'three'
 import {group,batch,metal,black} from './model'
-import {orbital,secs,U} from './flight'
+import {orbital,secs,earthTime,U} from './flight'
 import {horizon,isco} from './render'
 const graphite=0x20232b,alloy=0x7b7f81,ivory=0xd9d8c8,button=0x41444a,orange=0xffac41
 const clamp01=v=>Math.min(1,Math.max(0,v||0))
@@ -99,7 +99,7 @@ export function instruments(){
   then=g.t
   let info=orbital(g.r,g.spin),spd=g.sol?9.69:g.speed??info.speed
   const a=g.spin,far=g.sol||g.surface||g.entry,tide=tidalG(g.r),ratio=g.rate||1,zamo=drag(g.r,a)/492.55*57.2958*3600
-  let values=[['PROPULSION',(g.carrier?g.endFuel:g.fuel).toFixed(1)+' %', 'FUEL', 'THR', Math.round(g.thrust*100)+' %'],['VELOCITY',Math.round(spd).toLocaleString('en-US'),'KM / S','ORBIT',(info.period/3600).toFixed(2)+' H'],['CHRONO',secs(g.local),'SHIP','EARTH',secs(g.far)],['ORBITAL MAP','','','ALT',Math.round(147.66*(g.r-horizon(g.spin)))+' M KM'],['ATTITUDE','','','ROLL',(g.omega.z*57.2958).toFixed(1)+' DEG/S'],['TRAJECTORY',g.auto?'AUTO':'MANUAL','NAV','SPIN',g.spin.toFixed(3)],
+  let values=[['PROPULSION',(g.carrier?g.endFuel:g.fuel).toFixed(1)+' %', 'FUEL', 'THR', Math.round(g.thrust*100)+' %'],['VELOCITY',Math.round(spd).toLocaleString('en-US'),'KM / S','ORBIT',(info.period/3600).toFixed(2)+' H'],['CHRONO',secs(g.local),'SHIP','EARTH',earthTime(g.far).replaceAll(' ','')],['ORBITAL MAP','','','ALT',Math.round(147.66*(g.r-horizon(g.spin)))+' M KM'],['ATTITUDE','','','ROLL',(g.omega.z*57.2958).toFixed(1)+' DEG/S'],['TRAJECTORY',g.auto?'AUTO':'MANUAL','NAV','SPIN',g.spin.toFixed(3)],
    ['TIDAL STRETCH',far?'0':tide.toExponential(1).toUpperCase(),'G','RADIUS',far?'---':g.r.toFixed(2)+' GM/C²'],
    ['TIME DILATION',ratio<100?ratio.toFixed(3):Math.round(ratio).toLocaleString('en-US'),'× EARTH','ISCO',far?'---':Math.round(147.66*(g.r-isco(a)))+' M KM'],
    ['FRAME DRAG',far?'0':zamo<1?zamo.toFixed(3):zamo.toFixed(1),'DEG / H','SPIN A',a.toFixed(3)]]

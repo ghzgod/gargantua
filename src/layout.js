@@ -14,7 +14,7 @@ export const spokeZ=1.5,spokeRadius=1.2,connector=24.2
 // Window bays face forward (-Z): half-widths of the light wells out to the hull face, for Command
 // and for the four bays that carry them.
 export const windows=[2.5,1.25],windowRooms=[0,2,3,9,10]
-export const hub={radius:2.25,back:-3.35,front:2.95,throat:.6}
+export const hub={radius:2.25,back:-3.35,front:2.95,throat:.74}
 export const eyeHeight=1.54
 export const gravity=r=>r/28.5
 export const placeName=g=>g.deck===13?'Spoke · '+gravity(g.walkPos.x).toFixed(2)+' g':rooms[g.deck]||'Ring corridor'

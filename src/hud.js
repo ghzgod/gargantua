@@ -8,7 +8,7 @@ import {atPort,sampleRange,risk,onHull} from './landing'
 import {eta} from './transfers'
 import {rooms,placeName} from './layout'
 import {icon} from './icons'
-import {solarNames,destinations,secs,orbital,U,lostHold} from './flight'
+import {solarNames,destinations,secs,earthTime,localHour,orbital,U,lostHold} from './flight'
 import {horizon,clamp,V} from './render'
 import * as T from 'three'
 export function sectionName(id){
@@ -53,6 +53,7 @@ export function setup(){
  <div class="clock"><small>${label('clock','Ship time')}</small><b id="shiptime"></b></div>
  <div class="clock"><small>${label('earth','Earth time')}</small><b id="earth"></b></div>
  <div class="clock ratio"><small>Time dilation</small><b id="dilation"></b></div>
+ <div id="localHour"></div>
  </div>
  </div>
  <div id="warp" hidden>
@@ -165,9 +166,10 @@ export function updateHud(g,camera,sound){
  const drifting=g.auto?.legs&&activity<.0005&&g.vel.length()*U>.02
  const liveLabel=g.liftAxis&&g.liftPower&&!activity?'Lift':drifting?'Coasting':g.auto?.boost&&label==='Thrust'&&activity>.01?'Boost':label
  put('propulsionLabel',liveLabel)
- put('thrust',liveLabel==='Lift'?'100%':percent)
+ put('thrust',liveLabel==='Lift'?Math.round(100*g.liftPower)+'%':percent)
  $('burn').style.width=(liveLabel==='Lift'?g.liftPower:activity)*100+'%'
- put('shiptime',secs(g.local));put('earth',secs(g.far));put('dilation',(g.rate>=100?Math.round(g.rate).toLocaleString('en-US'):g.rate.toFixed(3))+'×')
+ put('shiptime',secs(g.local));put('earth',earthTime(g.far));put('dilation',(g.rate>=100?Math.round(g.rate).toLocaleString('en-US'):g.rate.toFixed(3))+'×')
+ put('localHour',localHour(g.rate))
  $('meters').classList.toggle('planetTime',!!(g.entry||g.surface))
  put('status',g.fall?'Signal fading':g.docked?'Docked':g.walk?'Cabin':g.view===3?'Free camera':g.auto?'Autopilot':g.vel.length()>.0001?'In flight':'Stable orbit')
  put('name',g.carrier?'Endurance':g.sol?'Saturn':destinations[g.docked||g.auto?.legs?1:st][0])
@@ -220,7 +222,7 @@ export function updateHud(g,camera,sound){
    put('speedLabel','Local speed');put('speedUnit','m/s')
    put('speed',(e?.velocity.length()||0).toFixed(1))
    let rate=e?Math.abs(e.sink).toFixed(1)+' m/s '+(e.sink<0?'climb':'descent'):'Aim at the planet · Hold W'
-   let stage=e?(e.departing?'Ascent to orbit':e.manualLift?g.liftPower>.01?"Vertical thrust":"Coasting":e.braking?'Entry braking':e.alt<11000?'Atmospheric entry':'Orbital approach'):destinations[st][0]
+   let stage=e?(e.departing?'Ascent to orbit':e.manualLift?g.liftPower>.01?"Vertical thrust":"Coasting":e.braking?'Entry braking':e.density>0?'Atmospheric entry':'Orbital approach'):destinations[st][0]
    let band=''
    if(e?.band){
     const {rate,min,max,pitch,desired,warning}=e.band
@@ -234,8 +236,8 @@ export function updateHud(g,camera,sound){
  }
  if(g.auto?.legs){
   let d=g.auto
-  const coast=d.drive===0&&(d.stage==='Rendezvous'||d.stage==='Coasting'||d.stage==='Flipping')&&d.peakThrust>0,brakeLeg=d.legs.find(l=>l.brakeBurn||l.drive===-1)
-  const nextBurn=d.spinLocked||d.stage==='Matching spin'?'<br>Roll Δ '+g.phase.toFixed(1)+'° · Spin Δ '+g.spinError.toFixed(1)+'°/s':coast?'<br>Peak '+Math.round(100*d.peakThrust)+'% · Brake in '+eta(brakeLeg.time-d.elapsed):''
+  const coast=d.drive===0&&(d.stage==='Rendezvous'||d.stage==='Coasting'||d.stage==='Flipping')&&d.peakThrust>0,brakeLeg=d.legs.find(l=>l.time>=d.elapsed&&(l.brakeBurn||l.drive<0))
+  const nextBurn=d.spinLocked||d.stage==='Matching spin'?'<br>Roll Δ '+g.phase.toFixed(1)+'° · Spin Δ '+g.spinError.toFixed(1)+'°/s':coast&&brakeLeg?'<br>Peak '+Math.round(100*d.peakThrust)+'% · Brake in '+eta(brakeLeg.time-d.elapsed):''
   a='<div class="guidance">TARS · '+(d.stage||'Rendezvous')+' · '+(rcs?percent+' RCS':activity<.0005?drifting?'Coasting':'Idle':label==='Reverse'?percent+' reverse':percent+(d.boost?' boost':' thrust'))+'<br>'+distance+' to port · '+(gap<5?Math.round(g.closing*100)+' cm/s':(g.vel.length()*U).toFixed(2)+' m/s')+nextBurn+'<br>'+eta(d.duration-d.elapsed)+' remaining</div>'+ap()
  }
  if(g.auto?.curve){
@@ -299,7 +301,7 @@ export function updateHud(g,camera,sound){
     $('expedition').classList.toggle('danger',!safe&&Math.abs(s.h-ice.h)<245)
    }
    a+=ap()
-   if(up)put('expedition',s.manualLift?(g.thrust>.01?s.hover?'Hover':'VTOL   /   Lift':'Coasting'):'TARS   /   Ascent')
+   if(up)put('expedition',s.manualLift?(s.hover?'Hover':g.liftPower>.01?'VTOL   /   Lift':'Coasting'):'TARS   /   Ascent')
   }
   if(s.phase==='landed'&&!s.impact){
    if(s.out&&s.inPassage){

@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {contactRange} from './rendezvous'
+import {transom} from './airframe'
 import {deckCollisions} from './collision'
 import {chair,knobs,breakers,dial,moveParts} from './panels'
 import {rooms,floorR,roomScale,pitch,corridor,spokeZ,spokeRadius,hub,bend,bendAngle,pieceFrame,windowRooms,windows,hull} from './layout'
@@ -321,27 +323,26 @@ function hubAndSpoke(root){
   box(bone,-(y*.9+.45),x*.82,hub.back+.13,.82,.74,.18,0,0,0,.05)
   box(dark,-(y*.9+.45),x*.82+.25,hub.back+.23,.2,.05,.02)
  }
- for(let k=0;k<24;k++){
-  const a=k*Math.PI/12
-  for(const [r0,r1] of [[.66,1.45],[1.45,R+.28]]){
-   const r=(r0+r1)/2
-   box(k%2?soft:bone,Math.cos(a)*r,Math.sin(a)*r,hub.front+.04+(k%2)*.012,r1-r0,2*Math.PI*r1/24+.03,.08,0,0,a)
+ // A square, lined transfer passage within the round docking flange.
+ // Its outer lip overlaps the cabin trim even across the two rotating frames.
+ const t=hub.throat,end=contactRange-transom+.075,depth=end-hub.front,midZ=hub.front+depth/2
+ for(let s of [-1,1]){
+  box(bone,s*(R+t+.3)/2,0,hub.front,R-t+.3,2*R+.6,.12)
+  box(soft,0,s*(R+t+.3)/2,hub.front,2*t,R-t+.3,.12)
+  box(soft,s*(t+.052),0,midZ,.105,t*2+.21,depth)
+  box(bone,0,s*(t+.052),midZ,t*2+.03,.105,depth)
+  for(const z of [hub.front,midZ,end-.06]){
+   box(metal,s*t,0,z,.053,t*2,.065)
+   box(metal,0,s*t,z,t*2,.053,.065)
   }
+  emits(0xffefd5,-t+.022,s*.53,midZ,.026,.057,depth-.08)
+  rod(amber,[-.093,s*.7,hub.front],[-.093,s*.7,end],.023,12)
  }
- // The docking throat: an open pressure-lined sleeve to the Ranger's aft hatch.
+ for(const [r,w,c] of [[1.23,.048,metal],[1.16,.045,black],[1.1,.035,white]])tor(c,0,0,hub.front-.09,r,w)
  for(let i=0;i<24;i++){
-  const a=i*Math.PI/12,x=Math.sin(a),y=Math.cos(a)
-  box(i%3?soft:bone,x*.639,y*.639,4.963,.177,.083,3.79,0,0,-a)
-  box(metal,x*.922,y*.922,3.102,.263,.69,.113,0,0,-a)
-  cyl(dark,x*.819,y*.819,3.029,.029,.048)
-  if(i%6===3)box(i===15||i===21?0xffefcf:0xffba57,x*.591,y*.591,4.971,.045,.02,3.511,0,0,-a,0,1)
+  const a=i*Math.PI/12
+  cyl(dark,Math.cos(a)*1.3,Math.sin(a)*1.3,hub.front-.09,.029,.08)
  }
- for(const [r,w,c] of [[.913,.048,metal],[.781,.052,black],[.69,.062,white]])tor(c,0,0,3.012,r,w)
- for(const z of [3.18,3.42,3.97,4.52,5.07,5.62,5.79,5.96,6.42,6.75]){
-  tor(z===5.79?amber:metal,0,0,z,.599,.031)
-  tor(black,0,0,z+.05,.596,.018)
- }
- for(let s of [-1,1])rod(amber,[.11,s*.501,3.08],[.11,s*.501,6.76],.023,12)
  // Spoke shaft along +X: quilted staves, light rings and a ladder that carries on to the Command floor.
  const x0=R+.12,x1=floorR-2.78,ladder=spokeZ+spokeRadius-.14
  for(let k=0;k<12;k++){
