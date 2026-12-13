@@ -46,7 +46,7 @@ function main(){
  let panelLight=new T.PointLight(0x9fe5fc,0,2.1,2),lamp=new T.PointLight(0xffe6c6,0,4.1,2)
  scene.add(panelLight,lamp)
  let fill=new T.DirectionalLight(0xb9cfe9,.82);fill.position.set(1,2,5);scene.add(fill)
- const hemi=new T.HemisphereLight(0xc8d7f0,0x514b44,1.34),hemiSky=new T.Color(0xc8d7f0),hemiGround=new T.Color(0x514b44),starSky=new T.Color(0x7f98c8),starGround=new T.Color(0x1d2230)
+ const hemi=new T.HemisphereLight(0xc8d7f0,0x514b44,1.34),hemiSky=new T.Color(0xc8d7f0),hemiGround=new T.Color(0x514b44),starSky=new T.Color(0x93a0bd),starGround=new T.Color(0x1d2230)
  scene.add(hemi)
  ui.syncSound()
  const damageView=breakup(scene)
@@ -58,6 +58,7 @@ function main(){
  // foreground scene geometry on the far side from leaking through it.
  const shadow=new T.Mesh(new T.SphereGeometry(1,96,64),new T.MeshBasicMaterial({color:0,side:T.DoubleSide}))
  shadow.renderOrder=-100;shadow.material.colorWrite=false;scene.add(shadow)
+ const q=new T.Quaternion(),envHome=V(0,0,1)
  const coarse=matchMedia('(pointer:coarse)').matches
  const chase=new T.Quaternion(),blackout=new T.Color(0)
  let tracking=false,shipWas=null,shipRadius=0
@@ -358,9 +359,24 @@ function main(){
   key.intensity=(lit?4.7:.7786*Math.min(4400/Math.max(dist*dist,4),60))*(cockpit?.668:1)
   key.color.copy(lit?sunColor:diskColor)
   // Outside the hull the ambient is dim cool starlight; cabins keep their old fill.
-  const outside=!lit&&g.view!==1&&g.view!==8
-  hemi.color.copy(outside?starSky:hemiSky);hemi.groundColor.copy(outside?starGround:hemiGround);hemi.intensity=outside?.42:1.34
-  fill.intensity=outside?.14:.82
+  const outside=!lit&&g.view!==1&&g.view!==8,baseKey=lit?4.7:.7786*Math.min(4400/Math.max(dist*dist,4),60)
+  model.lighting.dir.copy(keyDir)
+  model.lighting.keyLight.value.set(key.color.r,key.color.g,key.color.b).multiplyScalar(baseKey/4.7)
+  model.lighting.starlight.value=outside?.9:1
+  hemi.color.copy(outside?starSky:hemiSky);hemi.groundColor.copy(outside?starGround:hemiGround);hemi.intensity=outside?.8:1.34
+  fill.intensity=outside?.3:.82
+  // Baked environment: stars, Milky Way and a lobe toward the light. The cube is rebuilt only when the
+  // light source (sun or disk) or the spin changes; the live direction just rotates it. Software
+  // rendering and the economy tier skip or shrink it.
+  {
+   const size=options.profile==='ultra'?256:options.profile==='economy'?64:128
+   if(view.slow||!view.hdr)view.environment.clear()
+   else{
+    view.environment.update(lit?sunColor:diskColor,2.2,1,size,(lit?'sun':'disk')+Math.round(g.spin*200))
+    q.setFromUnitVectors(keyDir,envHome);scene.environmentRotation.setFromQuaternion(q)
+    scene.environmentIntensity=g.view===1||g.view===8?.12:1
+   }
+  }
   panelLight.intensity=cockpit?.084:0;lamp.intensity=cockpit?.78:g.view===8?3.7:0
   if(g.view===8)lamp.position.copy(camera.position).add(V(-1.6,2,-1.7).applyQuaternion(model.ship.quaternion))
   if(cockpit){
@@ -411,7 +427,7 @@ function main(){
    station.visible=g.carrier
    key.intensity*=Math.exp(-g.fall*.25)
    scene.background=blackout
-   view.renderer.setRenderTarget(null);view.renderer.clear();view.renderer.render(scene,camera)
+   view.renderer.setRenderTarget(null);view.renderer.clear();view.ships()
    scene.background=null
   }else view.render(g.t,r,a,el,o,g.sol?1:T.MathUtils.smoothstep(r-horizon(a),0,1.5),false,g.sol)
   canvas.style.opacity=String(1-T.MathUtils.smoothstep(g.spag,.97,1))

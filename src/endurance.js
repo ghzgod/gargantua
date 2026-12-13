@@ -14,7 +14,7 @@ function sign(room,text,x,y,z,w,h,color='#9edfdc',angle=0){
  s.fillStyle=color;s.fillRect(0,0,11,128);s.font='600 48px monospace';s.textAlign='center'
  s.fillText(text.toUpperCase(),320,81,588)
  let map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
- let m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));m.userData.sign=true;room.add(m);m.position.set(x,y,z);m.rotation.y=angle
+ let m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,toneMapped:false}));m.userData.sign=true;room.add(m);m.position.set(x,y,z);m.rotation.y=angle
 }
 function module(deck,i,av,solids){
  const n=nodes[i],grp=group(deck,n.x,0,n.z)
