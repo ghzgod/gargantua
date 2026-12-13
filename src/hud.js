@@ -195,12 +195,12 @@ export function updateHud(g,camera,sound){
  if(g.auto)a=ap()
  else if(g.canBail)a=btn('bail','Bail out')
  else if(g.walk&&!g.linked)a=''
- else if(g.docked&&g.inRanger&&!g.aboardWalk)a=btn('undock','Undock Ranger')
+ else if(g.docked&&g.inRanger&&!g.aboardWalk)a=btn('undock','Undock Ranger '+key('U'))
  else if(st&&!g.sol&&!g.scans.includes(st))a=btn('scan',g.scan?'Scanning '+Math.floor(g.scan/3*100)+'%':'Scan '+destinations[st][0]+' '+key(st===5?'X':'Q'))
  else if(st===5)a=btn('transit',(g.sol?'Return through passage':'Travel to Saturn')+' '+key('X'))
  else if(g.view===1&&!g.linked&&!g.entry&&!assistedSeat)a=btn('stand','Leave seat '+key('F'))
  if(g.linked){
-  if(!g.auto&&!a.includes('data-do="undock"'))a+=btn('undock','Undock Ranger')
+  if(!g.auto&&!a.includes('data-do="undock"'))a+=btn('undock','Undock Ranger '+key('U'))
   if(g.view===1){
    put('status',g.walk?'On foot':g.auto?'Autopilot':'Docked')
    put('name',g.inRanger?'Ranger':'Endurance')
@@ -363,7 +363,6 @@ export function updateHud(g,camera,sound){
   const stage=g.seal<3.12?'Contact · Closing hooks':g.seal<6.6?'Drawing seals together':g.seal<8?'Hard capture':'Equalizing pressure'
   a='<div class="guidance">'+stage+'<br>'+Math.min(6,Math.max(0,1+Math.floor((g.seal-.62)*2)))+' / 6 hooks · '+Math.ceil(12-g.seal)+' s<br>Hatch interlocked</div>'
  }
- if(g.linked&&g.view===1&&!g.seal&&(!g.auto||g.aboardWalk))a+=btn('deck','Deck plan '+key('B'))
  const offer=$('arrivalPrompt')
  offer.hidden=!g.offerEntry
  if(!offer.hidden){
@@ -388,7 +387,7 @@ export function updateHud(g,camera,sound){
    +(g.auto?ap():btn('transit',(g.sol?'TARS · Fly back':'TARS · Fly through')+' '+key('X')))
   if(g.sol&&!g.auto)a+=btn('solMap','Planet telescope')
   else if(!g.auto&&!g.scans.includes(5))a+=btn('scan',g.scan?'Scanning '+Math.floor(g.scan/3*100)+'%':'Scan wormhole '+key('Q'))
-  if(g.carrier&&!g.auto)a+=btn('undock','Undock Ranger')
+  if(g.carrier&&!g.auto)a+=btn('undock','Undock Ranger '+key('U'))
   if(!g.auto&&g.view===1&&!g.aboardWalk)a+=btn('stand','Leave seat '+key('F'))
   if(g.scope>=0){
    put('name',solarNames[g.scope]);put('class','Telescope · Drag to rotate')
