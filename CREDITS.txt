@@ -441,4 +441,4 @@ James, von Tunzelmann, Franklin and Thorne, Visualizing Interstellar's Wormhole
 https://arxiv.org/abs/1502.03809, interior radius on page 5 and lensing in figures 7 and 11.
 
 MUSIC
-Builds ship one of two music sets, chosen at build time. The public build (MUSIC=public) uses Kevin MacLeod tracks under Creative Commons Attribution 4.0. Private local builds (the default) use lo-fi covers that are never committed or redistributed. The credit for the set in a given build is appended to the CREDITS.txt inside that build.
+The public game plays an original lo-fi score in real time. Local builds can use a separate cover playlist.

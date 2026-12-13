@@ -1,9 +1,10 @@
 import {reportable} from './sensors'
 import {asset} from './assets'
 import lines from './dialogue.json'
-import {toneOf,pick as pickLine,eligible} from './lines'
+import {toneOf,pick as pickLine} from './lines'
 import {clamp} from './render'
 import {voiceChain} from './voiceChain'
+import {createScore} from './score'
 export function audio(){
  let s={volume:.54,music:.38,musicCredit:'',muted:false,ready:false,caption:'',level:0,failed:false}
  let ac,master,floor,motor,score,voice,ana,pan,until=0,started=false,queue,chosen,token=0
@@ -14,6 +15,10 @@ export function audio(){
  const URGENT=['warn','deep','isco','noreturn','fall','stress','fast','fail','backnow','wave','missed','hotentry']
  const CACHE=40
  let voiceTone=toneOf(),ext=globalThis.gargantuaFiles?['m4a','webm']:['webm','m4a'],clips=new Map(),inflight=new Map(),pinned=new Set()
+ // Short, literal reports over the radio. Reserve banter for conversation.
+ const calls={auto:'ap_engage_ds',dock:'dk_capture_1_d',undock:'dk_undock_0_d',near:'dk_approach_1_d',
+  stress:'wn_stretch_ds_0',fall:'wn_horizon_ds_1',isco:'wn_unsafe_ds_1',noreturn:'wn_noreturn_ds_0'}
+ const report=k=>lines[k]?.find(e=>e.id===calls[k])||lines[k]?.[0]
  const last={}
  function remember(id,buffer){
   clips.delete(id);clips.set(id,buffer)
@@ -48,7 +53,7 @@ export function audio(){
   if(!ac)return
   pinned=new Set()
   const ids=[]
-  for(const k of URGENT)for(const e of eligible(lines[k]||[],voiceTone)){ids.push(e.id);pinned.add(e.id)}
+  for(const k of URGENT){const e=report(k);if(e){ids.push(e.id);pinned.add(e.id)}}
   let i=0
   const worker=async()=>{while(i<ids.length){try{await clip(ids[i++])}catch{}}}
   for(let n=0;n<3;n++)worker()
@@ -63,7 +68,7 @@ export function audio(){
   if(!chosen||!s.ready||performance.now()>=until)return
   const mine=++token,line=chosen
   clip(line.id).then(buffer=>{
-   if(mine!==token||!ac)return
+   if(mine!==token||!ac||performance.now()>=until)return
    if(voice)voice.stop()
    voice=ac.createBufferSource();voice.buffer=buffer;voice.connect(ana)
    voice.start()
@@ -74,7 +79,7 @@ export function audio(){
  s.setTone=t=>{
   const next=toneOf(t)
   if(next.humor===voiceTone.humor&&next.honesty===voiceTone.honesty)return
-  voiceTone=next;prefetch()
+  voiceTone=next
  }
  function gain(vol=0,parent=master){
   let g=ac.createGain();g.gain.value=vol;g.connect(parent);return g
@@ -108,8 +113,10 @@ export function audio(){
   let samples=texture.getChannelData(0)
   for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
   ana=ac.createAnalyser();ana.fftSize=256;pan=ac.createStereoPanner()
-  ana.connect(pan)
-  let colour=voiceChain(ac);pan.connect(colour.input);colour.output.connect(master)
+  // Apply the original mono speaker response before the stereo pan.
+  // The compressor must see the same input level anywhere in the cabin.
+  const colour=voiceChain(ac)
+  ana.connect(colour.input);colour.output.connect(pan);pan.connect(master)
   ac.onstatechange=settle;settle();prefetch();loadMusic()
  }
  s.unlock=()=>{start();if(ac&&ac.state!=='running')ac.resume().then(settle,()=>{});else settle();if(cur&&!halted&&cur.el.paused)cur.el.play().catch(()=>{})}
@@ -120,7 +127,8 @@ export function audio(){
   automatic=auto
   const entries=lines[k]
   if(!entries)return
-  const line=only&&entries.find(e=>e.id===only)||pickLine(entries,voiceTone,last[k])
+  // Use a consistent callout for each flight event. Only requested replies vary.
+  const line=auto?report(k):only&&entries.find(e=>e.id===only)||pickLine(entries,voiceTone,last[k])
   if(!line)return
   last[k]=line.id;chosen=line
   until=performance.now()+Math.max(2400,(line.dur+.5)*1000)
@@ -197,7 +205,21 @@ export function audio(){
   }
   if(hit&&!crashed){crashed=true;burst(3500,.8,.82);burst(290,2.1,1.59)}
  }
- // Music player: streams one file at a time through the score gain, crossfading into the next.
+ // The Web Audio score and local playlists share the same music gain and speech ducking.
+ function startScore(){
+  const schedule=createScore(ac,score)
+  let timer
+  function pump(){
+   clearTimeout(timer)
+   if(ac.state!=='running')return
+   schedule()
+   timer=setTimeout(pump,300)
+  }
+  ac.addEventListener('statechange',pump)
+  document.addEventListener('visibilitychange',pump)
+  pump()
+ }
+ // Local playlists stream one file at a time and crossfade into the next.
  let tracks=[],deck=[],cur,halted=false,bad=0,nextAt=0
  const FADE=2
  function pick(){
@@ -228,11 +250,12 @@ export function audio(){
  async function loadMusic(){
   try{
    let response=await fetch(asset('music/tracks.json'))
-   if(!response.ok)return
+   if(!response.ok){startScore();return}
    let data=await response.json()
    tracks=data.tracks||[];s.musicCredit=data.credit||''
+   if(data.score==='original'){startScore();return}
    next()
-  }catch{}
+  }catch{startScore()}
  }
  function musicTick(){
   if(!cur||halted||cur.dead)return

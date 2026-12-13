@@ -89,7 +89,7 @@ export function walker(parent){
    if(i===1)lines.slice(0,5).forEach((l,j)=>c.fillText(l,14,91+j*23))
    else{
     c.fillStyle='#4eceff';c.font='bold 39px monospace'
-    c.fillText(s&&s.id!==2?String(s.readings||0):s?Math.max(0,Math.ceil(s.left))+' S':g.fuel.toFixed(1)+' %',16,115)
+    c.fillText(s&&s.id!==2?String(s.readings||0):s?Math.max(0,Math.ceil(s.left))+' S':g.realisticFuel?g.fuel.toFixed(1)+' %':'∞',16,115)
     c.font='22px monospace';c.fillText(s?.id===3?'ICE READINGS':s?'RETURN WINDOW':'PROPELLANT',16,149)
    }
    c.fillStyle='#65d9ce'

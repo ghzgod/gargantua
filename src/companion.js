@@ -34,19 +34,22 @@ function separation(b,p){
  if(b.zone!==p.zone)return Infinity
  return Math.hypot(b.zone==='ring'?arc(p.x-b.x):p.x-b.x,p.y-b.y,p.z-b.z)
 }
+export function withinReach(g){
+ const s=g.surface
+ return s?.out?!!s.bot&&Math.hypot(s.x-s.bot.x,s.z-s.bot.z)<=reach:
+  !!g.tars&&separation(g.tars,crewPosition(g))<=reach
+}
 export function callTars(g){
  const s=g.surface
- let near
+ const near=withinReach(g)
  if(s?.out){
   if(s.closing||s.left<24)return 'back'
-  near=Math.hypot(s.x-s.bot.x,s.z-s.bot.z)<=reach
   order(s,near?'hold':'call')
   s.leaving=s.returning=false
   s.faceCrew=true
   if(near)s.paceBot=s.robotSpeed=s.roll=0
  }else{
   const b=g.tars
-  near=separation(b,crewPosition(g))<=reach
   b.wait=near
   g.called=true
   if(near)b.moving=false
