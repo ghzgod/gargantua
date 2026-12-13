@@ -140,7 +140,7 @@ export function menus(g,sound,options){
    let dock=i===1&&!plan&&!g.carrier&&!g.docked?rendezvous(g.pos,g.body[1],g.dockAxis,840,false,g.vel,g.q,g.fuel):null
    let positions=[[50,47],[28,26],[63,62],[76,28],[22,76],[80,82]]
    let pins=positions.map(([x,y],j)=>'<button class="pin '+(i===j?'selected':'')+'" data-do="select'+j+'" style="left:'+x+'%;top:'+y+'%;--tone:'+tones[j]+'">'+destinations[j][0]+'</button>').join('')
-   let orbit=[19,30,39,45].map((r,k)=>'<ellipse cx="50" cy="50" rx="'+r+'" ry="'+r*.76+'" transform="rotate(-27 50 50)" stroke="#d3e2ff34" stroke-width=".27"/>').join('')
+   let orbit=[19,30,39,45].map(r=>'<ellipse cx="50" cy="50" rx="'+r+'" ry="'+r*.76+'" transform="rotate(-27 50 50)" stroke="#d3e2ff34" stroke-width=".27"/>').join('')
    let controls=destinations.map((d,j)=>btn('select'+j,'<div class="spot" style="--tone:'+tones[j]+'"></div>'+d[0]+(g.scans.includes(j)?' ✓':''),d[0],'choice '+(i===j?'selected':''))).join('')
    content=`<div class="mapgrid"><div><div class="system"><svg viewBox="0 0 100 100" fill="none">${orbit}<path d="" stroke="#92e5dd" stroke-dasharray="1 1" stroke-width=".33" id="forecast"/><circle cx="25" cy="35" r="1.25" fill="#92e5dd" id="vessel"/></svg>${pins}</div>
    <div class="bottominfo">The teal line predicts your path without thrust. <br>Orbital period · ${(orbital(g.r,g.spin).period/3600).toFixed(1)} hours</div></div>
