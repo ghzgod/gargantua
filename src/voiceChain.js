@@ -1,4 +1,4 @@
-// TARS voice colour: a nearly dry voice with a light speaker and cabin colour.
+// TARS voice color: a nearly dry voice with a light speaker and cabin color.
 // A high pass, three peaking bands, a high shelf, two very short room taps, a gentle compressor and makeup gain.
 export const TARS_FX={
  hp:144.2,

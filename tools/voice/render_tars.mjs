@@ -1,5 +1,5 @@
 // Renders every TARS line in tools/voice/lines.json on a Kokoro TTS server, one small file per line.
-// Voice am_onyx at speed 0.92, each line trimmed of silence and loudness-normalised to -18 LUFS, 48 kHz mono.
+// Voice am_onyx at speed 0.92, each line trimmed of silence and loudness-normalized to -18 LUFS, 48 kHz mono.
 // Writes <out>/<id>.webm (Opus, voip) and <out>/<id>.m4a (AAC, the Safari fallback), then the game's
 // line table (--json, default src/dialogue.json) as { key: [ { id, text, tone, dur } ] } with each clip's length in seconds.
 // Source format (--lines): [ { id, key, tone, text } ]. Tone is '' or d / w (humor), ds / db / ws / wb (humor then honesty).
