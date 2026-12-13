@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {V} from './render'
+import {hull} from './layout'
 // Transparent expanding vapor, emitted in pairs on opposite corners.
 // Pulse strength follows angular acceleration so braking swaps the active jets.
 export function attitudeJets(parent,ring=false){
@@ -15,7 +16,7 @@ export function attitudeJets(parent,ring=false){
   const origin=aft>0?V(side*30,vertical<0?4:14,-98):V(side*20,vertical<0?5:16,-198)
   if(ring){
    // Pods on the outer faces. The reaction couple is resolved in ring axes.
-   origin.set(side*29,vertical*3.3,aft*3.65)
+   origin.set(side*(vertical?hull.outer-2.5:hull.outer+.1),vertical*(hull.half+.1),aft*(hull.depth-1.2))
   }
   const uniforms={strength:{value:0},phase:{value:0}}
   const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms,
