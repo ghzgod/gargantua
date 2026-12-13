@@ -13,7 +13,7 @@ export function audio(){
  // Voice clips: one small file per line, decoded on demand into a small LRU. Warnings are fetched at audio start.
  const URGENT=['warn','deep','isco','noreturn','fall','stress','fast','fail','backnow','wave','missed','hotentry']
  const CACHE=40
- let voiceTone=toneOf(),ext=['webm','m4a'],clips=new Map(),inflight=new Map(),pinned=new Set()
+ let voiceTone=toneOf(),ext=globalThis.gargantuaFiles?['m4a','webm']:['webm','m4a'],clips=new Map(),inflight=new Map(),pinned=new Set()
  const last={}
  function remember(id,buffer){
   clips.delete(id);clips.set(id,buffer)
