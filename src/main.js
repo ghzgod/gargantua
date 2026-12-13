@@ -58,6 +58,7 @@ function main(){
  // foreground scene geometry on the far side from leaking through it.
  const shadow=new T.Mesh(new T.SphereGeometry(1,96,64),new T.MeshBasicMaterial({color:0,side:T.DoubleSide}))
  shadow.renderOrder=-100;shadow.material.colorWrite=false;scene.add(shadow)
+ let crisp=false
  const q=new T.Quaternion(),envHome=V(0,0,1)
  const coarse=matchMedia('(pointer:coarse)').matches
  const chase=new T.Quaternion(),blackout=new T.Color(0)
@@ -332,7 +333,9 @@ function main(){
   hullTier(!view.slow&&options.profile!=='economy'&&!coarse)
   key.castShadow=options.profile==='ultra'||(cockpit&&!view.slow&&options.profile!=='economy')
   const box=cockpit?3.86:g.carrier?40:12
-  const extent=options.profile==='ultra'?2048:1024
+  // 2048 on ultra, and in the cockpit while frames are fast (with hysteresis so it never flaps).
+  if(avg<.0185)crisp=true;else if(avg>.026)crisp=false
+  const extent=options.profile==='ultra'||cockpit&&crisp?2048:1024
   view.renderer.shadowMap.enabled=key.castShadow
   if(key.shadow.mapSize.x!==extent){
    key.shadow.mapSize.set(extent,extent)
@@ -355,6 +358,8 @@ function main(){
   const anchor=(cockpit?camera.position:g.carrier?station.position:model.ship.position).clone(),texel=2*box/extent
   for(const axis of sunAxes){const d=anchor.dot(axis);anchor.addScaledVector(axis,Math.round(d/texel)*texel-d)}
   key.target.position.copy(anchor)
+  // Normal bias follows the texel size: enough to clear acne, small enough to avoid peter-panning.
+  key.shadow.normalBias=T.MathUtils.clamp(texel*.7,.003,.03)
   key.position.copy(anchor).addScaledVector(keyDir,10.9*(cockpit?1:box*.2))
   key.intensity=(lit?4.7:.7786*Math.min(4400/Math.max(dist*dist,4),60))*(cockpit?.668:1)
   key.color.copy(lit?sunColor:diskColor)
