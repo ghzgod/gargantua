@@ -97,7 +97,7 @@ function main(){
   if(k==='Escape'){if(ui.collapse(true))return;if(ui.state.panel)ui.close();else if(hide)toggleHud();else ui.show('pause');return}
   if(k==='KeyM'){ui.act('sound');return}
   if(ui.state.panel){
-   if(({KeyG:'map',KeyE:'copilot',KeyP:'pause',Slash:'help'})[k]===ui.state.panel)ui.close()
+   if(({KeyG:'map',KeyE:'tars',KeyP:'pause',Slash:'help'})[k]===ui.state.panel)ui.close()
    return
   }
   if(k==='Space'&&!g.aboardWalk&&(g.entry||g.surface&&!g.surface.out)&&tapLift())return true
@@ -114,7 +114,7 @@ function main(){
   if(k==='KeyX')Array.from($('actions').querySelectorAll('button')).find(b=>b.querySelector('kbd')?.textContent==='X')?.click()
   if(k==='KeyQ')$('actions').querySelector('[data-do="scan"]')?.click()
   if(k==='KeyC')ui.act('view'+(g.view%(g.surface?.out||g.eva?3:g.surface?6:8)+1))
-  let a={Digit1:'view1',Digit2:'view2',Digit3:'view3',Digit4:'view4',Digit5:'view5',Digit6:'view6',Digit7:'view7',Digit8:'view8',KeyR:'reset',KeyP:'pause',KeyF:'stand',KeyE:'copilot',KeyB:'deck',KeyG:'map',Slash:'help'}[k]
+  let a={Digit1:'view1',Digit2:'view2',Digit3:'view3',Digit4:'view4',Digit5:'view5',Digit6:'view6',Digit7:'view7',Digit8:'view8',KeyR:'reset',KeyP:'pause',KeyF:'stand',KeyE:'tars',KeyB:'deck',KeyG:'map',Slash:'help'}[k]
   if(a)ui.act(a)
  }
  function toggleHud(){
@@ -153,7 +153,7 @@ function main(){
    sound.setTone(ui.state)
    ui.syncSound()
    if(p.hide)toggleHud()
-   if(p.panel&&['damage','settings','credits','pause','map','help','copilot','mounts','deck','end'].includes(p.panel))ui.show(p.panel)
+   if(p.panel&&['damage','settings','credits','pause','map','help','tars','mounts','deck','end'].includes(p.panel))ui.show(p.panel)
   }
  })
  function centerHead(){if(g.view===1&&!g.walk)head={yaw:0,pitch:0}}
@@ -182,7 +182,7 @@ function main(){
   let p=pointers.get(e.pointerId)
   if(!p||!g.inRanger||g.view!==1||!g.walk||performance.now()-p.t>290)return
   let ray=new T.Raycaster();ray.setFromCamera(new T.Vector2(p.x/innerWidth*2-1,-p.y/innerHeight*2+1),camera)
-  if(ray.intersectObject(interior.bot,true).length)ui.act('copilot')
+  if(ray.intersectObject(interior.bot,true).length)ui.act('tars')
  }
  canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinch=0}
  function controls(dt){
