@@ -18,6 +18,8 @@ function part(par,kind,item){
  if(!p)parts.set(par,p={dial:[],lamp:[],lever:[],knob:[]})
  p[kind].push(item)
 }
+// Reposition a room's registered parts in place, for rooms bent onto the ring.
+export function moveParts(par,f){const p=parts.get(par);if(p)for(const k of ['dial','lamp','lever','knob'])p[k].forEach(f)}
 const lampOn=new T.Color(0x86f2cc),lampWarn=new T.Color(orange),lampOff=new T.Color(0x23292d)
 // Breaker position in its bank picks the circuit, so every bank reads the same way.
 const circuits=[

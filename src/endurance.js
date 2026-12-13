@@ -1,9 +1,10 @@
-import {hubY} from './airframe'
-import {deckCollisions} from './collision'
-import {chair,knobs,breakers,dial} from './panels'
 import * as T from 'three'
-import {nodes,rooms,paths} from './layout'
+import {deckCollisions} from './collision'
+import {chair,knobs,breakers,dial,moveParts} from './panels'
+import {rooms,floorR,roomScale,pitch,corridor,spokeZ,spokeRadius,hub,bend,bendAngle,pieceFrame,windowRooms} from './layout'
 import {group,batch,dark,metal,white,black,amber} from './model'
+import {cutMaterials} from './hullfit'
+import {fractureReach} from './impacts'
 import {V} from './render'
 import {U} from './flight'
 const bone=0xbcb9ab,light=0xf2f1e7,gray=0x75797c,soft=0xe6e1d3,pad=0x303540,glow=0xffdca1,cyan=0x8be4dd
@@ -16,11 +17,13 @@ function sign(room,text,x,y,z,w,h,color='#9edfdc',angle=0){
  let map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
  let m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,toneMapped:false}));m.userData.sign=true;room.add(m);m.position.set(x,y,z);m.rotation.y=angle
 }
-function module(deck,i,av,solids){
- const n=nodes[i],grp=group(deck,n.x,0,n.z)
- grp.rotation.y=-i*Math.PI/6
+function module(plan,i,av,solids){
+ // Built at full size in the plan, then scaled into the module's hull and bent onto the ring.
+ const grp=group(plan,i*pitch,0,0)
+ grp.scale.setScalar(roomScale)
  solids.attach(grp)
  let rack=batch(grp),{box,cyl,rod,tor,finish}=rack
+ const panes=batch(group(grp))
  const emits=(col,x,y,z,w,h,d)=>box(col,x,y,z,w,h,d,0,0,0,0,1)
  const kind=rooms[i]
  for(let s of [0,1]){
@@ -36,8 +39,9 @@ function module(deck,i,av,solids){
  }
  for(let k=0;k<24;k++){
   let a=k*Math.PI/12
-  let door=(i!==12&&(Math.abs(k-7)<2||Math.abs(k-17)<2))||(i===0&&Math.abs(k-12)<2)||(i===12&&(k<2||k>22||Math.abs(k-12)<2))
-  let window=(i===0&&(k<=3||k>=21))||([3,9,1,11].includes(i)&&(k<2||k>=23))
+  // Doors open along the ring (+X toward the next module); the forward bays carry windows.
+  let door=Math.abs(k-6)<2||Math.abs(k-18)<2
+  let window=(i===0&&(k<=3||k>=21))||(windowRooms.includes(i)&&i!==0&&(k<2||k>=23))
   let pt=(r,y)=>[Math.sin(a)*r,y,-Math.cos(a)*r]
   if(!door){
    if(!window){
@@ -49,6 +53,7 @@ function module(deck,i,av,solids){
    }else{
     box(dark,...pt(3.56,.38),1.04,.76,.27,0,-a)
     box(dark,...pt(3.56,2.822),1.06,.5,.26,0,-a)
+    panes.box(0x9fb8c4,...pt(3.62,1.665),1.02,1.82,.025,0,-a)
    }
    let p=[3.56*Math.sin(a+.131),0,-3.56*Math.cos(a+.131)]
    rod(window?dark:gray,p,[p[0],3.08,p[2]],window?.035:.045)
@@ -56,53 +61,10 @@ function module(deck,i,av,solids){
    box(0xffe6c4,...pt(3.26,2.93),.76,.062,.032,0,-a,0,0,1)
   }
  }
- if(i!==12){
-  for(let s of [-1,1]){
-   let yaw=-s*7*Math.PI/12
-   sign(grp,tag((i+s+12)%12)+' / '+rooms[(i+s+12)%12],s*3.1,2.73,.832,2.25,.285,'#94ebd3',yaw)
-  }
- }
- if(i===12){
-  sign(grp,'01   /   Command   ↑',0,2.65,-3.05,2.35,.355,'#ffb660')
-  sign(grp,'RANGER   /   AFT',0,2.54,2.94,1.92,.32,'#ffcb89',Math.PI)
-  sign(grp,'ENDURANCE   /   HUB',0,1.691,2.87,1.22,.196,'#99ffe6')
-  // Replace the decorative dead end with an open, pressure-lined throat.
-  // Bake only the jambs. A convex hull around an annulus would block its bore.
-  for(const s of [-1,1]){
-   box(gray,s*1.131,1.47,3.35,.96,3.18,.5)
-   box(bone,s*1.049,1.44,3.08,.72,2.83,.13,0,0,0,.047)
-   box(metal,s*.737,1,5.08,.196,2.02,3.52)
-   for(let j=0;j<4;j++)emits(j===2?0x7affc3:glow,s*1.29,1.08+j*.102,2.997,.113,.039,.03)
-  }
-  const lining=group(grp),sleeve=batch(lining)
-  sleeve.box(bone,0,2.437,3.32,1.57,1.62,.55)
-  sleeve.box(dark,0,.238,3.31,1.45,.49,.5)
-  for(let i=0;i<24;i++){
-   const a=i*Math.PI/12,x=Math.sin(a),y=Math.cos(a)
-   sleeve.box(i%3?soft:bone,x*.639,.988+y*.639,4.963,.177,.083,3.79,0,0,-a)
-   sleeve.box(metal,x*.922,.988+y*.922,3.102,.263,.69,.113,0,0,-a)
-   sleeve.cyl(dark,x*.819,.988+y*.819,3.029,.029,.048)
-   if(i%6===3)sleeve.box(i===3||i===21?0xffefcf:0xffba57,x*.591,.988+y*.591,4.971,.045,.02,3.511,0,0,-a,0,1)
-  }
-  for(const [r,w,c] of [[.913,.048,metal],[.781,.052,black],[.69,.062,white]])sleeve.tor(c,0,.988,3.012,r,w)
-  for(const z of [3.18,3.42,3.97,4.52,5.07,5.62,5.79,5.96,6.42,6.75]){
-   sleeve.tor(z===5.79?amber:metal,0,.988,z,.599,.031)
-   sleeve.tor(black,0,.988,z+.05,.596,.018)
-  }
-  for(let s of [-1,1])sleeve.rod(amber,[s*.501,.878,3.08],[s*.501,.878,6.76],.023,12)
-  sleeve.finish()
-  for(let s of [-1,1]){
-   for(let j=0;j<3;j++){
-    box(bone,s*2.08,.476+j*.792,-1.34,.775,.742,1.14,0,0,0,.095)
-    box(dark,s*2.08,.53+j*.792,-.755,.34,.1,.047)
-    box(amber,s*2.32,.65+j*.792,-.758,.098,.2,.04)
-   }
-   box(metal,s*2.97,1.38,0,.63,2.76,1.18);box(black,s*2.632,1.35,0,.07,2.1,1)
-   for(let j=0;j<8;j++)emits(j%2?cyan:glow,s*2.575,.61+j*.17,.08,.04,.031,.75)
-  }
- }else if(i===0){
+ for(let s of [-1,1])sign(grp,tag((i+s+12)%12)+' / '+rooms[(i+s+12)%12],s*3.2,2.73,0,2.25,.285,'#94ebd3',-s*Math.PI/2)
+ if(i===0){
   sign(grp,'Endurance   /   01',0,2.71,-3.27,2.15,.275)
-  sign(grp,'Docking hub',0,2.68,3.09,2.15,.302,'#ffcb89',Math.PI)
+  sign(grp,'Spoke   ↑   Hub',-1.25,2.3,3.38,1.8,.3,'#ffcb89',Math.PI)
   box(dark,0,.476,-2.61,4.59,.898,.84,-.12,0,0,.085)
   box(black,0,.911,-2.66,4.57,.14,.98,0,0,0,.044)
   chair(rack,0,.105,-.18)
@@ -220,11 +182,15 @@ function module(deck,i,av,solids){
   }
  }
  finish()
+ const glass=panes.finish().children[0]
+ if(glass)glass.material=pane
+ return grp
 }
-function tube(deck,path,solids){
- let g=group(deck,...path.mid.toArray());g.rotation.y=path.yaw
+function tube(plan,u,solids,doors){
+ // Runs along the ring between two module walls; local z is the walkway.
+ let g=group(plan,u,0,0);g.rotation.y=Math.PI/2;g.scale.setScalar(roomScale)
  solids.attach(g)
- let {box,rod,finish}=batch(g),l=path.l-6.46,count=Math.round(l/1.26)
+ let {box,rod,finish}=batch(g),l=(pitch-2*3.23*roomScale)/roomScale,count=Math.round(l/1.26)
  box(metal,0,-.061,0,2.95,.162,l)
  box(gray,0,2.88,0,2.94,.18,l)
  for(let s of [-1,1]){
@@ -250,30 +216,187 @@ function tube(deck,path,solids){
   }
  }
  finish()
+ // Pressure doors at both ends close when either side is open to vacuum.
+ for(const end of [-1,1]){
+  const d=new T.Mesh(new T.BoxGeometry(2.9,2.84,.09),bulkhead);d.position.set(0,1.42,end*(l/2-.05));d.visible=false;g.add(d)
+  doors.push({mesh:d,room:((Math.round(u/pitch-.5)+(end>0?1:0))%12+12)%12})
+ }
+ return g
 }
-export function deck(scene,av){
- const deck=group(scene)
- let built=false,solids
- function update(g){
-  deck.visible=g.linked&&g.view===1&&!g.inRanger
-  // Collisions stay built while docked, so the walk aft from the Ranger meets the hub at once.
-  if(!(g.linked&&g.view===1))return
-  if(!built){
-   solids=deckCollisions()
-   nodes.forEach((v,i)=>module(deck,i,av,solids))
-   paths.forEach(p=>tube(deck,p,solids))
-   g.deckMove=solids.move
-   built=true
+
+const pane=new T.MeshPhysicalMaterial({color:0xa9c2cc,roughness:.06,metalness:0,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide})
+const bulkhead=new T.MeshStandardMaterial({color:0x8a7c4e,roughness:.6,metalness:.3})
+const zAxis=V(0,0,1),tmp=V(),nrm=V()
+// Split a batched mesh until no triangle spans more than 45 cm along the ring, then bend it.
+// A is the piece's plan rotation and scale; positions come back in the piece's own frame.
+function bent(geo,A,Ai){
+ const names=Object.keys(geo.attributes),src=names.map(n=>geo.attributes[n]),pi=names.indexOf('position'),ni=names.indexOf('normal')
+ const out=names.map(()=>[]),n=src[pi].count,verts=new Array(n)
+ for(let i=0;i<n;i++){
+  const v=src.map(a=>Array.from(a.array.subarray(i*a.itemSize,(i+1)*a.itemSize)))
+  v[pi]=tmp.fromArray(v[pi]).applyMatrix4(A).toArray()
+  if(ni>=0)v[ni]=nrm.fromArray(v[ni]).transformDirection(A).toArray()
+  verts[i]=v
+ }
+ const emit=t=>{
+  for(const v of t){
+   tmp.fromArray(v[pi]);const f=bendAngle(tmp.x)
+   bend(tmp).applyMatrix4(Ai)
+   for(let j=0;j<names.length;j++){
+    if(j===pi)out[j].push(tmp.x,tmp.y,tmp.z)
+    else if(j===ni){nrm.fromArray(v[j]).applyAxisAngle(zAxis,f).transformDirection(Ai);out[j].push(nrm.x,nrm.y,nrm.z)}
+    else out[j].push(...v[j])
+   }
   }
-  deck.position.copy(g.body[1]).multiplyScalar(U);deck.quaternion.copy(g.stationQ);deck.position.add(V(0,hubY,0).applyQuaternion(g.stationQ))
+ }
+ const mid=(a,b)=>a.map((x,k)=>x.map((y,j)=>(y+b[k][j])/2))
+ function split(t,depth){
+  let e=-1,best=.45
+  for(let k=0;k<3;k++){const d=Math.abs(t[k][pi][0]-t[(k+1)%3][pi][0]);if(d>best){best=d;e=k}}
+  if(e<0||depth>8){emit(t);return}
+  const a=t[e],b=t[(e+1)%3],c=t[(e+2)%3],m=mid(a,b)
+  split([a,m,c],depth+1);split([m,b,c],depth+1)
+ }
+ for(let i=0;i<n;i+=3)split([verts[i],verts[i+1],verts[i+2]],0)
+ const g=new T.BufferGeometry()
+ names.forEach((name,j)=>g.setAttribute(name,new T.Float32BufferAttribute(out[j],src[j].itemSize)))
+ geo.dispose()
+ return g
+}
+// Move a piece built in the flat plan onto the ring: batched meshes bend vertex by vertex,
+// small fittings (signs, screens, lamps) ride rigidly at their own spot on the curve.
+function place(piece,u0){
+ piece.updateMatrix()
+ const A=piece.matrix.clone().setPosition(0,0,0),Ai=A.clone().invert(),qa=piece.quaternion.clone(),qi=qa.clone().invert()
+ const walk=o=>{
+  if(o.isMesh&&!o.isInstancedMesh&&o.geometry.userData.pieces){o.geometry=bent(o.geometry,A,Ai);return}
+  if(o.isGroup&&!o.position.lengthSq()&&o.quaternion.w===1&&o.scale.x===1){o.children.forEach(walk);return}
+  tmp.copy(o.position).applyMatrix4(A);const f=bendAngle(tmp.x)
+  o.position.copy(bend(tmp).applyMatrix4(Ai))
+  o.quaternion.premultiply(qi.clone().multiply(new T.Quaternion().setFromAxisAngle(zAxis,f)).multiply(qa))
+ }
+ piece.children.slice().forEach(walk)
+ moveParts(piece,it=>{tmp.set(it.x,it.y,it.z).applyMatrix4(A);bend(tmp).applyMatrix4(Ai);it.x=tmp.x;it.y=tmp.y;it.z=tmp.z})
+ pieceFrame(u0,piece);piece.quaternion.multiply(qa)
+}
+// The zero-g hub drum on the spin axis, the docking throat and the spoke shaft down to Command,
+// built directly in the station frame.
+function hubAndSpoke(root){
+ const grp=group(root),{box,cyl,rod,tor,finish}=batch(grp)
+ const emits=(col,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>box(col,x,y,z,w,h,d,rx,ry,rz,0,1)
+ const R=hub.radius,len=hub.front-hub.back,segs=6,seg=len/segs,mid=(hub.front+hub.back)/2
+ for(let k=0;k<24;k++){
+  const a=k*Math.PI/12,c=Math.cos(a),s=Math.sin(a),hatch=Math.abs(Math.atan2(s,c))<.62
+  for(let j=0;j<segs;j++){
+   const z=hub.back+(j+.5)*seg
+   if(hatch&&Math.abs(z-spokeZ)<spokeRadius+.4)continue
+   box((k+j)%4===0?bone:k%2?light:soft,c*(R+.07),s*(R+.07),z,.12,.6,seg-.05,0,0,a,.03)
+   box(gray,c*(R+.22),s*(R+.22),z,.08,.64,seg,0,0,a)
+  }
+  if(k%3===0&&!hatch)box(gray,c*(R-.03),s*(R-.03),mid,.06,.08,len,0,0,a)
+  if(k%6===3)emits(k===9?glow:0xfff2dc,c*(R-.04),s*(R-.04),mid,.02,.09,len*.86,0,0,a)
+ }
+ // Handholds run fore and aft so the crew can pull themselves along in zero g.
+ for(let k=0;k<4;k++){
+  const a=(k+.5)*Math.PI/2,c=Math.cos(a),s=Math.sin(a)
+  rod(metal,[c*1.92,s*1.92,hub.back+.45],[c*1.92,s*1.92,hub.front-.45],.026,8)
+  for(const z of [hub.back+.6,mid,hub.front-.6])rod(gray,[c*1.92,s*1.92,z],[c*(R+.02),s*(R+.02),z],.02,6)
+ }
+ // Back bulkhead with lockers; front bulkhead ringed around the throat.
+ cyl(soft,0,0,hub.back-.04,R+.28,.08,Math.PI/2,0,0,24)
+ for(let x=-1;x<=1;x++)for(let y=-1;y<=0;y++){
+  box(bone,x*.82,y*.9+.45,hub.back+.13,.74,.82,.18,0,0,0,.05)
+  box(dark,x*.82+.25,y*.9+.45,hub.back+.23,.05,.2,.02)
+ }
+ for(let k=0;k<24;k++){
+  const a=k*Math.PI/12
+  for(const [r0,r1] of [[.66,1.45],[1.45,R+.28]]){
+   const r=(r0+r1)/2
+   box(k%2?soft:bone,Math.cos(a)*r,Math.sin(a)*r,hub.front+.04+(k%2)*.012,r1-r0,2*Math.PI*r1/24+.03,.08,0,0,a)
+  }
+ }
+ // The docking throat: an open pressure-lined sleeve to the Ranger's aft hatch.
+ for(let i=0;i<24;i++){
+  const a=i*Math.PI/12,x=Math.sin(a),y=Math.cos(a)
+  box(i%3?soft:bone,x*.639,y*.639,4.963,.177,.083,3.79,0,0,-a)
+  box(metal,x*.922,y*.922,3.102,.263,.69,.113,0,0,-a)
+  cyl(dark,x*.819,y*.819,3.029,.029,.048)
+  if(i%6===3)box(i===3||i===21?0xffefcf:0xffba57,x*.591,y*.591,4.971,.045,.02,3.511,0,0,-a,0,1)
+ }
+ for(const [r,w,c] of [[.913,.048,metal],[.781,.052,black],[.69,.062,white]])tor(c,0,0,3.012,r,w)
+ for(const z of [3.18,3.42,3.97,4.52,5.07,5.62,5.79,5.96,6.42,6.75]){
+  tor(z===5.79?amber:metal,0,0,z,.599,.031)
+  tor(black,0,0,z+.05,.596,.018)
+ }
+ for(let s of [-1,1])rod(amber,[s*.501,-.11,3.08],[s*.501,-.11,6.76],.023,12)
+ // Spoke shaft along +X: quilted staves, light rings and a ladder that carries on to the Command floor.
+ const x0=R+.12,x1=floorR-2.78,ladder=spokeZ+spokeRadius-.14
+ for(let k=0;k<12;k++){
+  const a=k*Math.PI/6,cy=Math.cos(a),cz=Math.sin(a)
+  for(let x=x0;x<x1-.01;x+=2){
+   const l=Math.min(2,x1-x)
+   box(k%3?soft:bone,x+l/2,cy*(spokeRadius+.06),spokeZ+cz*(spokeRadius+.06),l-.04,.12,.66,a,0,0,.03)
+  }
+ }
+ for(let x=x0+1.5;x<x1;x+=3){
+  tor(0xfff2dc,x,0,spokeZ,spokeRadius-.03,.02,0,Math.PI/2,0,32,1)
+  tor(gray,x+.12,0,spokeZ,spokeRadius-.01,.035,0,Math.PI/2,0,32)
+ }
+ for(const x of [x0-.05,x1])tor(metal,x,0,spokeZ,spokeRadius+.05,.07,0,Math.PI/2,0,32)
+ for(const s of [-1,1])rod(metal,[x0-.3,s*.23,ladder],[floorR,s*.23,ladder],.022,8)
+ for(let x=x0;x<floorR-.15;x+=.32)rod(gray,[x,-.23,ladder],[x,.23,ladder],.017,6)
+ for(const x of [x0+.6,x1-.6])box(amber,x,0,ladder+.08,.4,.5,.02)
+ finish()
+ sign(grp,'Ranger   /   Aft',0,1.2,hub.front-.03,1.6,.27,'#ffcb89',Math.PI)
+ sign(grp,'Endurance   /   Hub',0,1.05,hub.back+.26,1.7,.27,'#99ffe6')
+ sign(grp,'Spoke   ↓   01 Command',R-.12,0,spokeZ-2.2,1.9,.28,'#ffb660',-Math.PI/2)
+ return grp
+}
+const f3=x=>x.toFixed(3)
+// Breaches knock holes through the same walls the hull lost; vented sections run red.
+const deckCut=`
+ cutAlarm=0.;
+ for(int i=0;i<8;i++){vec4 o=holes[i];if(o.w>0.&&distance(vCut,o.xyz)<o.w)discard;}
+ if(vCut.x>${f3(floorR-2.95)}&&vCut.x<${f3(floorR-2.5)}&&length(vCut.yz-vec2(0.,${f3(spokeZ)}))<${f3(spokeRadius-.03)})discard;
+ float rho=length(vCut.xy);
+ int room=rho>23.?int(mod(floor(atan(vCut.y,vCut.x)/.5235988+.5),12.)):rho<${f3(hub.radius+.5)}&&vCut.z<7.?12:13;
+ cutAlarm=vented[room];`
+const alarmTint=`gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(dot(gl_FragColor.rgb,vec3(.3,.59,.11)))*vec3(1.5,.2,.14),cutAlarm*.72);`
+export function deck(scene,av){
+ const root=group(scene)
+ let built=false,doors=[]
+ const holes=Array.from({length:8},()=>new T.Vector4(0,0,0,-1)),vented=new Array(14).fill(0)
+ const uniforms={holes:{value:holes},vented:{value:vented}}
+ function build(g){
+  const solids=deckCollisions()
+  for(let i=0;i<12;i++)place(module(root,i,av,solids),i*pitch)
+  for(let j=0;j<12;j++)place(tube(root,(j+.5)*pitch,solids,doors),(j+.5)*pitch)
+  // The unrolled ring's seam sits mid-corridor; a copy of that corridor's walls guards the far side.
+  const ghost=tube(new T.Group(),-.5*pitch,solids,[])
+  ghost.traverse(o=>o.geometry?.dispose())
+  hubAndSpoke(root)
+  cutMaterials(root,{frame:root,uniforms,key:'deck',test:deckCut,after:alarmTint,
+   declare:'uniform vec4 holes[8];uniform float vented[14];float cutAlarm;'})
+  g.deckMove=solids.move
+  built=true
+ }
+ function update(g,near=g.linked){
+  if(!built&&(near||g.linked))build(g)
+  root.visible=built&&near
+  if(!built)return
+  root.position.copy(g.body[1]).multiplyScalar(U);root.quaternion.copy(g.stationQ)
+  const hits=g.damage.filter(e=>e.station).slice(-8)
+  holes.forEach((h,i)=>{const e=hits[i];if(e)h.set(e.station.x,e.station.y,e.station.z,.42*fractureReach(e));else h.w=-1})
+  for(let i=0;i<14;i++){const s=g.sections['E'+i];vented[i]=s?.area&&s.pressure<60?1:0}
+  for(const d of doors)d.mesh.visible=!!vented[d.room]
  }
  update.release=g=>{
   if(!built)return
-  deck.traverse(o=>{
+  root.traverse(o=>{
    o.geometry?.dispose()
    if(o.userData.sign){o.material.map.dispose();o.material.dispose()}
   })
-  deck.clear();solids=null;built=false;g.deckMove=null
+  root.clear();doors=[];built=false;g.deckMove=null
  }
  return update
 }

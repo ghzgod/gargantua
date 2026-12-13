@@ -65,8 +65,12 @@ g.go(0,'dive');t(24);assert(g.dead);let z=g.local;t(2);assert.equal(g.local,z)
 console.log('Flight, throttle, navigation, mission, docking, time dilation and horizon checks passed.')
 g.reset();g.go(1);g.sleep();g.sleep(5000);t(.1)
 g.seatChange(false);t(1.5);assert(g.docked&&g.walk&&g.inRanger)
-t(5.1,{drive:1});assert(!g.inRanger&&g.docked)
-t(12.95,{drive:1});assert.equal(g.deck,0)
+t(5.1,{drive:1});assert(!g.inRanger&&g.docked&&g.zone==='float'&&g.deck===12)
+// Float to the spoke hatch, turn to it and go down the ladder: up swings to the axis on the way.
+t(2.8,{drive:1});assert(Math.abs(g.walkPos.z-spokeZ)<.5)
+g.walkPos.z=spokeZ;g.yaw=-Math.PI/2;g.pitch=0
+for(let n=0;n<300&&g.zone!=='ring';n++)t(.05,{drive:1,boost:true})
+assert(g.zone==='ring'&&g.deck===0&&g.pitch<-1)
 g.seatChange(true);t(1.4);assert(g.carrier&&!g.walk&&!g.inRanger)
 let p=g.pos.clone()
 t(3,{drive:1});assert(g.pos.distanceTo(p)>1e-11)
@@ -75,7 +79,7 @@ t(2,{drive:1});const carried=g.pos.clone()
 g.teleport(6);assert(g.walk&&g.carrier);g.ranger();t(.3)
 assert(!g.carrier&&g.docked&&g.body[1].distanceTo(carried)<.01)
 g.undock();t(1);assert(!g.docked&&g.range>15.2&&g.range<15.3)
-console.log('Boarding, transfer tunnel, piloting Endurance, carrying Ranger, disembarking passed.')
+console.log('Boarding, hub and spoke ladder, piloting Endurance, carrying Ranger, disembarking passed.')
 import {coast,forecast,orbitalFrame} from './orbit'
 import {V} from './render'
 const pos=V(0,0,29),vel=V(),ref=orbitalFrame(pos,V(0,1,0),.94)
@@ -153,7 +157,7 @@ t(6);assert(Math.abs(g.closing-.115)<.001&&!g.seal)
 t(6);assert(!g.docked&&g.seal>1);t(12);assert(g.docked)
 console.log('Real-time rendezvous, final closing speed and capture passed in',Math.round(dockTime),'seconds.')
 import {deck} from './endurance'
-import {nodes,paths} from './layout'
+import {pitch as bay,toPlan,toStation,eyeHeight,hub,spokeZ,windowRooms} from './layout'
 import {Scene} from 'three'
 // Exercise the actual pre-batch wall, furniture and tunnel geometry in Node.
 // Only the text labels and screen textures are omitted.
@@ -165,28 +169,32 @@ const drawDeck=deck(new Scene(),{array(){}})
 drawDeck(g)
 assert(g.deckMove)
 g.seatChange(false);t(1.4);t(5,{drive:1});assert(!g.inRanger)
-t(13.45,{drive:1});assert.equal(g.deck,0);assert(g.walkPos.z<-25)
-t(13.45,{drive:-1});assert(g.inRanger)
-t(4.5,{drive:-1});assert(g.walkPos.z<2)
+g.walkPos.z=spokeZ;g.yaw=-Math.PI/2;g.pitch=0
+for(let n=0;n<300&&g.zone!=='ring';n++)t(.05,{drive:1,boost:true})
+assert(g.zone==='ring'&&g.deck===0)
+// Back up the ladder to the hub, then aft through the throat into the Ranger.
+g.pitch=1;for(let n=0;n<300&&!(g.zone==='float'&&g.deck===12);n++)t(.05,{drive:1,boost:true})
+assert(g.zone==='float'&&g.deck===12&&g.walkPos.x<hub.radius+.4)
+g.walkPos.set(0,0,1);g.yaw=Math.PI;g.pitch=0;t(4,{drive:1});assert(g.inRanger)
+t(4.5,{drive:1});assert(g.walkPos.z<2)
 g.seatChange(true);t(1.5);assert(!g.walk&&g.inRanger&&g.docked)
-console.log('Ranger to Command and return through both physical hatch openings passed.')
+console.log('Ranger to Command down the spoke and back through the hub passed.')
 g.board()
-for(let i of [1,3,9,11]){
+// Forward window walls stop a walker in the four windowed bays.
+for(let i of windowRooms.slice(1)){
  g.teleport(i)
- const start=g.walkPos.clone(),axis=nodes[i].clone().normalize()
- g.walkDeck(axis,10,true)
- assert(Math.abs(g.walkPos.distanceTo(start)-3.19)<.002)
+ const start=g.walkPos.clone()
+ g.walkStation(V(0,0,-1),10,{boost:true})
+ const d=g.walkPos.distanceTo(start)
+ assert(d>2.4&&d<3,'Window wall in '+i+' at '+d)
  assert.equal(g.deck,i)
 }
-g.teleport(3)
-g.deckMove(g.walkPos,0,1.63);g.deckMove(g.walkPos,5,0)
-assert(g.walkPos.x<27.41&&g.walkPos.x>27.33)
-g.teleport(12);g.walkDeck(V(0,0,-1),20,true)
-assert(g.deck===0&&Math.abs(g.walkPos.z+25.49)<.05)
-for(const path of paths){
- const p=path.a.clone().lerp(path.b,2.52/path.l)
- g.deckMove(p,path.d.x*(path.l-5.04),path.d.z*(path.l-5.04))
- assert(p.distanceTo(path.b)<2.57,'Blocked connection '+path.i+' to '+path.j)
+// Every corridor is open: walk the whole ring aft of the Command chairs, one bay at a time.
+for(let j=0;j<12;j++){
+ g.teleport(j);toStation(j*bay,eyeHeight,.5,g.walkPos)
+ g.walkStation(V(1,0,0),bay/5.8,{boost:true})
+ const u=toPlan(g.walkPos).u,want=((j+1)%12)*bay
+ assert(g.deck===(j+1)%12&&Math.abs(u-want)<.05,'Blocked corridor '+j+' at '+u)
 }
 for(let n=0;n<3;n++){g.helm();g.teleport(0);g.helm();g.ranger();g.board()}
 assert(!events.includes('helm')&&!events.includes('boardback')&&events.filter(k=>k==='board').length===0)
@@ -198,7 +206,7 @@ const baseline=g.q.clone()
 t(2,{z:-1});assert(g.q.angleTo(baseline)>.15)
 assert(V(0,0,-1).applyQuaternion(g.q).dot(nose)>.9999)
 t(3,{x:1});assert(V(0,0,-1).applyQuaternion(g.q).dot(nose)<.98)
-console.log('Deck geometry, 13 passageways, quiet helm switches, dock axis and roll passed.')
+console.log('Window walls, twelve ring corridors, quiet helm switches, dock axis and roll passed.')
 g.go(0,'dive');t(14.1)
 assert(g.carrier&&g.fall>0&&g.view===2)
 const r0=g.r;g.go(2);g.ranger();t(2,{drive:1,brake:true})

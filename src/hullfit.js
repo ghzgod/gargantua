@@ -47,8 +47,9 @@ export function hullCeiling(values,scale,offset){
  const cellAt=(x,z)=>{const ix=Math.floor((x-x0)/cell),kz=Math.floor((z-z0)/cell);return ix<0||kz<0||ix>=W||kz>=D?-1:kz*W+ix}
  return {map,top,bottom,skirt,at(x,z){const n=cellAt(x,z);return n<0?-99:top[n]},under(x,z){const n=cellAt(x,z);return n<0?99:bottom[n]}}
 }
-// Clone every cabin material with the cut. fromWorld carries the ship's inverse world matrix each frame.
-export function fitInside(root,ceiling,fromWorld){
+// Clone every material under root with a fragment cut. The test reads vCut, the fragment in the frame
+// whose inverse world matrix is fromWorld (or, with frame, the live inverse of that object's matrix).
+export function cutMaterials(root,{fromWorld=new T.Matrix4(),frame=null,uniforms={},declare='',test,after='',key}){
  const done=new Map()
  const patch=m=>{
   if(done.has(m))return done.get(m)
@@ -57,25 +58,32 @@ export function fitInside(root,ceiling,fromWorld){
   c.onBeforeCompile=(s,r)=>{
    before?.call(m,s,r)
    if(!s.vertexShader.includes('#include <project_vertex>'))return
-   s.uniforms.hullTop={value:ceiling.map};s.uniforms.hullFromWorld={value:fromWorld}
-   s.vertexShader='uniform mat4 hullFromWorld;\nvarying vec3 vHull;\n'+s.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+   Object.assign(s.uniforms,uniforms);s.uniforms.cutFromWorld={value:fromWorld}
+   s.vertexShader='uniform mat4 cutFromWorld;\nvarying vec3 vCut;\n'+s.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
     {vec4 h=vec4(transformed,1.);
     #ifdef USE_INSTANCING
     h=instanceMatrix*h;
     #endif
-    vHull=(hullFromWorld*modelMatrix*h).xyz;}`)
-   s.fragmentShader='uniform sampler2D hullTop;\nvarying vec3 vHull;\n'+s.fragmentShader.replace(/void main\(\)\s*\{/,`void main(){
-    {vec2 hullUv=vec2((vHull.x+${(-x0).toFixed(2)})/${(W*cell).toFixed(2)},(vHull.z+${(-z0).toFixed(2)})/${(D*cell).toFixed(2)});
-    // Bilinear by hand: float textures are sampled nearest, and nearest leaves 5 cm steps along the cut.
-    vec2 hullCell=hullUv*vec2(${W}.,${D}.)-.5,hullF=fract(hullCell),hullB=(floor(hullCell)+.5)/vec2(${W}.,${D}.),hullD=1./vec2(${W}.,${D}.);
-    vec2 span=mix(mix(texture2D(hullTop,hullB).rg,texture2D(hullTop,hullB+vec2(hullD.x,0.)).rg,hullF.x),mix(texture2D(hullTop,hullB+vec2(0.,hullD.y)).rg,texture2D(hullTop,hullB+hullD).rg,hullF.x),hullF.y);
-    if(any(lessThan(hullUv,vec2(0.)))||any(greaterThan(hullUv,vec2(1.)))||vHull.y>span.x-.012||vHull.y<span.y+.012)discard;}`)
+    vCut=(cutFromWorld*modelMatrix*h).xyz;}`)
+   s.fragmentShader=declare+'\nvarying vec3 vCut;\n'+s.fragmentShader.replace(/void main\(\)\s*\{/,`void main(){\n{${test}}`).replace('#include <dithering_fragment>',after+'\n#include <dithering_fragment>')
   }
-  c.customProgramCacheKey=()=>(m.customProgramCacheKey?.()||'')+'|hullfit'
+  c.customProgramCacheKey=()=>(m.customProgramCacheKey?.()||'')+'|'+key
   done.set(m,c);return c
  }
+ const track=frame&&(()=>fromWorld.copy(frame.matrixWorld).invert())
  root.traverse(o=>{
   if(!o.material||o.isSprite)return
   o.material=Array.isArray(o.material)?o.material.map(patch):patch(o.material)
+  if(track)o.onBeforeRender=track
  })
+ return fromWorld
+}
+// Clone every cabin material with the cut. fromWorld carries the ship's inverse world matrix each frame.
+export function fitInside(root,ceiling,fromWorld){
+ cutMaterials(root,{fromWorld,uniforms:{hullTop:{value:ceiling.map}},declare:'uniform sampler2D hullTop;',key:'hullfit',test:`
+  vec2 hullUv=vec2((vCut.x+${(-x0).toFixed(2)})/${(W*cell).toFixed(2)},(vCut.z+${(-z0).toFixed(2)})/${(D*cell).toFixed(2)});
+  // Bilinear by hand: float textures are sampled nearest, and nearest leaves 5 cm steps along the cut.
+  vec2 hullCell=hullUv*vec2(${W}.,${D}.)-.5,hullF=fract(hullCell),hullB=(floor(hullCell)+.5)/vec2(${W}.,${D}.),hullD=1./vec2(${W}.,${D}.);
+  vec2 span=mix(mix(texture2D(hullTop,hullB).rg,texture2D(hullTop,hullB+vec2(hullD.x,0.)).rg,hullF.x),mix(texture2D(hullTop,hullB+vec2(0.,hullD.y)).rg,texture2D(hullTop,hullB+hullD).rg,hullF.x),hullF.y);
+  if(any(lessThan(hullUv,vec2(0.)))||any(greaterThan(hullUv,vec2(1.)))||vCut.y>span.x-.012||vCut.y<span.y+.012)discard;`})
 }
