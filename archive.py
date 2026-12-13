@@ -7,13 +7,17 @@ app = (out/'app.js').read_text()
 css = (out/'styles.css').read_text()
 html = (out/'index.html').read_text()
 formats = {'.png':'image/png','.bin':'application/octet-stream','.webp':'image/webp','.jpg':'image/jpeg',
-           '.webm':'audio/webm','.m4a':'audio/mp4','.woff2':'font/woff2','.txt':'text/plain;charset=utf-8'}
+           '.webm':'audio/webm','.m4a':'audio/mp4','.woff2':'font/woff2','.txt':'text/plain;charset=utf-8',
+           '.webmanifest':'application/manifest+json'}
 entries = []
 for p in sorted([*Path('assets').glob('*'),Path('CREDITS.txt')]):
-    if p.name.endswith('-LICENSE.txt') or p.name=='bright.bin':
+    if p.is_dir() or p.name.endswith('-LICENSE.txt') or p.name=='bright.bin':
         continue
     encoded = base64.b64encode(p.read_bytes()).decode('ascii')
     entries.append([p.name,formats[p.suffix],encoded])
+# TARS lines as m4a only (every browser decodes it, and the offline build asks for m4a first), keyed the way asset('voice/<id>.<ext>') looks them up.
+for p in sorted(Path('assets/voice').glob('*.m4a')):
+    entries.append(['voice/'+p.name,formats[p.suffix],base64.b64encode(p.read_bytes()).decode('ascii')])
 for p in sorted((out/'music').glob('*')):
     entries.append(['music/'+p.name,'application/json' if p.suffix=='.json' else formats[p.suffix],base64.b64encode(p.read_bytes()).decode('ascii')])
 bootstrap = """
