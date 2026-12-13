@@ -40,6 +40,8 @@ for(let i=2;i<=5;i++){
 g.transit();assert(!g.sol);t(110);assert(g.sol&&!g.auto);g.transit();t(125);assert(!g.sol&&!g.auto)
 assert(g.carrier&&g.won);g.ranger();t(.1);assert(g.docked)
 g.undock();assert(!g.docked);g.reset();g.go(1);g.sleep(5000);g.undock()
+// Backing away after release is not an approach: no roll, alignment or closing-speed coaching.
+t(2);assert(g.range<125&&g.closing<0&&!/roll|Align|closing/.test(g.alarm))
 g.go(1,'approach');g.sleep(500);t(.1);assert(Math.abs(g.range-86)<1)
 g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.vel.copy(port).multiplyScalar(-20/U);t(.06);assert(!g.docked&&!g.seal&&g.closing<0&&g.damage.length===1)
 // Backing in hard wrecks the aft airlock, not the cabin: the crew stays aboard.
@@ -53,6 +55,9 @@ t(160);assert(!g.dead&&g.eva.oxygen<21);t(21);assert(g.dead&&g.eva.oxygen===0)
 g.reset()
 g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.vel.copy(port).multiplyScalar(-3/U);t(.06)
 assert(!g.eva&&g.damage.length===1&&g.integrity<100);t(.6,{drive:1});assert(g.thrust>.92)
+// That hit broke the docking port: TARS refuses the docking, and a manual contact cannot seal.
+assert(g.dockFault==='portbroken');g.go(1);assert(!g.auto)
+g.vel.set(0,0,0);g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.q.copy(g.stationQ).multiply(euler(0,Math.PI,0));g.omega.set(0,0,-g.stationSpin);g.vel.copy(port).multiplyScalar(-.1/U);t(.1);assert(!g.seal&&!g.docked)
 g.reset()
 g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.q.copy(g.stationQ).multiply(euler(0,Math.PI,0));g.omega.z=-spinRate;g.vel.copy(port).multiplyScalar(-.1/U);t(.06);assert(!g.docked&&g.seal);t(12.1);assert(g.docked)
 g.reset();g.go(0,'tour');t(50);assert(g.auto.duration>36000&&!g.fall);g.stopAuto(true)

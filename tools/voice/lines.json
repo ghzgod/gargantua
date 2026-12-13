@@ -471,5 +471,11 @@
 {"id": "tr_close_ds", "key": "endtour", "tone": "ds", "text": "Two laps complete. That ends the tour. I will take us out to a safe distance and hand the controls back."},
 {"id": "tr_close_db", "key": "endtour", "tone": "db", "text": "Tour complete after two laps. Climbing out to seven times the innermost stable orbit, then the controls are yours."},
 {"id": "tr_close_ws", "key": "endtour", "tone": "ws", "text": "That is the tour. Two laps, no screaming, and no gravitational incidents. I am taking us out and giving you back the controls."},
-{"id": "tr_close_wb", "key": "endtour", "tone": "wb", "text": "The tour is over. Two laps, no alarms, and you did not touch a thing. I am taking us out to a safe distance, then the controls are yours again."}
+{"id": "tr_close_wb", "key": "endtour", "tone": "wb", "text": "The tour is over. Two laps, no alarms, and you did not touch a thing. I am taking us out to a safe distance, then the controls are yours again."},
+{"id": "dk_port_0_d", "key": "portbroken", "tone": "d", "text": "The docking port on Endurance is damaged. I cannot get a seal."},
+{"id": "dk_port_0_w", "key": "portbroken", "tone": "w", "text": "The docking port on Endurance is damaged. I cannot get a seal, and tape will not do it."},
+{"id": "dk_port_1_d", "key": "portbroken", "tone": "d", "text": "That collision took out the docking port. Docking is not possible."},
+{"id": "dk_port_1_w", "key": "portbroken", "tone": "w", "text": "That collision took out the docking port. You broke the one door we needed."},
+{"id": "dk_collar_0_d", "key": "collarbroken", "tone": "d", "text": "Our docking collar is damaged. We cannot seal to Endurance."},
+{"id": "dk_collar_0_w", "key": "collarbroken", "tone": "w", "text": "Our docking collar is damaged. Endurance is fine. We are the problem."}
 ]
