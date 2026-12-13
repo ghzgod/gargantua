@@ -8,7 +8,7 @@ import {atPort,sampleRange,risk,onHull} from './landing'
 import {eta} from './transfers'
 import {rooms} from './layout'
 import {icon} from './icons'
-import {solarNames,destinations,secs,orbital,U} from './flight'
+import {solarNames,destinations,secs,orbital,U,lostHold} from './flight'
 import {horizon,clamp,V} from './render'
 import * as T from 'three'
 export function sectionName(id){
@@ -177,7 +177,7 @@ export function updateHud(g,camera,sound){
  $('marker').style.left=((p.x+1)*50)+'%';$('marker').style.top=((1-p.y)*50)+'%'
  put('range',g.range>1000?(g.range/1000).toFixed(1)+' km':Math.round(g.range)+' m')
  let n=g.alarm||(g.t<g.until?g.notification:'')
- if(g.fall)n='Horizon crossed    /    Signal loss in '+(8-g.fall).toFixed(1)+' s'
+ if(g.fall)n=g.lostAt===null?'Horizon crossed    /    Hull failing':'Horizon crossed    /    Signal loss in '+Math.max(0,lostHold-(g.fall-g.lostAt)).toFixed(1)+' s'
  if(g.view===8)put('class','Ranger · Floor port sealed')
  if(g.walk&&g.inRanger&&!g.surface&&g.walkPos.z>3.32)put('class','Airlock · Floor port sealed')
  put('notice',n);$('notice').className=g.alarm||g.fall?'warning':''
