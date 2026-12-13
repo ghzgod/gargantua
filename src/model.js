@@ -280,7 +280,7 @@ export function makeShip(scene){
  }}
 }
 export function makeStation(scene){
- let station=group(scene),{box,cyl,tor,rod,finish}=batch(station)
+ let station=group(scene),{box,cyl,tor,rod,add,finish}=batch(station)
  // Twelve distinct pressure modules, one radial access spine and four main drives.
  const drives=[],jets=attitudeJets(station,true)
  let dim=0x32353a,pale=0xd6d2c7,gray=0x858587
@@ -410,18 +410,21 @@ export function makeStation(scene){
   jets(g.t,g.carrier&&!g.fall?g.omega:null,null,g.roll)
  }
  // Two dark faceted clamp pods rise from the hub and hold the Ranger's aft
- // flanks, as in the film. Inner faces clear the docked hull by about 0.3 m.
+ // flanks, as in the film (still 10): pale octagonal pods half the Ranger's aft width.
+ // Inner faces clear the docked hull by about 0.3 m.
+ // Each pod is an octagonal prism with pyramid ends, flat shaded so every facet catches the light on its own.
+ const facet=(r1,r2,h,z,s)=>{
+  const g=new T.CylinderGeometry(r1,r2,h,8,1).toNonIndexed()
+  g.rotateY(Math.PI/8);g.rotateX(Math.PI/2);g.scale(1.15,1.55,1);g.translate(0,0,z);g.computeVertexNormals()
+  return g
+ }
  for(let s of [-1,1]){
   box(gray,s*4.1,0,4.5,3.6,2.6,1.2,0,0,0,.22)
-  box(dim,s*5.35,0,7.5,2.9,3.6,5.4,0,0,0,.6)
-  box(0x2a2e34,s*5.6,0,10.3,2.2,3,.6,0,s*.3,0,.2)
-  box(pale,s*6.82,0,7.8,.12,2.4,3.6,0,0,0,.04)
-  box(0xb1b1aa,s*5.35,0,10.2,2,2.2,.12,0,0,0,.03)
-  box(black,s*3.86,0,8.1,.12,2.4,2.6,0,0,0,.03)
-  for(let k of [-1,1]){
-   box(0x3a3f46,s*5.35,k*1.82,7.5,2.5,.14,4.6,0,0,0,.05)
-   box(k>0?0x9cf0c2:0xff8a5c,s*6.84,k*.9,9.5,.05,.12,.12,0,0,0,0,1)
-  }
+  add(facet(1.7,1.7,4.4,7.7),0xbdbab0,s*5.7,0,0)
+  add(facet(1.7,.8,1.2,4.9),0x6b6f75,s*5.7,0,0)
+  add(facet(.8,1.7,1.2,10.5),0x6b6f75,s*5.7,0,0)
+  box(black,s*3.86,0,7.7,.12,1.6,3.4,0,0,0,.03)
+  for(let k of [-1,1])box(k>0?0x9cf0c2:0xff8a5c,s*7.52,k*.8,9.4,.05,.12,.12,0,0,0,0,1)
  }
  box(0xffbb62,0,2.32,5,.44,1,.4,0,0,0,0,1)
  return finish()
