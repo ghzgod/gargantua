@@ -30,7 +30,7 @@ const metal=paintedMetal()
 metal.shininess=48
 export function walker(parent){
  const bot=group(parent),cols=[],displays=[]
- const bezel=new T.MeshPhongMaterial({color:0x101419,shininess:85})
+ const bezel=new T.MeshStandardMaterial({color:0x101419,roughness:.34,metalness:.25})
  let last=-1
  for(let i=0;i<4;i++){
   const col=group(bot,(i-1.5)*.251,1,0)
