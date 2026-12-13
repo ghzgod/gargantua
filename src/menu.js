@@ -186,12 +186,12 @@ export function menus(g,sound,options){
   }else if(panel==='help'){
    title='Flight controls'
    content='<small>Landing and EVA</small><p>G opens the map. Fly to orbit, then choose a guided or manual descent. Hold W for thrust, use X for guidance. On Mann’s Planet, use A and D to clear the frozen cloud shelves. In local flight, W and S control the main engines. Hold Space for lift or double-tap it for altitude hold. B brakes, Z adds drag and L toggles gear. Use the arrows to steer. Release Space when forward flight stabilizes. Unpowered flight loses altitude. At touchdown press F to leave the seat. Hold W to walk down the aisle and out through the open hatch. Follow the amber signal and press X to collect data. Walk back up the ramp and through the cabin to the front seats. Use F to sit, wait for the hatch to seal and hold Space for lift. I starts or shuts down the engines. C cycles helmet, third person and free cam outside. On Miller’s Planet, board before the crest. After the ride, press X to open the drains. Once drained, press X for each oxygen pulse. Wait for 100% pressure between pulses. When dry, wait for at least 78% pressure and press X to ignite. T toggles autopilot. Choose Fly to orbit under E to request an assisted launch.</p><small>Survey the system</small><p>Open the map, fly to each of the four survey sites and scan in orbit or recover the surface sensor. Return to Endurance and dock to finish.</p>'+[
-    ['W / S · Shift','Thrust / reverse · Boost'],['Arrows','Pitch and yaw · Drag to steer outside'],['Z + W / S','Precision docking thrust'],['J / K · U / N','Docking jets · left / right · up / down'],['T','Autopilot on / off'],['Space','Jump on foot · Lift in local flight'],['L / Z / B','Gear / air brake / brake in local flight'],['Drag','Look around while seated'],['V','Face forward · Or double-click'],['A / D · Space','In space · Roll and brake'],['1 / 2 / 3 · C','Cockpit / Chase / Free · Cycle'],['4 / 5 / 6','Mounted cameras'],['7 / 8','Dock cam / Ranger underside'],['I','Start or shut down engines'],['F · WASD','Stand or sit · Walk'],['G · E','System map · Copilot'],['X / Q','Context action / Planet scan'],['M · H','Sound · Hide or show HUD'],['R · Esc','Restart · Pause or back']
+    ['W / S · Shift','Thrust / reverse · Boost'],['Arrows','Pitch and yaw · Drag to steer outside'],['Z + W / S','Precision docking thrust'],['J / K · U / N','Docking jets · left / right · up / down'],['T','Autopilot on / off'],['Space','Jump on foot · Lift in local flight'],['L / Z / B','Gear / air brake / brake in local flight'],['Drag','Look around while seated'],['V','Face forward · Or double-click'],['A / D · Space','In space · Roll and brake'],['1 / 2 / 3 · C','Cockpit / Chase / Free · Cycle'],['4 / 5 / 6','Mounted cameras'],['7 / 8','Dock cam / Ranger underside'],['I','Start or shut down engines'],['F · WASD','Stand or sit · Walk'],['G · E','System map · TARS'],['X / Q','Context action / Planet scan'],['M · H','Sound · Hide or show HUD'],['R · Esc','Restart · Pause or back']
    ].map(([k,t])=>line(t,k.split(' ').map(key).join(' '))).join('')+'<p>For manual capture, reverse with S. Match roll with A/D and approach below 0.15 m/s. Press 7 to watch the seals meet. Once sealed, press F to stand and W to walk aft through the hub to Command. F sits at the nearest seat. Follow the same route back to the Ranger to undock. B displays the deck plan.</p><p>For a manual docking, start the approach from the map. Use short thrust pulses. Aim within 4°, offset under 22 cm, closing speed below 0.15 m/s, roll within 6° and spin within 2°/s.</p><p>On touchscreens, drag to look in the cockpit or steer in chase view and pinch to move. Hold the flight buttons to maneuver.</p>'+row(A('map','System map',true),A('close','Resume'))
    if(matchMedia('(any-pointer:coarse),(max-width:600px)').matches)content='<small>Touch controls</small><p>Steer with the left stick. Hold Main or Reverse for thrust. Use the curved arrows to roll. Drag the cockpit view to look around. Tap Face forward to recenter.</p><p>Near Endurance, tap Fine for low power. Tap RCS to move sideways or vertically with the stick. Tap it again to steer.</p><p>Hold Lift to climb. Double-tap Lift to hold height. Press again to climb. Slide from Main onto Lift to use both while steering. Tap Gear to deploy or retract. Hold Drag to slow in air or Brake to arrest your motion.</p><p>On foot, walk with the stick and drag the scene to look. Hold Run while moving, or tap Jump outside. Walk to a seat and tap the seat prompt.</p><p>Use the top icons for cockpit, chase, free camera and mounted views. Tap the last icon repeatedly to cycle through mounts.</p>'+content
-  }else if(panel==='copilot'){
+  }else if(panel==='tars'){
    title='TARS'
-   content='<small id="link">Copilot · '+(sound.ready?'Online':sound.failed?'Audio error':'Loading voice')+'</small><p id="reply">'+(sound.caption||'Select a command or enter a destination, humor setting or honesty percentage.')+'</p><form id="command"><input aria-label="Command TARS" placeholder="Fly to Mann’s Planet" autocomplete="off" maxlength="80"><button class="action" aria-label="Send">'+icon('arrow')+'</button></form>'+row(A('talk','Talk'),A('hint','Mission brief'),A('tour','Scenic tour'))+row(A('map','Set course'),g.linked?A('deck','Deck plan'):A('dock','Fly to Endurance and dock'))+(g.view===1&&g.inRanger?row(A('call',g.called?'Return to post':'Call TARS')):'')+'<hr>'+slider('Humor %','humor',state.humor)+slider('Honesty %','honesty',state.honesty)+row(A('close','Back to flight',true))
+   content='<small id="link">Co-pilot · '+(sound.ready?'Online':sound.failed?'Audio error':'Loading voice')+'</small><p id="reply">'+(sound.caption||'Select a command or enter a destination, humor setting or honesty percentage.')+'</p><form id="command"><input aria-label="Command TARS" placeholder="Fly to Mann’s Planet" autocomplete="off" maxlength="80"><button class="action" aria-label="Send">'+icon('arrow')+'</button></form>'+row(A('talk','Talk'),A('hint','Mission brief'),A('tour','Scenic tour'))+row(A('map','Set course'),g.linked?A('deck','Deck plan'):A('dock','Fly to Endurance and dock'))+(g.view===1&&g.inRanger?row(A('call',g.called?'Return to post':'Call TARS')):'')+'<hr>'+slider('Humor %','humor',state.humor)+slider('Honesty %','honesty',state.honesty)+row(A('close','Back to flight',true))
    if(g.surface?.out){
     const s=g.surface
     content='<small>Surface team · '+(s.botActivity||'Standing by')+'</small><p>Local readings collected · '+s.readings+'</p>'
@@ -217,7 +217,7 @@ export function menus(g,sound,options){
   dialog.innerHTML='<section role="dialog" aria-label="'+title+'" class="window '+(wide?'wide':'')+'"><div class="head"><h2>'+title+'</h2>'+(panel==='end'?'':btn('close',icon('close',21),'Close'))+'</div>'+content+'</section>'
   if(panel==='settings')for(const button of dialog.querySelectorAll('[data-do^="profile-"]'))button.setAttribute('aria-pressed',String(button.classList.contains('primary')))
   if(panel==='map'&&!g.surface&&!g.sol)predict()
-  if(panel==='copilot'&&$('command'))$('command').onsubmit=e=>{e.preventDefault();command(e.target.querySelector('input').value);e.target.reset()}
+  if(panel==='tars'&&$('command'))$('command').onsubmit=e=>{e.preventDefault();command(e.target.querySelector('input').value);e.target.reset()}
  }
  function predict(){
   let points=[]
@@ -247,7 +247,7 @@ export function menus(g,sound,options){
   else if(i>=0)act('go'+i)
   else if(/humou?r|honest/.test(s)){
    let k=/honest/.test(s)?'honesty':'humor',v=parseInt(s.match(/\d+/)?.[0])
-   if(!isNaN(v)){state[k]=clamp(v,0,100);setting(k);show('copilot')}
+   if(!isNaN(v)){state[k]=clamp(v,0,100);setting(k);show('tars')}
    else respond(state.honesty<45?'lie':'truth')
   }else if(/help|mission/.test(s))respond('help')
   else if(/come|here/.test(s)&&g.view===1)act('call')
@@ -286,7 +286,7 @@ export function menus(g,sound,options){
    if(g.interrupted)g.resume()
    else if(g.arrival===5||g.sol)g.transit()
    else if(g.inPlanetOrbit)g.entryOffer=g.arrival
-   else if(g.surface?.phase==='landed')show('copilot')
+   else if(g.surface?.phase==='landed')show('tars')
    else if(g.surface||g.entry&&g.resumeClimb)act(g.resumeClimb?'launch':'icePilot')
    else if(g.entry||g.manualEntry||g.arrival>=2&&g.arrival<=4&&!g.linked)g.startDescent()
    else show('map')
@@ -364,7 +364,7 @@ export function menus(g,sound,options){
   else if(k.startsWith('scope')&&g.sol){close();g.scope=k==='scopeOff'?-1:Number(k.slice(5));if(g.scope>=0)g.viewAs(2)}
   else if(k==='solMap')show('map')
   else if(k==='scan'){if(!g.scan)g.scan=.01}
-  else if(k==='copilot'){show('copilot')}
+  else if(k==='tars'){show('tars')}
   else if(k==='talk'){if(state.honesty<30)respond('lie');else if(state.humor<33)respond('calm');else{const t=talks[state.pokes++%talks.length];respond(t.key,t.id)}}
   else if(k==='hint')respond('help')
   else if(k==='call'&&sound.ready){g.called=!g.called;respond(g.called?'walk':'back');close()}
@@ -407,7 +407,7 @@ export function menus(g,sound,options){
  function poll(){
   if($('engine')&&$('engine').textContent!==options.backend())$('engine').textContent=options.backend()
   if($('link')){
-   $('link').textContent=sound.failed?'Audio unavailable':sound.ready?'Copilot · Online':'Loading voice'
+   $('link').textContent=sound.failed?'Audio unavailable':sound.ready?'Co-pilot · Online':'Loading voice'
    if(sound.failed&&!dialog.querySelector('[data-do=retry]'))$('link').insertAdjacentHTML('afterend',A('retry','Retry'))
   }
  }
