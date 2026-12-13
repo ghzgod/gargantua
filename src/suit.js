@@ -98,7 +98,7 @@ export function astronaut(scene){
  round(b,shell,0,.72,0,.168,.184,.174)
  round(b,seal,0,.705,-.045,.172,.143,.166)
  b.cyl(black,0,.689,0,.171,.091,0,0,0,36)
- const visor=new T.Mesh(new T.SphereGeometry(1,32,20),new T.MeshPhongMaterial({color:0x172b32,specular:0xacc4cf,shininess:56}))
+ const visor=new T.Mesh(new T.SphereGeometry(1,32,20),new T.MeshPhysicalMaterial({color:0x172b32,roughness:.1,metalness:0,specularIntensity:1,clearcoat:.6,clearcoatRoughness:.05}))
  visor.scale.set(.164,.129,.15);visor.position.set(0,.708,-.071);body.add(visor)
  const joints=[]
  for(let side of [-1,1]){

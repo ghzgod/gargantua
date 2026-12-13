@@ -445,7 +445,7 @@ function fitWindowTrim(hull,data){
  }
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setIndex(indices);geo.computeVertexNormals()
- hull.add(new T.Mesh(geo,new T.MeshStandardMaterial({color:0x393e43,metalness:.5,roughness:.48,side:T.DoubleSide})))
+ hull.add(new T.Mesh(geo,new T.MeshStandardMaterial({color:0x393e43,metalness:.7,roughness:.42,side:T.DoubleSide})))
 }
 
 // A sealed bulkhead face. Both sides use the same local XY pattern, +Z

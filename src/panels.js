@@ -42,7 +42,7 @@ export function instruments(){
  const m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),at=new T.Vector3(),size=new T.Vector3()
  const needle=new T.BoxGeometry(.066,1,.004).translate(0,.5,0),unit=new T.BoxGeometry(1,1,1)
  const lever=new T.CylinderGeometry(.006,.006,.032,6).translate(0,.016,0),pointer=new T.BoxGeometry(.004,.035,.005)
- const metalMat=new T.MeshStandardMaterial({color:orange,roughness:.55,metalness:.2}),ivoryMat=new T.MeshStandardMaterial({color:ivory,roughness:.5})
+ const metalMat=new T.MeshStandardMaterial({color:orange,roughness:.5,metalness:.35}),ivoryMat=new T.MeshStandardMaterial({color:ivory,roughness:.58,metalness:.05})
  const lampMat=new T.MeshBasicMaterial()
  // Rooms register parts as they are built (the station is rebuilt after a landing), so each
  // gets its instanced meshes on its first update, and rooms that left the scene are dropped.

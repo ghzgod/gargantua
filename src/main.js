@@ -22,6 +22,7 @@ import {worlds} from './worlds'
 import {menus} from './menu'
 import {audio} from './sound'
 import {blackbody} from './disk'
+import {hullTier} from './surface'
 function fail(){
  $('boot').innerHTML='<b>GARGANTUA</b><div>WebGL 2 is unavailable. Enable graphics acceleration to fly.</div>'
  $('boot').style.background='linear-gradient(#05070b55,#05070bc9),url('+asset('orbit.webp')+') center/cover'
@@ -57,6 +58,7 @@ function main(){
  // foreground scene geometry on the far side from leaking through it.
  const shadow=new T.Mesh(new T.SphereGeometry(1,96,64),new T.MeshBasicMaterial({color:0,side:T.DoubleSide}))
  shadow.renderOrder=-100;shadow.material.colorWrite=false;scene.add(shadow)
+ const coarse=matchMedia('(pointer:coarse)').matches
  const chase=new T.Quaternion(),blackout=new T.Color(0)
  let tracking=false,shipWas=null,shipRadius=0
  const sun=V(-4.3,5.6,-8.1),sunAxes=[V(),V()],keyDir=V()
@@ -325,6 +327,8 @@ function main(){
    camera.quaternion.multiply(euler(g.walk?g.pitch:g.pitch-cockpitPitch,g.yaw,0))
   }
   let cockpit=g.view===1
+  // Clearcoat is the costliest hull term; economy, software and touch devices go without.
+  hullTier(!view.slow&&options.profile!=='economy'&&!coarse)
   key.castShadow=options.profile==='ultra'||(cockpit&&!view.slow&&options.profile!=='economy')
   const box=cockpit?3.86:g.carrier?40:12
   const extent=options.profile==='ultra'?2048:1024
