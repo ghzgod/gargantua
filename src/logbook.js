@@ -11,13 +11,11 @@ function replan(g,course){
 }
 function migrate(g,v){
   if(v&&Number.isFinite(v.elapsed)&&Number.isInteger(v.id)&&v.id>=0&&v.id<=5){
-   for(let p of ['t','far','local','spin','fuel','endFuel','scans','won','carrier','stationSol','sol','view'])g[p]=v[p]
+   for(let p of ['t','far','local','spin','scans','won','carrier','stationSol','sol','view'])g[p]=v[p]
+   restoreTanks(g,v)
    if(v.anchor)g.anchor=V().fromArray(v.anchor)
    g.pos.fromArray(v.from);g.q.fromArray(v.fromQ);if(v.entryVelocity)g.vel.fromArray(v.entryVelocity);g.mount.fromArray(v.mount)
-   g.endFuel??=100
    if(v.carrier&&v.inRanger===false){g.helm();g.view=v.view}
-   if(v.carrier&&Number.isFinite(v.startFuel))g.endFuel=v.startFuel
-   if(v.id===1&&Number.isFinite(v.startFuel))g.fuel=v.startFuel
    g.updateEnvironment();g.go(v.id,v.type,v.via||0,true)
    if(g.auto?.type==='tour'&&v.arc){g.auto.duration=v.duration;g.auto.arc=v.arc}
    if(g.auto&&v.next)g.auto.next=v.next
@@ -27,7 +25,7 @@ function migrate(g,v){
     last.elapsed=last.curve&&v.duration>0?v.elapsed*last.duration/v.duration:v.elapsed
     if(last.legs){
      if(v.position){
-      g.pos.fromArray(v.position);g.q.fromArray(v.attitude);g.omega.fromArray(v.omega);g.vel.fromArray(v.velocity);g.fuel=v.fuel
+      g.pos.fromArray(v.position);g.q.fromArray(v.attitude);g.omega.fromArray(v.omega);g.vel.fromArray(v.velocity)
       last.peakThrust=v.peakThrust||0
       g.thrust=Number.isFinite(v.thrust)?v.thrust:0
       g.updateEnvironment()
@@ -45,6 +43,12 @@ function migrate(g,v){
     if(!g.offerEntry)g.message(g.auto?'Course resumed':'Course complete',6)
    }
   }
+}
+// Older saves put each tank directly on the flight. Preserve its balance
+// if the pilot selects realistic fuel later.
+function restoreTanks(g,saved){
+ if(Number.isFinite(saved.fuel))g.tanks.ranger=saved.fuel
+ if(Number.isFinite(saved.endFuel))g.tanks.endurance=saved.endFuel
 }
 // Flight is pure simulation state. Keep GPU resources, audio, DOM and input
 // devices outside the snapshot. Three.js objects require their prototypes back.
@@ -92,6 +96,7 @@ export function logbook(g,prefs={}){
    const f=v.flight
    if(!f.pos?.isVector3||!f.q?.isQuaternion||!Number.isFinite(f.t)||!f.vel?.isVector3)throw Error('Invalid flight')
    for(const [k,val] of Object.entries(f))if(!(k in Object.getPrototypeOf(g))&&k!=='say'&&k!=='chat')g[k]=val
+   restoreTanks(g,f)
    if(g.surface?.entry)g.surface.local=g.surface.entry
    if(v.prefs?.panel==='damage'&&!g.damage.length)v.prefs.panel=''
    // Saves from the earlier contact-only build had no section map.

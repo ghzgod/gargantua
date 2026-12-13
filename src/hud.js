@@ -3,6 +3,7 @@ import {recoveryAction} from './swell'
 import {nextShelf,clearance} from './ice'
 import {mountName} from './mounts'
 import {atPilotSeat} from './airlock'
+import {withinReach} from './companion'
 import {engineLabel,propulsion,relativeSpeed} from './power'
 import {atPort,sampleRange,risk,onHull} from './landing'
 import {eta} from './transfers'
@@ -45,7 +46,7 @@ export function setup(){
  <div id="meters">
  <div class="instruments left">
  <div class="tele"><small>${icon('speed',15)}<span id="speedLabel">Velocity</span></small><output id="speed">0</output><sub id="speedUnit">km/s</sub></div>
- <div class="tele"><small>${label('fuel','Fuel')}</small><output id="fuel">100</output><sub>%</sub></div>
+ <div class="tele"><small>${label('fuel','Fuel')}</small><output id="fuel">∞</output><sub id="fuelUnit"></sub></div>
  <section class="throttle"><span id="propulsionLabel">Thrust</span><div class="track"><div id="burn"></div></div><b id="thrust">0%</b></section>
  </div>
  <div id="ball"><canvas id="attitude" width="420" height="272"></canvas></div>
@@ -65,7 +66,6 @@ export function setup(){
  <div id="flightData" hidden></div>
  <div id="actions"></div>
  <button id="leaveSeat" hidden data-do="stand" aria-label="Leave seat" aria-keyshortcuts="F">${icon('cockpit',18)} Leave seat ${key('F')}</button>
- <button id="seatPrompt" hidden data-do="stand" aria-keyshortcuts="F">${key('F')} Sit in pilot seat</button>
  <button id="centerHead" hidden>Face forward <kbd>V</kbd></button>
  <aside id="arrivalPrompt" hidden aria-label="Planetary arrival">
   <small id="arrivalPlace"></small>
@@ -125,6 +125,13 @@ function ball(g){
  c.beginPath();c.moveTo(0,-47);c.lineTo(-4,-56);c.lineTo(4,-56);c.closePath();c.fillStyle=gold;c.fill()
 }
 let old='',lastReq,estimateAt=0
+export function cueTakeControl(){
+ const button=$('actions').querySelector('[data-do="autopilot"]')
+ if(!button||button.getAnimations().some(a=>a.id==='takeControl'))return
+ const dim={boxShadow:'0 0 0 0 #ffbb6e00, inset 0 0 0 1px #ffbb6e00',borderColor:'#ffbb6e75',easing:'ease-in-out'}
+ const lit={boxShadow:'0 0 14px 2px #ffbb6e70, inset 0 0 0 1px #ffcb88',borderColor:'#ffdb9a',easing:'ease-in-out'}
+ button.animate([dim,lit,dim],{id:'takeControl',duration:1150})
+}
 function manualPrompt(g){
  const req=g.interrupted,el=$('coursePrompt')
  el.hidden=!req?.prompt||g.fall||g.dead||g.surface||g.seal||g.linked&&g.walk
@@ -135,7 +142,7 @@ function manualPrompt(g){
  const name=req.type==='tour'?'scenic orbit':destinations[req.id][0]
  put('courseName','TARS · '+name+'?')
  const plan=req.type==='fly'&&req.id!==1?g.plan(req.id,req.via):null
- put('courseEstimate',plan?eta(plan.duration+plan.dockingTime)+' · '+(plan.cost+.04*plan.rangerCost).toFixed(2)+' t':'Manual control')
+ put('courseEstimate',plan?eta(plan.duration+plan.dockingTime)+(g.realisticFuel?' · '+(plan.cost+.04*plan.rangerCost).toFixed(2)+' t':''):'Manual control')
 }
 export function updateHud(g,camera,sound){
  let {speed,period}=orbital(g.r,g.spin),st=g.arrival
@@ -161,7 +168,8 @@ export function updateHud(g,camera,sound){
  put('speedLabel',g.fall?'Infall':relative?'Relative':'Velocity')
  put('speedUnit',relative&&!g.fall?'m/s':'km/s')
  put('speed',g.fall?'299,792':relative?(g.docked?0:g.vel.length()*U).toFixed(2):g.auto?.curve&&g.speed<10?g.speed.toFixed(3):Math.round(g.speed).toLocaleString('en-US'))
- put('fuel',Math.ceil(g.carrier?g.endFuel:g.fuel))
+ put('fuel',g.realisticFuel?Math.ceil(g.carrier?g.endFuel:g.fuel):'∞')
+ put('fuelUnit',g.realisticFuel?'%':'')
  const {rcs,activity,label,percent}=propulsion(g)
  const drifting=g.auto?.legs&&activity<.0005&&g.vel.length()*U>.02
  const liveLabel=g.liftAxis&&g.liftPower&&!activity?'Lift':drifting?'Coasting':g.auto?.boost&&label==='Thrust'&&activity>.01?'Boost':label
@@ -185,10 +193,9 @@ export function updateHud(g,camera,sound){
  if(g.walk&&g.inRanger&&!g.surface&&g.walkPos.z>3.32)put('class','Airlock · Floor port sealed')
  put('notice',n);$('notice').className=g.alarm||g.fall?'warning':''
  $('dockCam').hidden=g.view===7||g.walk||g.surface||g.fall||!(g.auto?.legs||g.seal||g.docked||(!g.carrier&&g.sol===g.stationSol&&g.range<125))
+ const seat=atPilotSeat(g)
  const gap=Math.max(0,g.range-contactRange)
  const distance=gap<5?Math.round(gap*100)+' cm':gap.toFixed(1)+' m'
- const seat=atPilotSeat(g)
- $('seatPrompt').hidden=!seat
  // Keep this control independent of the frequently replaced guidance panel.
  const assistedSeat=g.view===1&&(g.assisting||g.seal)&&g.canStand
  $('leaveSeat').hidden=!assistedSeat
@@ -236,9 +243,15 @@ export function updateHud(g,camera,sound){
  }
  if(g.auto?.legs){
   let d=g.auto
-  const coast=d.drive===0&&(d.stage==='Rendezvous'||d.stage==='Coasting'||d.stage==='Flipping')&&d.peakThrust>0,brakeLeg=d.legs.find(l=>l.time>=d.elapsed&&(l.brakeBurn||l.drive<0))
-  const nextBurn=d.spinLocked||d.stage==='Matching spin'?'<br>Roll Δ '+g.phase.toFixed(1)+'° · Spin Δ '+g.spinError.toFixed(1)+'°/s':coast&&brakeLeg?'<br>Peak '+Math.round(100*d.peakThrust)+'% · Brake in '+eta(brakeLeg.time-d.elapsed):''
-  a='<div class="guidance">TARS · '+(d.stage||'Rendezvous')+' · '+(rcs?percent+' RCS':activity<.0005?drifting?'Coasting':'Idle':label==='Reverse'?percent+' reverse':percent+(d.boost?' boost':' thrust'))+'<br>'+distance+' to port · '+(gap<5?Math.round(g.closing*100)+' cm/s':(g.vel.length()*U).toFixed(2)+' m/s')+nextBurn+'<br>'+eta(d.duration-d.elapsed)+' remaining</div>'+ap()
+  const coast=d.drive===0&&d.peakThrust>0
+  const brakeLeg=d.legs.find(l=>l.time>=d.elapsed&&(l.damping||l.brakeBurn||l.drive<0))
+  const power=rcs?percent+' RCS':activity<.0005?'':percent+(label==='Reverse'?' reverse':d.boost?' boost':' thrust')
+  const velocity=gap<5?Math.round(g.closing*100)+' cm/s':(g.vel.length()*U).toFixed(2)+' m/s'
+  const detail=d.spinLocked||d.stage==='Matching spin'?['Roll Δ '+g.phase.toFixed(1)+'°','Spin Δ '+g.spinError.toFixed(1)+'°/s']:
+   coast&&brakeLeg?['Peak '+Math.round(100*d.peakThrust)+'%','Brake in '+eta(brakeLeg.time-d.elapsed)]:
+   ['Offset '+g.offset.toFixed(1)+' m','Aim '+g.alignment.toFixed(1)+'°']
+  const rows=[['TARS · '+(d.stage||'Rendezvous'),power],[distance+' to port',velocity],detail,['Remaining',eta(d.duration-d.elapsed)]]
+  a='<div class="guidance docking">'+rows.map(([left,right])=>'<div><span>'+left+'</span><span>'+right+'</span></div>').join('')+'</div>'+ap()
  }
  if(g.auto?.curve){
   let trip=g.auto
@@ -330,9 +343,9 @@ export function updateHud(g,camera,sound){
     const riding=s.flood==='riding',pressure=Math.round(s.charge*100)+'%'
     const phase={riding:(s.surfing?'Sliding':Math.abs(s.heaveRate)<4&&s.heave>900?'Crest':'Rising')+' · '+Math.round(s.heave)+' m  /  '+Math.round(s.surfSpeed)+' m/s',drain:'Intakes flooded',draining:'Draining · '+pct,purge:'Water '+pct+'  /  Pressure '+pressure,ignite:'Dry  /  Pressure '+pressure,starting:'Ignition · '+Math.round(s.spool*100)+'%'}
     put('status',riding?'Wave contact':'Engine recovery')
-    put('class',riding?(s.surfing?Math.round(s.runout)+' m across wave':'Hatch sealed'):g.fuel.toFixed(1)+'% propellant')
+    put('class',riding?(s.surfing?Math.round(s.runout)+' m across wave':'Hatch sealed'):(g.realisticFuel?g.fuel.toFixed(1)+'%':'∞')+' propellant')
     put('expedition',phase[s.flood])
-    const action={drain:'Open drains',purge:'O₂ pulse · −0.75%',ignite:'Ignite engines'}[recoveryAction(g)]
+    const action={drain:'Open drains',purge:g.realisticFuel?'O₂ pulse · −0.75%':'O₂ pulse',ignite:'Ignite engines'}[recoveryAction(g)]
     const hint=g.aboardWalk?'Return to the Ranger pilot seat':s.flood==='ignite'?(action?'Ignition ready':!g.fuel?'Fuel exhausted':'Ignition needs 78% pressure'):s.flood==='purge'?(g.fuel<.75?'Insufficient propellant':s.charge>.99?'Full pressure · Pulse ready':'Allow pressure to rebuild'):''
     a=(hint?'<div class="guidance">'+hint+'</div>':'')+(action?btn(s.flood,action+' '+key('X'),action):'')
    }else{
@@ -356,7 +369,7 @@ export function updateHud(g,camera,sound){
   const mode=current.hold!=null?'HOLD  '+current.hold.toFixed(1)+' m':g.assisting?'TARS':s?.phase==='landed'?'ON SURFACE':s?.support>.97?'FORWARD FLIGHT':s?.support>.03?'TRANSITION':'MANUAL'
   const warning=s?.unsafe?'PULL UP · BRAKE':mode
   data.classList.toggle('unsafe',!!s?.unsafe)
-  put('flightData',warning+'\nGround '+speed.toFixed(1)+' m/s\nMain '+Math.round(g.thrust*100)+'%  Lift '+Math.round(g.liftPower*100)+'%\nGear '+gear+'  Fuel '+g.fuel.toFixed(1)+'%')
+  put('flightData',warning+'\nGround '+speed.toFixed(1)+' m/s\nMain '+Math.round(g.thrust*100)+'%  Lift '+Math.round(g.liftPower*100)+'%\nGear '+gear+'  Fuel '+(g.realisticFuel?g.fuel.toFixed(1)+'%':'∞'))
   if(s?.free&&!s.impact&&s.phase!=='landed'){
    put('status',current.hold!=null?'Altitude hold':s.sink<0?'Climbing':'Descending')
    put('expedition',s.unsafe?'SINK RATE HIGH':current.hold!=null?'HOLD   /   '+current.hold.toFixed(1)+' m':s.support>.97?'FORWARD FLIGHT   /   LIFT STABLE':g.liftPower>.01?'VTOL   /   Lift':'MANUAL FLIGHT')
@@ -403,10 +416,16 @@ export function updateHud(g,camera,sound){
   put('propulsionLabel','Suit O₂');put('thrust',Math.ceil(g.eva.oxygen/1.8)+'%')
   $('burn').style.width=g.eva.oxygen/1.8+'%'
   a='<div class="guidance oxygen">Emergency oxygen<br><b>'+secs(Math.ceil(g.eva.oxygen)).slice(-5)+'</b></div>'
-  for(const id of ['marker','dockCam','seatPrompt','leaveSeat'])$(id).hidden=true
+  for(const id of ['marker','dockCam','leaveSeat'])$(id).hidden=true
  }
  $('hud').classList.toggle('evacuated',!!g.eva)
+ if(g.assisting&&!g.seal&&!g.eva&&!g.dead&&!s?.impact&&!a.includes('data-do="autopilot"'))a+=ap()
  if(g.fall)a=''
+ if(g.walk&&!g.eva&&!g.fall&&!g.dead&&!g.seatMove&&!g.surface?.impact){
+  if(seat)a+='<button id="seatPrompt" data-do="stand" aria-keyshortcuts="F">Sit in pilot seat '+key('F')+'</button>'
+  if((g.surface?.out||g.view===1)&&withinReach(g))
+   a+='<button id="talkPrompt" data-do="tars" aria-keyshortcuts="E">Talk to TARS '+key('E')+'</button>'
+ }
  document.body.classList.toggle('walking',g.walk)
  if(a!==old){
   // Live telemetry can change between pointerdown and click. Keep the
@@ -417,7 +436,14 @@ export function updateHud(g,camera,sound){
   if(box.children.length===next.length&&[...next].every((el,i)=>el.tagName===box.children[i].tagName&&el.dataset.do===box.children[i].dataset.do)){
    for(let i=0;i<next.length;i++){
     const current=box.children[i];current.className=next[i].className
-    if(current.innerHTML!==next[i].innerHTML)current.innerHTML=next[i].innerHTML
+    if(current.innerHTML!==next[i].innerHTML){
+     current.innerHTML=next[i].innerHTML
+     if(current.dataset.do==='autopilot'){
+      current.title=next[i].title
+      current.setAttribute('aria-label',next[i].getAttribute('aria-label'))
+      for(const effect of current.getAnimations())if(effect.id==='takeControl')effect.cancel()
+     }
+    }
    }
   }else box.replaceChildren(cache.content)
   old=a

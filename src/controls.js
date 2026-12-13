@@ -1,11 +1,13 @@
-import {portDrive,speedLimit,fuelPerDeltaV,hotelLoad,turnRate,turnAccel} from './rendezvous'
+import {portDrive,speedLimit,fuelPerDeltaV,hotelLoad,turnRate,turnAccel,brakeRate} from './rendezvous'
 import {V,clamp} from './render'
 import {Euler,Quaternion} from 'three'
 const fine=.08
-const limit=g=>V(turnRate,turnRate,g.range<125?.78:.384).multiplyScalar(g.carrier?.53:1)
+// Coordinated use of the opposing thruster banks during the flip and roll.
+const coordinated=g=>g.auto?.cruise?.rapid&&g.auto.elapsed>=g.auto.cruise.flipStart-.01&&g.auto.elapsed<g.auto.spinStart
+const limit=g=>coordinated(g)?V(1.05,1.05,.82):V(turnRate,turnRate,g.range<125?.78:.384).multiplyScalar(g.carrier?.53:1)
 // Reaction-control torque is constant: the rate changes by at most alpha*dt per step toward the command,
 // and lands on it without overshoot. Angular acceleration per craft, rad/s^2.
-export const alpha=g=>g.carrier?V(.063,.063,.092):V(turnAccel,turnAccel,g.range<125?.5:.32)
+export const alpha=g=>g.carrier?V(.063,.063,.092):coordinated(g)?V(.98,.98,.62):V(turnAccel,turnAccel,g.range<125?.5:.32)
 // One axis of the rate controller.
 export function slewRate(w,cmd,a,dt){
  const d=cmd-w,step=a*dt
@@ -80,7 +82,10 @@ export function portMotion(g,dt,c,scale){
  accel.applyQuaternion(g.q)
  if(brake&&g.engine==='ready'&&g.fuel>0){
   correction=0;g.thrust=0
-  accel.copy(g.vel).multiplyScalar((Math.exp(-dt*4.4)-1)*scale/dt)
+  const impulse=-Math.expm1(-dt*brakeRate)
+  accel.copy(g.vel).multiplyScalar(-impulse*scale/dt)
+  // Integrate the same exponential decay for position and velocity.
+  g.pos.addScaledVector(g.vel,impulse/brakeRate-dt*(1-.5*impulse))
   g.translation.copy(accel).applyQuaternion(g.q.clone().invert()).divideScalar(fine).clampLength(0,1)
   g.precision=true
  }

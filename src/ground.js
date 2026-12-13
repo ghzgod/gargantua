@@ -301,7 +301,7 @@ export function groundRenderer(view,model,interior,clouds){
   }
   scene.add(rocks)
  }
- function render(g,sound,dt,chaseHeight){
+ function render(g,sound,dt,chaseHeight,orbit){
   u.detail.value=+view.ultra()
   let s=g.surface
   if(s.id!==id)generate(s.id)
@@ -357,7 +357,9 @@ export function groundRenderer(view,model,interior,clouds){
   if(unit.bot.visible&&!g.propScale)unit.bot.scale.setScalar(.9+.1*T.MathUtils.smoothstep(localXZ(s,s.bot.x,s.bot.z)[1],8,12))
   lamp.material.opacity=.72+.27*Math.sin(time*6);beacon.visible=!s.sample
   if(s.out){
-   camera.position.set(s.x,height+(s.jumpHeight||0)-.071*(s.landFlex||0)+(s.eye||1.628)+Math.sin(s.pace*4)*.027,s.z)
+   const sleeve=s.inPassage?T.MathUtils.smootherstep(s.depth,5.25,6.83)*(1-T.MathUtils.smootherstep(s.depth,8.35,9.78)):0
+   const eyeHeight=T.MathUtils.lerp(s.eye||1.628,1.21,sleeve)
+   camera.position.set(s.x,height+(s.jumpHeight||0)-.071*(s.landFlex||0)+eyeHeight+Math.sin(s.pace*4)*.027,s.z)
    camera.rotation.set(g.pitch,g.yaw,.017*Math.sin(s.pace*2),'YXZ')
    if(g.view!==1){
     const focus=suit.root.position.clone().add(V(0,1.13,0))
@@ -423,6 +425,23 @@ export function groundRenderer(view,model,interior,clouds){
    const facing=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(follow,V(),V(0,1,0)))
    camera.position.lerp(follow.add(ship.position),fade)
    camera.quaternion.slerp(facing,fade)
+  }
+  if(orbit){
+   orbit(ship.position)
+   // Keep the new sightline above terrain or a passing wave. Tilt the
+   // camera with the corrected offset so the ship stays in frame.
+   const offset=camera.position.clone().sub(ship.position)
+   let rise=offset.y
+   for(let i=2;i<=16;i++){
+    const f=i/16,x=ship.position.x+offset.x*f,z=ship.position.z+offset.z*f
+    const level=wet?water(s,x,z):terrain(x,z,id)
+    rise=Math.max(rise,1.8+(level-ship.position.y-1.8)/f+(wet?2:1.2))
+   }
+   if(rise>offset.y){
+    const safe=offset.clone().setY(rise)
+    camera.position.copy(ship.position).add(safe)
+    camera.quaternion.premultiply(new T.Quaternion().setFromUnitVectors(offset.normalize(),safe.normalize()))
+   }
   }
   if(s.out&&unit.bot.visible){
    const eye=camera.position,ray=V(s.x,height+1.23,s.z).sub(eye)
