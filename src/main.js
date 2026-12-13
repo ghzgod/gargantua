@@ -1,6 +1,7 @@
 import {breakup} from './breakup'
 import {touchDeck} from './touch'
 import {deckOffset} from './airframe'
+import {frameAt} from './layout'
 import {reportable} from './sensors'
 import {lockHeight} from './poweredFlight'
 import {contactRange} from './rendezvous'
@@ -256,7 +257,7 @@ function main(){
   station.userData.actuate(g)
   model.ship.position.copy(g.pos).multiplyScalar(U);model.ship.quaternion.copy(g.q)
   // One Ranger in every view: the hull and the cabin inside it are both drawn, from the pilot seat and from outside.
-  model.ship.visible=true;station.visible=(g.sol===g.stationSol||g.carrier)&&!(g.view===1&&g.linked&&!g.inRanger)
+  model.ship.visible=true;station.visible=g.sol===g.stationSol||g.carrier
   station.position.copy(g.body[1]).multiplyScalar(U);station.quaternion.copy(g.stationQ)
   if(g.carrier||g.docked){
    if(g.carrier)station.position.copy(g.pos).multiplyScalar(U)
@@ -320,8 +321,14 @@ function main(){
    if(station.visible&&Math.abs(local.z)<7&&Math.hypot(local.x,local.y)<35){
     local.z=Math.sign(local.z||1)*7;camera.position.copy(station.position).add(local.applyQuaternion(station.quaternion))
    }
+  }else if(!g.inRanger){
+   // Aboard the Endurance the eye is in the station's frame: up is the hub's +Y, then toward the
+   // spin axis down the spoke and around the ring.
+   frameAt(g.walkPos,g.zone,camera.quaternion).premultiply(station.quaternion)
+   camera.position.copy(g.walkPos).applyQuaternion(station.quaternion).add(station.position)
+   camera.quaternion.multiply(euler(g.walk?g.pitch:g.pitch-cockpitPitch,g.yaw,0))
   }else{
-   const frame=g.inRanger?model.ship:station
+   const frame=model.ship
    camera.quaternion.copy(frame.quaternion)
    interior.eye(camera.position,g)
    camera.position.y+=deckOffset(g.inRanger)
@@ -392,7 +399,7 @@ function main(){
   panelLight.intensity=cockpit?.084:0;lamp.intensity=cockpit?.78:g.view===8?3.7:0
   if(g.view===8)lamp.position.copy(camera.position).add(V(-1.6,2,-1.7).applyQuaternion(model.ship.quaternion))
   if(cockpit){
-   panelLight.position.copy(V(g.inRanger?-.86:0,1.083+deckOffset(g.inRanger),g.inRanger?-.326:-27.38).applyQuaternion(g.inRanger?model.ship.quaternion:station.quaternion)).add(g.inRanger?model.ship.position:station.position)
+   panelLight.position.copy(V(...g.inRanger?[-.86,1.083+deckOffset(true),-.326]:[25.87,0,-1.19]).applyQuaternion(g.inRanger?model.ship.quaternion:station.quaternion)).add(g.inRanger?model.ship.position:station.position)
    lamp.position.copy(camera.position).add(V(.29,.674,.25).applyQuaternion(g.q))
   }
   if(g.entry){
@@ -409,7 +416,7 @@ function main(){
   model.update(g.t,exhaust(g),g.carrier||g.docked||g.seal||g.fall||g.eva?null:g.omega,1,null,null,g.translation,g.carrier||g.docked||g.seal?0:g.range-contactRange,g.liftPower,g.precision)
   interior.follow(model.body)
   if(cockpit)av.update(g)
-  updateDeck(g)
+  updateDeck(g,station.visible&&camera.position.distanceTo(station.position)<140)
   damageView(g,model.ship,station,camera,model.ready())
   // Tidal shear about the eye (cockpit) or the craft (chase views): stretched along the radial line to the singularity, squeezed across it.
   {

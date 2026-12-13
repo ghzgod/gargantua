@@ -22,9 +22,9 @@ for(let i=0;i<12;i++){
  const drive=[1,5,7,11].includes(i),wide=i%6===0
  const width=drive?11.74:wide?11.68:6.78,tip=drive?5.95:wide?3.84:4.83
  const a=i*Math.PI/6
- modules.push([a,Math.sqrt(1024-width**2/4)-tip,tip,width*.5,3.54],[a+Math.PI/12,23.6,2,4.35,2.38])
+ modules.push([a,Math.sqrt(1024-width**2/4)-tip,tip,width*.5,3.54],[a+Math.PI/12,25.5,2.3,3.9,2.35])
 }
-modules.push([0,12.9,10,1.78,1.78],[0,0,3.6,6.1,3.7])
+modules.push([0,12.4,10.1,1.78,1.78,1.5],[0,0,3.6,6.1,3.7])
 const probes=[[0,0,-8.6,1],[0,0,-4,1.8],[0,0,0,2],[0,0,4,1.7],[0,0,8.15,1],[4,0,2,1.4],[-4,0,2,1.4]]
 export function structureHit(g,U){
  if(g.range>46)return
@@ -33,12 +33,12 @@ export function structureHit(g,U){
  let hit=null
  for(const [x,y,z,r] of probes){
   const pos=vec(x,y,z).applyQuaternion(g.q).applyQuaternion(inverse).add(center)
-  for(const [angle,d,w,b,h] of modules){
-   if(Math.abs(pos.z)>h+r)continue
+  for(const [angle,d,w,b,h,zc=0] of modules){
+   if(Math.abs(pos.z-zc)>h+r)continue
    const c=Math.cos(angle),s=Math.sin(angle)
    const u=pos.x*c+pos.y*s-d,v=-pos.x*s+pos.y*c
    if(Math.abs(u)>w+r||Math.abs(v)>b+r)continue
-   const normal=vec(u,v,pos.z)
+   const normal=vec(u,v,pos.z-zc)
    normal.sub(normal.clone().clamp(vec(-w,-b,-h),vec(w,b,h)))
    const pen=r-normal.length()
    if(pen<=0||pen<=hit?.pen)continue
