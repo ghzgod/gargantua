@@ -57,21 +57,36 @@ export function glow(par,x,y,z,w,h,col,op=1){
  par.add(s);s.position.set(x,y,z);s.scale.set(w,h,1);return s
 }
 // Uploaded obj_1_Ranger2.stl. The print bed's +Y is the nose, +Z is dorsal.
-// Lower the print's upturned prow into the sightline below the two windshields.
-// Both glass passes, the trim and the interior clearance map use the same vertices.
+// Register the modeled canopy with the seats. Rake the glass through
+// eye level and continue the sill into the foredeck. Both seats look
+// through the same individual triangles visible from outside.
 export function shapeProw(values){
+ // The print also tags isolated shoulder and vent facets as glass.
+ // Exclude them before extracting the shared pane and trim boundaries.
+ for(let j=0;j<values.length;j+=24){
+  if(values[j+7]<.5)continue
+  const outboard=Math.max(Math.abs(values[j]),Math.abs(values[j+8]),Math.abs(values[j+16]))
+  if(outboard>21.8||outboard>20&&values[j+1]<105)values[j+7]=values[j+15]=values[j+23]=0
+ }
  for(let j=0;j<values.length;j+=8){
   const y=values[j+1]
-  const slope=T.MathUtils.smoothstep(y,132,155),nose=T.MathUtils.smoothstep(y,162,217)
-  values[j+2]-=slope*(5.6+3.1*nose)
+  const rake=T.MathUtils.smoothstep(y,135,147)
+  const nose=T.MathUtils.smoothstep(y,162,217)
+  values[j+1]-=4*T.MathUtils.smoothstep(y,105,135)*(1-T.MathUtils.smoothstep(y,146,176))
+  values[j+2]-=rake*(6.8+1.9*nose)
  }
  const a=V(),b=V(),c=V()
  for(let j=0;j<values.length;j+=24){
-  if(Math.max(values[j+1],values[j+9],values[j+17])<=132)continue
+  if(Math.max(values[j+1],values[j+9],values[j+17])<=105)continue
   a.fromArray(values,j);b.fromArray(values,j+8);c.fromArray(values,j+16)
   b.sub(a).cross(c.sub(a)).normalize()
   for(let k=0;k<3;k++)b.toArray(values,j+8*k+3)
  }
+}
+// The collar shoulder is measured back from the common sealing plane.
+const captureDepth=.314
+function gasket(batch,z){
+ batch.add(new T.TorusGeometry(.793,.05,12,64),black,0,0,z-.05)
 }
 export function makeShip(scene){
  let ship=group(scene),body=group(ship),scale=shellScale,ready=false,out={}
@@ -105,14 +120,7 @@ export function makeShip(scene){
     // The aft pressure leaf and the boarding ramp close this rectangular opening.
     if(y<95.&&x<7.95&&h>2.05&&h<19.95)discard;
     vec2 uv=abs(n.z)>.44?p.xy:(abs(n.y)>.68?p.xz:p.yz);
-    // Beveled trapezoidal glazing bounded by the keel and sloping canopy rails.
-    // Let the sloping glass follow the sightlines from each seat. The
-    // inner edge tapers toward the prow so the keel clears the reveal.
-    float port=min(min(x-max(.46,1.25-.055*(y-132.)),18.3-x+.23*(y-132.)),min(y-129.,153.-y));
-    port=min(port,(x-1.25)+(y-129.)-1.6);
-    port=min(port,(18.3-x)+(153.-y)-.8);
-    bool window=port>0.&&h>8.;
-    bool clearPane=window||(pane>.5&&(y<129.||x>22.5));
+    bool clearPane=pane>.5;
     bool vent=y<54.&&x>10.&&x<26.&&h>4.5&&h<14.5;
     bool collar=(x>36.&&y<162.)||(y>151.&&x>19.5+max(0.,175.-y)*.38);
     bool bottom=n.z<-.31||h<3.7||(y>216.3&&n.z<.35);
@@ -155,7 +163,6 @@ export function makeShip(scene){
      float relief=smoothstep(.005,.025+fwidth(joint),joint);
      base=vec3(.033,.037,.042)*(.78+.36*random(floor(tile)))*mix(.38,1.,relief);
     }
-    if(port>-.66&&h>8.5&&!window)base=vec3(.055,.058,.06);
     if(y>77.&&y<129.&&x>14.&&x<15.2&&abs(y-100.)<.43)base=vec3(.76,.44,.08);
     float diff=max(dot(n,sun),0.);
     float edge=pow(1.-abs(dot(normalize(eye),n)),3.);
@@ -171,13 +178,9 @@ export function makeShip(scene){
     // Window panes are glass: a dark tint with a Fresnel sheen and the light's highlight, the cabin visible behind.
     float alpha=1.;
     if(clearPane){
-     c=vec3(.004,.009,.014)+vec3(.072,.103,.124)*edge+keyLight*(.09*lobe+spec*spec*.64);
-     alpha=clamp(.73+edge*.25+spec,0.,1.);
-     // Exterior gasket, center mullion and sloping upper lights. Keep
-     // the existing cockpit eye and its clear forward sightline.
-     if(window&&(port<.39||abs(y-135.4)<.44||abs(x-(14.3+.32*(y-138.)))<.39)){
-      c=vec3(.38,.39,.39)*(.2+diff)*keyLight;alpha=1.;
-     }
+     float glint=pow(spec,8.);
+     c=vec3(.004,.009,.014)+vec3(.04,.065,.09)*edge+keyLight*(.04*lobe+glint*.09);
+     alpha=min(1.,.88+edge*.11+glint);
     }
     // Seen from inside, the skin is the cabin's padded lining (film stills 22 and 44): dark quilting lit
     // by the cabin lamps, and the panes clear enough to fly by.
@@ -204,8 +207,7 @@ export function makeShip(scene){
   const panes=[]
   for(let i=0;i<values.length/8;i+=3){
    const j=i*8
-   if(values[j+7]>.5||values[j+15]>.5||values[j+23]>.5||
-      Math.max(values[j+1],values[j+9],values[j+17])>129&&Math.min(values[j+1],values[j+9],values[j+17])<153)panes.push(i,i+1,i+2)
+   if(values[j+7]>.5||values[j+15]>.5||values[j+23]>.5)panes.push(i,i+1,i+2)
   }
   const glassGeo=new T.BufferGeometry()
   for(const name of ['position','normal','occlusion','glass'])glassGeo.setAttribute(name,bufgeo.getAttribute(name))
@@ -268,7 +270,6 @@ export function makeShip(scene){
 
  lit.finish()
  const coreMat=cores.children[0].material=cores.children[0].material.clone()
- // The round docking face folds out with a rectangular pressure leaf.
  // Permanent pressure-vessel underside in the printed part's coordinates.
  // Leave the rear opening clear for the boarding ramp.
  box(0x282c33,0,.75,-72.4,17.65,.92,65.8,0,0,0,.28)
@@ -287,7 +288,7 @@ export function makeShip(scene){
  const sleeve=batch(body)
  sleeve.cyl(0x242830,0,-.94,floorPort.z,floorPort.rim,.236,0,0,0,64)
  sleeve.finish()
- const hinge=group(body,0,-.87,transom),leaf=group(hinge,0,.87,-8.205)
+ const hinge=group(body,0,-.87,transom),leaf=group(hinge,0,.87,-transom)
  const plate=group(leaf)
  plate.scale.setScalar(scale);plate.position.copy(parts.position)
  const door=batch(plate)
@@ -304,32 +305,37 @@ export function makeShip(scene){
   door.box(metal,5.78*Math.cos(a),9.71+5.78*Math.sin(a),-39.7,.76,1.43,.41,0,0,a)
  }
  door.finish()
- // Retractable pressure adapter mounted on the circular aft hatch. The seal
- // is forward of the hard-capture shoulder so the claws can wrap behind it.
- const socket=group(leaf,0,0,transom),port=batch(socket)
- const steel=0x9ca4a7,alloy=0xcac6b9
- port.cyl(dark,0,0,.085,.855,.155,Math.PI/2,0,0,64)
- port.cyl(metal,0,0,.235,.793,.192,Math.PI/2,0,0,48,.85)
- port.cyl(0x30353b,0,0,.579,.615,.59,Math.PI/2,0,0,64)
- for(let i=0;i<6;i++)port.tor(i%2?dark:metal,0,0,.357+i*.051,.619,.023)
- port.cyl(steel,0,0,.83,.917,.124,Math.PI/2,0,0,64)
- port.cyl(black,0,0,.905,.832,.042,Math.PI/2,0,0,64)
- port.cyl(metal,0,0,.918,.635,.019,Math.PI/2,0,0,64)
- port.cyl(dark,0,0,.934,.553,.012,Math.PI/2,0,0,64)
- for(const [z,r,w,c] of [[.153,.82,.039,alloy],[.77,.873,.023,metal],[.892,.878,.023,alloy],[.942,.753,.018,steel],[.956,.69,.044,black],[.939,.598,.021,alloy],[.949,.186,.018,metal]])
-  port.tor(c,0,0,z,r,w)
- for(let i=0;i<48;i++){
-  const a=i*Math.PI/24,x=Math.cos(a),y=Math.sin(a)
-  port.cyl(i%2?dark:alloy,.812*x,.812*y,.927,.019,.016,Math.PI/2,0,0,6)
-  if(i%4===0){
-   port.box(metal,.369*x,.369*y,.945,.345,.013,.01,0,0,a)
-   port.box(steel,.708*x,.708*y,.272,.059,.13,.265,0,0,a,.013)
-  }
-  if(i%8===0){
-   port.box(0x454954,.89*x,.89*y,.82,.073,.314,.087,0,0,a,.015)
-   for(let s of [-1,1])port.box(amber,.91*x-s*.181*y,.91*y+s*.181*x,.828,.036,.034,.101,0,0,a,.005)
-  }
+ // The pressure leaf can open without removing the transfer collar. The
+ // tube, shoulder and seal are annular all the way through to the hub.
+ const socket=group(body,0,0,transom),port=batch(socket)
+ socket.name='Ranger transfer collar'
+ const steel=0x9ca4a7,alloy=0xcac6b9,length=rangerFace-transom,shoulder=length-captureDepth
+ const bore=hub.throat
+ function shell(color,points){
+  port.add(new T.LatheGeometry(points.map(([r,z])=>new T.Vector2(r,z)),64),color,0,0,0,Math.PI/2)
  }
+ // Close the four corners between the square sill and the circular bore.
+ const sill=new T.RingGeometry(bore,1.2,64),v=sill.attributes.position
+ for(let i=0;i<v.count;i++){
+  const m=Math.max(Math.abs(v.getX(i)),Math.abs(v.getY(i)))
+  if(m>.82)v.setXY(i,.82*v.getX(i)/m,.82*v.getY(i)/m)
+ }
+ port.add(sill,metal,0,0,.113)
+ shell(alloy,[[.801,.113],[.89,.153],[.918,.194],[.918,.31],[.82,.398],[.782,.415]])
+ shell(steel,[[.782,.415],[.782,.991],[.754,1.043],[.754,shoulder]])
+ shell(0xbab9af,[[bore,length-.015],[bore,.113]])
+ shell(alloy,[[.754,shoulder],[.94,shoulder],[.968,shoulder+.025],[.968,length-.132],[.9,length-.066],[.729,length-.066],[bore,length-.015]])
+ for(const [z,r,w,c] of [[.205,.918,.019,metal],[.301,.918,.018,dark],[.451,.78,.018,metal],[.963,.78,.024,dark],[1.005,.767,.021,alloy],[shoulder+.054,.967,.013,dark],[length-.153,.967,.016,metal]])
+  port.tor(c,0,0,z,r,w)
+ for(let i=0;i<6;i++)port.tor(i%2?metal:steel,0,0,1.078+i*.058,.755,.021)
+ for(let i=0;i<3;i++)port.tor(i===1?0xffefda:metal,0,0,.357+i*.594,bore,.017,0,0,0,64,i===1?1:0)
+ for(let i=0;i<24;i++){
+  const a=i*Math.PI/12,x=Math.cos(a),y=Math.sin(a)
+  port.cyl(metal,.876*x,.876*y,length-.064,.019,.016,Math.PI/2,0,0,6)
+  if(i%2===0)port.box(metal,.784*x,.784*y,.701,.033,.052,.455,0,0,a,.008)
+  if(i%4===0)port.box(amber,.966*x,.966*y,shoulder+.107,.018,.112,.059,0,0,a)
+ }
+ gasket(port,length)
  port.finish()
  const ramp=group(hinge),step=batch(ramp)
  step.box(dark,0,.88,-.124,1.62,1.78,.086)
@@ -376,11 +382,11 @@ export function makeShip(scene){
   const drop=surface?.id===2?.48:.42+(surface?.gearHeight||0)
   const k=T.MathUtils.smootherstep(surface?.hatch||0,0,1)
   hinge.visible=openPort<.01
-  socket.scale.z=(rangerFace-transom)*(1-.79*T.MathUtils.smoothstep(gap,5,45))*(1-T.MathUtils.smoothstep(k,0,.08))
+  socket.scale.z=1-T.MathUtils.smootherstep(gap,5,45)
   socket.visible=socket.scale.z>.001
   hinge.rotation.x=k*(Math.PI/2+Math.atan2(drop,3.53))
   ramp.position.z=.121*k
-  leaf.position.z=-8.205+.121*k
+  leaf.position.z=-transom+.121*k
   ramp.scale.y=1+k*(Math.hypot(3.53,drop)/1.77-1)
   body.scale.z=stretch
   const sunlight=lighting.dir.clone()
@@ -403,7 +409,7 @@ const f=x=>x.toFixed(3)
 const ringCut=`
  float rho=length(vCut.xy),h=${f(floorR)}-rho;
  bool cut=vCut.z>${f(hub.back)}&&vCut.z<${f(hub.front)}&&rho<${f(hub.radius-.05)};
- cut=cut||portOpen>.5&&vCut.z>${f(hub.front-.1)}&&vCut.z<${f(receiver+.6)}&&max(abs(vCut.x),abs(vCut.y))<${f(hub.throat+.035)};
+ cut=cut||portOpen>.5&&vCut.z>${f(hub.front-.1)}&&vCut.z<${f(receiver)}&&rho<${f(hub.throat+.025)};
  cut=cut||vCut.x>${f(hub.radius-.3)}&&vCut.x<${f(floorR-2.6)}&&length(vCut.yz-vec2(0.,${f(spokeZ)}))<${f(spokeRadius-.02)};
  if(h>-.06&&h<2.74){
   float u=atan(vCut.y,vCut.x)*${f(floorR)},k=floor(u/${f(pitch)}+.5),du=u-k*${f(pitch)},d=length(vec2(du,vCut.z));
@@ -630,35 +636,38 @@ export function makeStation(scene){
  cyl(gray,-8.9,0,-1.23,1.55,.3,0,0,Math.PI/2,24)
  cyl(black,-9.1,0,-1.23,1.05,.12,0,0,Math.PI/2,24)
  for(let j=0;j<10;j++)cyl([white,dark,white,metal,dark,pale,metal,pale,dim,black][j],0,0,-4+j*.78,4.63-j*.296,.8,Math.PI/2,0,0,16)
- // The shoulder sits recessed into the hub. Its gasket is flush with the Ranger transom.
- const socket=group(station,0,0,receiver-5.79),face=batch(socket)
- // Stepped receiver, pressure gasket, registration pins and moving jaws.
- for(let [r,z,c,w] of [[1.94,5.1,gray,.087],[1.68,5.49,metal,.095],[1.55,5.56,pale,.057],[1.32,5.53,dim,.095],[1.16,5.55,gray,.096],[.91,5.59,pale,.06],[.69,5.72,black,.07]]){
+ // Receiver coordinates start at the outermost surface of its gasket.
+ const socket=group(station,0,0,receiver),face=batch(socket)
+ socket.name='Endurance receiver'
+ for(let [r,z,c,w] of [[1.94,-.69,gray,.087],[1.68,-.3,metal,.095],[1.55,-.23,pale,.057],[1.32,-.26,dim,.095],[1.16,-.24,gray,.096],[.91,-.2,pale,.06]]){
   face.tor(c,0,0,z,r,w,0,0,0,56)
  }
- face.cyl(dim,0,0,5.6,1.18,.18)
- face.cyl(black,0,0,5.71,1.08,.054)
- const hooks=[]
+ face.cyl(dim,0,0,-.19,1.18,.18)
+ face.cyl(metal,0,0,-.096,.932,.066,Math.PI/2,0,0,64)
+ gasket(face,0)
+ const hooks=[],pivot=-.22,draw=.07,padDepth=.084
  for(let j=0;j<36;j++){
   const a=j*Math.PI/18,x=Math.cos(a),y=Math.sin(a)
-  face.cyl(metal,x*1.43,y*1.43,5.56,.056,.15,Math.PI/2,0,0,8)
+  face.cyl(metal,x*1.43,y*1.43,-.23,.056,.15,Math.PI/2,0,0,8)
   if(j%3===0){
-   face.box(j%6?gray:pale,x*1.85,y*1.85,5.37,.51,.5,.32,0,0,a,.04)
-   face.box(j%6?0xffbe5b:0xc2ecfc,x*1.85,y*1.85,5.54,.063,.24,.048,0,0,a,0,1)
+   face.box(j%6?gray:pale,x*1.85,y*1.85,-.42,.51,.5,.32,0,0,a,.04)
+   face.box(j%6?0xffbe5b:0xc2ecfc,x*1.85,y*1.85,-.25,.063,.24,.048,0,0,a,0,1)
   }
   if(j%6!==0)continue
-  const mount=group(socket,1.14*x,1.14*y,5.57)
+  const mount=group(socket,1.14*x,1.14*y,pivot)
   mount.rotation.z=a
   const arm=group(mount),b=batch(arm)
-  face.box(dim,1.18*x,1.18*y,5.58,.47,.42,.2,0,0,a,.026)
+  face.box(dim,1.18*x,1.18*y,-.21,.47,.42,.2,0,0,a,.026)
   b.cyl(gray,0,0,0,.137,.41,Math.PI/2,Math.PI/2,Math.PI/2,16)
   for(let side of [-1,1]){
    b.box(0xbab9af,0,side*.126,.321,.146,.094,.706,0,0,0,.022)
-   b.box(0x4d5358,-.157,side*.126,.684,.426,.11,.162,0,.14,0,.025)
+   b.box(0x4d5358,-.137,side*.126,.716,.376,.11,.162,0,.14,0,.025)
    b.cyl(dim,.002,side*.182,.653,.062,.025,0,0,0,10)
   }
-  b.box(amber,-.293,0,.689,.14,.369,.171,0,0,0,.02)
-  b.box(black,-.31,0,.562,.127,.31,.084)
+  b.box(amber,-.26,0,.73,.14,.369,.171,0,0,0,.02)
+  // After draw-in the pad lands on the back of the shoulder at radius
+  // .88, clear of the narrower pressure tube throughout the swing.
+  b.box(black,-.26,0,captureDepth-pivot+draw+padDepth/2,.12,.31,padDepth)
   b.finish();hooks.push(arm)
  }
  face.finish()
@@ -668,29 +677,11 @@ export function makeStation(scene){
   for(let i=0;i<6;i++){
    const arm=hooks[i],t=T.MathUtils.smoothstep(sec,.5*i,.5*i+.62)
    arm.rotation.y=1.1*(1-t)
-   arm.position.z=-.07*T.MathUtils.smoothstep(sec,3.4,6.6)
+   arm.position.z=-draw*T.MathUtils.smoothstep(sec,3.4,6.6)
   }
   for(const light of drives)light.material.opacity=g.carrier?Math.abs(g.thrust)*.99:0
   jets(g.t,g.carrier&&!g.fall?g.omega:null,null,g.roll)
  }
- // Two dark faceted clamp pods rise from the hub and hold the Ranger's aft
- // flanks, as in the film (still 10): pale octagonal pods half the Ranger's aft width.
- // Inner faces clear the docked hull by about 0.3 m.
- // Each pod is an octagonal prism with pyramid ends, flat shaded so every facet catches the light on its own.
- const facet=(r1,r2,h,z)=>{
-  const g=new T.CylinderGeometry(r1,r2,h,8,1).toNonIndexed()
-  g.rotateY(Math.PI/8);g.rotateX(Math.PI/2);g.scale(1.55,1.15,1);g.translate(0,0,z);g.computeVertexNormals()
-  return g
- }
- for(let s of [-1,1]){
-  box(gray,0,s*4.1,3.3,2.6,3.6,1.2,0,0,0,.22)
-  add(facet(1.7,1.7,4.4,7.7),0xbdbab0,0,s*5.7,0)
-  add(facet(1.7,.8,1.2,4.9),0x6b6f75,0,s*5.7,0)
-  add(facet(.8,1.7,1.2,10.5),0x6b6f75,0,s*5.7,0)
-  box(black,0,s*3.86,7.7,1.6,.12,3.4,0,0,0,.03)
-  for(let k of [-1,1])box(k>0?0x9cf0c2:0xff8a5c,k*.8,s*7.52,9.4,.12,.05,.12,0,0,0,0,1)
- }
- box(0xffbb62,-2.32,0,3.26,1,.44,.4,0,0,0,0,1)
  finish()
  // One station: wherever the walkable interior is, the hull is cut away, so the rooms, the spoke shaft
  // and the hub are the inside of the hull plates seen from outside, and the windows look both ways.
@@ -712,7 +703,6 @@ function fitWindowTrim(hull,data){
   }
  }
  for(const [a,b,n] of edges.values()){
-  if(Math.max(a.y,b.y)>129&&Math.abs(a.x)<22.5)continue
   const t=b.clone().sub(a).normalize(),u=n.clone().cross(t).normalize(),v=t.clone().cross(u)
   const base=vertices.length/3
   for(let j=0;j<6;j++){

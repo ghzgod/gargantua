@@ -1,4 +1,4 @@
-import {deckY,seatX,seatZ,floorPort,irisZ,transom} from './airframe'
+import {deckY,seatX,seatZ,floorPort,transom} from './airframe'
 import {floorInterface,pressureFace} from './model'
 import {fitInside} from './hullfit'
 import {walker} from './sable'
@@ -123,7 +123,7 @@ export function cabin(scene,av){
    rod(0x656765,[s*1.443,2.023,z],[s*1.443,2.023,z+.436],.026)
   }
   // Pale welded window reveals, broad at the shoulder and tight at the keel.
-  const rail=[[.269,1.778,-1.14],[1.339,1.732,-1.16],[1.462,1.534,-1.26],[1.419,1.018,-1.58],[.28,1.018,-1.58]]
+  const rail=[[.495,1.661,-1.14],[1.197,1.661,-1.14],[1.292,1.572,-1.23],[1.37,1.038,-1.58],[.423,1.038,-1.58]]
   // Tie the glazing to the overhead panel, shoulder post and center stack.
   // The return behind the seal blocks the sliver of sky outside the frame.
   const reveal=[[.16,2.1,-1.08],[1.52,2.04,-1.08],[1.77,1.55,-1.16],[1.69,.89,-1.42],[.16,.89,-1.42]]
@@ -225,7 +225,25 @@ export function cabin(scene,av){
   box(0x393d43,s*1.17,1.38,3.14,.86,1.41,.13,0,0,0,.06)
   for(let k=0;k<8;k++)box(black,s*1.17,1.8-k*.081,3.066,.63,.023,.064)
  }
- // Pressurized passage connects the moving iris to the outer ramp.
+ // The rounded passage is open all the way to the aft pressure hatch.
+ for(const s of [-1,1]){
+  const corner=(r,a,z)=>[s*(.47+r*Math.cos(a)),1.525+r*Math.sin(a),z]
+  for(let i=0;i<12;i++){
+   const a=i*Math.PI/24,b=a+Math.PI/24
+   for(const [r,R,z,c] of [[.217,.264,3.051,0x353639],[.264,.36,3.04,0xcac6b9],[.36,.41,3.057,0x797871]]){
+    rack.patch(c,corner(r,a,z),corner(R,a,z),corner(R,b,z),corner(r,b,z))
+    rack.patch(c,corner(r,a,z),corner(r,b,z),corner(r,b,3.37),corner(r,a,3.37))
+   }
+  }
+  box(0xcac6b9,s*.784,.766,3.156,.098,1.53,.232,0,0,0,.014)
+  box(0x353639,s*.71,.766,3.21,.049,1.53,.32)
+  for(let i=0;i<12;i++)box(metal,s*.784,.106+i*.117,3.034,.058,.009,.012)
+  box(0x99978c,s*.31,1.823,3.041,.083,.176,.039,0,0,0,.009)
+  for(const k of [-1,1])cyl(dark,s*.31,1.823+k*.055,3.064,.012,.012)
+ }
+ box(0xcac6b9,0,1.84,3.157,.94,.197,.23)
+ box(0x353639,0,1.725,3.21,.94,.035,.317)
+ box(0x454749,0,1.984,3.28,1.53,.111,.24)
  box(0x454749,0,-.041,5.64,1.77,.082,5.18)
  box(0x676863,0,1.951,5.69,1.77,.076,4.96)
  for(let side of [-1,1]){
@@ -252,7 +270,7 @@ export function cabin(scene,av){
  // The scan stops short of the transom. Bridge it to the outer sill on
  // every flight, including when the ramp is shut and the port is stowed.
  const liner=group(room,0,-deckY,0),seal=batch(liner)
- // Back the overhead panels all the way to the iris. The outer roof
+ // Back the overhead panels all the way to the aisle. The outer roof
  // slopes down over the last bay, below the top of the cabin panels.
  seal.box(0x454644,0,1.056,4.63,1.79,.059,3.04)
  seal.box(0x656764,0,.919,6.53,1.8,.086,.98,.327)
@@ -280,16 +298,7 @@ export function cabin(scene,av){
  }
  seal.finish()
  const floor=floorInterface(room,true)
- const iris=group(room),shutter=batch(iris)
- shutter.box(dark,0,1.02,irisZ,1.665,2.051,.111,0,0,0,.042)
- shutter.tor(black,0,1.032,3.126,.815,.066)
- shutter.tor(metal,0,1.032,3.08,.788,.032)
- shutter.finish()
- const inner=pressureFace(iris,true,true)
- inner.rotation.y=Math.PI;inner.position.set(0,1.032,3.071)
- const back=pressureFace(iris,true,true)
- back.position.set(0,1.032,3.265)
- // Mount the iris inboard of the folded ramp and its tread ribs.
+ // The folded ramp backs the sealed aft hatch.
  const rear=group(room,0,0,transom-.24),bulk=batch(rear)
  bulk.box(0x33383d,0,.937,0,1.655,1.95,.083)
  for(const i of [-1,1]){
@@ -304,7 +313,6 @@ export function cabin(scene,av){
 
  let step=0
  function update(g,sound,dt){
-  iris.position.x=1.86*T.MathUtils.smootherstep(Math.max(g.surface?.hatch||0,g.openPort,g.innerDoor||0),0,.61)
   rear.visible=g.openPort<.01&&!(g.surface?.hatch>0)
   bot.visible=!g.surface?.out&&!g.surface?.hatch
   // Drawn whenever the eye is aboard or close enough to see in through the windows.
@@ -343,7 +351,7 @@ export function cabin(scene,av){
   // inside the overhead seal. Meet the other ship at the shared axis.
   if(g.inRanger&&g.walk){
    out.y=T.MathUtils.lerp(out.y,1.21,T.MathUtils.smootherstep(out.z,5.25,6.83))
-   if(g.openPort>.99)out.y=T.MathUtils.lerp(out.y,-deckY,T.MathUtils.smootherstep(out.z,7.36,8.31))
+   if(g.linked)out.y=T.MathUtils.lerp(out.y,-deckY,T.MathUtils.smoothstep(out.z,5.25,7.36))
   }
   if(g.inRanger&&!g.walk&&!g.seatMove){
    const seat=seats[0]
@@ -371,5 +379,5 @@ export function cabin(scene,av){
   room.add(liner,rear)
   if(aboard)room.add(bot)
  }
- return {room,update,bot,floor,iris,rear,seats,eye,follow,fit}
+ return {room,update,bot,floor,rear,seats,eye,follow,fit}
 }

@@ -10,6 +10,7 @@ import {mounted,dockCam,ventralCam} from './mounts'
 import {exhaust} from './power'
 import {cloudDeck} from './clouds'
 import {logbook} from './logbook'
+import {watchBuild} from './version'
 import {groundRenderer} from './ground'
 import {asset} from './assets'
 import * as T from 'three'
@@ -35,6 +36,7 @@ function main(){
  try{view=flightRenderer(canvas)}catch(e){console.error(e);return fail()}
  let {scene,camera}=view,sound=audio(),options={profile:'adaptive',setProfile:view.profile,backend:view.backend,sense:100,refresh:true},g=new Flight(k=>{if(reportable(g,k))sound.say(k,true)})
  setup()
+ options.resetInputs=resetInputs
  let ui=menus(g,sound,options)
  let key=new T.DirectionalLight(0xffdfb1,4.7);key.position.set(-5,5,-9);scene.add(key)
  // The sun key is centered on the current room to keep shadow precision local.
@@ -133,7 +135,7 @@ function main(){
   if(k==='KeyV')centerHead()
   
   if(k==='KeyI')ui.act('engine')
-  if(k==='KeyT'){resetInputs();ui.act('autopilot','key');return true}
+  if(k==='KeyT'){ui.act('autopilot');return true}
   if(k==='KeyL')ui.act('gear')
   if(k==='KeyX'&&(g.entry||g.surface&&g.surface.phase!=='landed')){ui.act('autopilot');return}
   if(k==='KeyB'&&(g.entry||g.surface))return
@@ -181,8 +183,9 @@ function main(){
  let head=null
  const save=logbook(g,{
   read:()=>({throttleToggle:!!options.throttleToggle,boostToggle:!!options.boostToggle,profile:options.profile,sense:options.sense,volume:sound.volume,music:sound.music,muted:sound.muted,
-   hide,panel:ui.state.panel,id:ui.state.id,humor:ui.state.humor,honesty:ui.state.honesty}),
+   hide,panel:ui.state.panel,id:ui.state.id,humor:ui.state.humor,honesty:ui.state.honesty,chase:tracking?chase:null}),
   write:p=>{
+   if(p.chase?.isQuaternion){chase.copy(p.chase);tracking=true}
    if(['economy','adaptive','ultra'].includes(p.profile)){options.profile=p.profile;view.profile(p.profile)}
    options.throttleToggle=!!p.throttleToggle;options.boostToggle=!!p.boostToggle
    if(p.sense!=null)options.sense=p.sense
@@ -194,6 +197,7 @@ function main(){
    if(p.panel&&['damage','settings','credits','pause','map','help','tars','mounts','end'].includes(p.panel))ui.show(p.panel)
   }
  })
+ const release=watchBuild(g,$('gameUpdate'),save)
  function centerHead(){if(g.view===1&&!g.walk)head={yaw:0,pitch:0}}
  canvas.ondblclick=centerHead
  $('centerHead').onclick=centerHead
@@ -369,8 +373,7 @@ function main(){
      camera.quaternion.multiply(euler(-.18*offset,(-1.03-.42*closeup)*offset,0))
      const distance=T.MathUtils.lerp((31.2+7*orbitIn)*scale,3.55,closeup)
      camera.position.copy(V(0,y*scale*(1-offset),distance).applyQuaternion(camera.quaternion)).add(model.ship.position).addScaledVector(g.dockAxis,-6*offset)
-     // Approach the receiver through the clear slot between the hub and
-     // the rotating clamp pods before moving in to watch the hooks close.
+     // Keep the gasket and the locking fingers in profile through capture.
      if(closeup){
       const z=camera.position.clone().sub(station.position).dot(g.dockAxis)
       camera.position.addScaledVector(g.dockAxis,(receiver+.31-z)*T.MathUtils.smoothstep(19-distance,0,10))
@@ -407,11 +410,6 @@ function main(){
    camera.quaternion.copy(frame.quaternion)
    interior.eye(camera.position,g)
    camera.position.y+=deckOffset(g.inRanger)
-   if(g.linked&&g.walk){
-    // Ease down to the zero-g passage center before crossing the seal.
-    const tuck=T.MathUtils.smoothstep(g.walkPos.z,5.25,7.36)
-    camera.position.y*=1-tuck
-   }
    camera.position.applyQuaternion(frame.quaternion).add(frame.position)
    camera.quaternion.multiply(euler(g.walk?g.pitch:g.pitch-cockpitPitch,g.yaw,0))
   }
@@ -559,6 +557,7 @@ function main(){
   requestAnimationFrame(tick)
  }
  function simulate(dt,lastGap){
+   if(release.updating)return
    let c=controls(dt)
    if(locked()){
     if(c.x||c.y||c.z||c.drive||c.brake||c.lift||c.strafe||c.vtol)cueTakeControl()

@@ -79,18 +79,28 @@ function unpack(k,v){
 }
 export function logbook(g,prefs={}){
  let stamp=0,failed=false
- function save(force=false){
+ function save(force=false,update=null){
   const at=Date.now()
   if(!force&&at-stamp<1000)return
   stamp=at
   try{
-   // The full flight includes walkPos, zone, deck, yaw, pitch and innerDoor.
+   // The full flight includes walkPos, zone, deck, yaw and pitch.
    const data={version:2,at,flight:g,prefs:prefs.read?.()}
-   localStorage.setItem(key,JSON.stringify(data,pack))
-  }catch(e){if(!failed)console.warn('Flight save unavailable',e);failed=true}
+   const snapshot=JSON.stringify(data,pack)
+   localStorage.setItem(key,snapshot)
+   // Other tabs can overwrite the shared save while this page reloads.
+   if(update)sessionStorage.setItem(key+'.'+update,snapshot)
+   return true
+  }catch(e){if(!failed)console.warn('Flight save unavailable',e);failed=true;return false}
  }
+ const update=new URLSearchParams(window.location?.search).get('update')
+ let handoff
+ if(update)try{
+  handoff=sessionStorage.getItem(key+'.'+update)
+  if(handoff)sessionStorage.removeItem(key+'.'+update)
+ }catch{ /* The shared save still works if tab storage is unavailable. */ }
  try{
-  const current=localStorage.getItem(key)
+  const current=handoff||localStorage.getItem(key)
   const v=JSON.parse(current??localStorage.getItem(legacyKey)??'null',unpack)
   if(v?.version===2){
    const f=v.flight
@@ -122,7 +132,7 @@ export function logbook(g,prefs={}){
    prefs.write?.(v.prefs||{})
    // On refresh, preserve the exact frame. When reopening a long cruise
    // later, keep the established real-time travel behavior.
-   if(globalThis.performance?.getEntriesByType?.('navigation')[0]?.type==='navigate'&&g.auto?.curve&&!v.prefs?.panel){
+   if(!handoff&&globalThis.performance?.getEntriesByType?.('navigation')[0]?.type==='navigate'&&g.auto?.curve&&!v.prefs?.panel){
     const gap=(Date.now()-v.at)/1000
     if(gap>5)g.sleep(gap)
    }
