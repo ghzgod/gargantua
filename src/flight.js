@@ -39,7 +39,7 @@ export const destinations=[
 export const secs=n=>[Math.floor(n/3600),Math.floor(n/60)%60,Math.floor(n)%60].map(v=>String(v).padStart(2,'0')).join(':')
 const coord=(r,phi,y)=>V(r*Math.sin(phi),r*y,r*Math.cos(phi)).applyQuaternion(axes.clone().invert())
 export const radii=[0,26/U,.34,.82,1.14,1000/U]
-export function targets(t,spin){
+export function targets(){
  const positions=[V(),start.clone().add(stationOffset),coord(10.3,-1.11,.34),coord(20,1.45,-.08),coord(40,-.85,.13),coord(61,1.78,-.04)]
  // Fixed positions in the navigation frame during long transfer burns.
  return positions
@@ -160,7 +160,7 @@ export class Flight{
   this.r=this.pos.length()
   if(!this.frame||this.frame.spin!==this.spin||this.auto&&this.auto.type!=='dive'||this.docked||this.vel.lengthSq()===0&&this.r>isco(this.spin))this.frame=orbitalFrame(this.pos,up,this.spin)
   this.speed=this.auto?.curve?this.auto.kps||0:this.sol||this.gateZone?this.vel.length()*U/1000:velocity(this.pos,this.vel,this.frame)
-  this.body=targets(this.t,this.spin)
+  this.body=targets()
   if(this.carrier){
    this.anchor=this.pos.clone();this.mount.copy(this.q).multiply(aft);this.stationSol=this.sol
   }
@@ -570,10 +570,10 @@ export class Flight{
   this.updateEnvironment()
  }
  autopilot(dt){
-  let a=this.auto,{type,id,duration,from,fromQ}=a
+  let a=this.auto,{type,id,duration,fromQ}=a
   const previous=a.elapsed
   a.elapsed=Math.min(a.duration,a.elapsed+dt)
-  let u=clamp(a.elapsed/duration,0,1),v=u*u*(3-2*u),prev=this.pos.clone(),target=this.body[id]
+  let u=clamp(a.elapsed/duration,0,1),prev=this.pos.clone(),target=this.body[id]
   let endQ=Q()
   if(a.curve){
    this.pos.copy(travel(a))
@@ -762,12 +762,12 @@ export class Flight{
  // Evaluate cabin input before all flight modes, including the capture
  // interlock and local terrain. The crew clock stays at walking speed in warp.
  cabinStep(dt,c){
-  const {x=0,y=0,drive=0,side=0,boost=false}=c
+  const {x=0,y=0,drive=0,side=0}=c
   if(!this.walk)return
   // Weightless, the crew can look straight along the spoke.
   const tilt=!this.inRanger&&this.zone==='float'?1.55:1.28
   this.yaw+=y*dt*1.5;this.pitch=clamp(this.pitch+x*dt*1.5,-tilt,tilt)
-  let v=V(side,0,-drive).applyQuaternion(euler(0,this.yaw,0)),p=this.walkPos
+  const v=V(side,0,-drive).applyQuaternion(euler(0,this.yaw,0))
   if(this.seatMove)this.moveSeat(dt)
   else if(this.inRanger)this.walkRanger(v,dt,drive)
   else this.walkStation(v,dt,c)
