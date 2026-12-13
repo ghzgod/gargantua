@@ -40,6 +40,33 @@ export function cabin(scene,av){
    box((i+j)%3?white:amber,x,.848,z,.006,.003,.022,0,.3*j,0,0,1)
   }
  }
+ // Brushed aluminium cap on the aft end of the centre console, lettered TARS where the robot locks in
+ // between the pilots (film still 40), with the rows of round holes along its face.
+ box(aluminum,0,.47,.392,.49,.64,.05,0,0,0,.012)
+ for(let i=0;i<2;i++)for(let j=0;j<5;j++)cyl(black,(i-.5)*.29,.26+j*.06,.418,.013,.01,Math.PI/2,0,0,10)
+ {
+  const cv=document.createElement('canvas'),c=cv.getContext('2d');cv.width=512;cv.height=128
+  c.font='700 92px sans-serif';c.textAlign='center';c.textBaseline='middle'
+  c.fillStyle='rgba(255,255,255,.55)';c.fillText('TARS',259,68)
+  c.fillStyle='#2b2d2f';c.fillText('TARS',256,64)
+  const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
+  const plate=new T.Mesh(new T.PlaneGeometry(.36,.09),new T.MeshStandardMaterial({map,transparent:true,roughness:.45,metalness:.4,depthWrite:false}))
+  plate.position.set(0,.66,.4185);room.add(plate)
+ }
+ // Laptop on a swing arm above and outboard of the pilot, screen turned to the left seat (film still 42).
+ {
+  const arm=[-1.36,2.2,-.24],hub=[-1.36,1.9,-.24]
+  rod(metal,arm,hub,.022)
+  rod(metal,hub,[-1.3,1.82,-.17],.018)
+  const lap=group(room,-1.3,1.78,-.17)
+  lap.rotation.set(.55,.67,0,'YXZ')
+  const b=batch(lap)
+  b.box(0x2a2c30,0,0,0,.34,.022,.24,0,0,0,.008)
+  b.box(0x17191c,0,.012,.01,.3,.003,.14)
+  b.box(metal,0,-.016,-.05,.07,.012,.07)
+  b.finish()
+  av.array(lap,0,.1,-.13,5,.29,.18,-.15)
+ }
  for(let s of [-1,1]){
   let x=s*seatX
   // Paired recessed side lights behind the flight consoles.
