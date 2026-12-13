@@ -4,7 +4,7 @@ import {deckOffset} from './airframe'
 import {frameAt} from './layout'
 import {reportable} from './sensors'
 import {lockHeight} from './poweredFlight'
-import {contactRange} from './rendezvous'
+import {contactRange,receiver} from './rendezvous'
 import {mounted,dockCam,ventralCam} from './mounts'
 import {exhaust} from './power'
 import {cloudDeck} from './clouds'
@@ -81,18 +81,19 @@ function main(){
  let keys=new Set(),pointers=new Map(),dx=0,dy=0,pinch=0,hide=false
  const pad=touchDeck(g,tapLift,()=>dispatch('KeyL'))
  let pressed=k=>Number(keys.has(k)||pad.down(k))
- function resetInputs(){pad.reset();lastSpace=-Infinity;keys.clear();pointers.clear();dx=dy=pinch=0;document.querySelectorAll('.held').forEach(el=>el.classList.remove('held'))}
- let lastSpace=-Infinity,previousHold=false
+ function resetInputs(){pad.reset();lastSpace=-Infinity;pendingLift=false;keys.clear();pointers.clear();dx=dy=pinch=0;document.querySelectorAll('.held').forEach(el=>el.classList.remove('held'))}
+ let lastSpace=-Infinity,previousHold=false,pendingLift=false
  function tapLift(){
   if(!g.surface&&!g.entry)return false
   const now=performance.now()
   if(now-lastSpace<=390){
-   lastSpace=-Infinity
+   lastSpace=-Infinity;pendingLift=false
    if(previousHold){(g.surface||g.entry).hold=null;g.message('Altitude hold off',1.6)}
    else lockHeight(g)
    return true
   }
-  previousHold=(g.surface||g.entry).hold!=null;lastSpace=now;return false
+  // Keep a key or touch tap that began and ended between two frames.
+  previousHold=(g.surface||g.entry).hold!=null;lastSpace=now;pendingLift=true;return false
  }
  function dispatch(k){
   if(g.dead){if(k==='Space')ui.act('confirm');return}
@@ -232,11 +233,16 @@ function main(){
   ground.prepare(id)
  }
  function draw(dt){
+  const scale=Math.max(1,.74/camera.aspect)
+  const chaseY=(pad.enabled.matches&&camera.aspect<1?(innerHeight<730?2.16:3.18):5.57)+Math.sin(g.t*.5)*.077
   if(g.surface){
    if(model.ready()&&$('boot'))$('boot').remove()
    view.surfaceSize(true)
    if(!local){
     prepare(g.surface.id);local=true
+    // Surface views share one camera. A distant chase view can leave its
+    // near plane two meters out, cutting away the cockpit and nearby crew.
+    camera.near=nearPlane();camera.updateProjectionMatrix()
     view.suspend()
     updateDeck.release(g)
     scene.remove(station)
@@ -245,7 +251,7 @@ function main(){
    }
    if(!station&&g.surface.phase==='up'&&g.surface.h>600)station=makeStation(scene)
    if(g.view===1||g.surface.out)av.update(g)
-   ground(g,sound,dt);updateHud(g,camera,sound)
+   ground(g,sound,dt,chaseY*scale);updateHud(g,camera,sound)
    return
   }
   if(local){
@@ -272,13 +278,12 @@ function main(){
   shipWas=(shipWas||V()).copy(model.ship.position)
   if(free&&g.fromCam){if(!g.surface&&!g.entry){g.freePos.copy(camera.position);g.freeQ.copy(camera.quaternion)}else g.freeMoved=true;g.fromCam=false}
   camera.quaternion.copy(g.q)
-  let scale=Math.max(1,.74/camera.aspect)
   if(!g.carrier||g.view!==2)tracking=false
   if(g.view===8)ventralCam(camera,model.ship)
   else if(g.view===7)dockCam(camera,g,station,model.ship)
   else if(g.view>=4)mounted(camera,g,g.carrier?station:model.ship)
   else if(g.view===2){
-   let y=(pad.enabled.matches&&camera.aspect<1?(innerHeight<730?2.16:3.18):5.57)+Math.sin(g.t*.5)*.077-3.1*g.liftPower
+   const y=chaseY
    if(g.carrier){
     // Parallel transport the chase frame with pitch/yaw. Leave rotation about
     // the thrust axis on the spacecraft so the pilot can see roll changes.
@@ -294,7 +299,7 @@ function main(){
     camera.position.copy(V(0,0,(34+g.fall*8)*scale).applyQuaternion(camera.quaternion)).add(model.ship.position)
    }
    else{
-    // Keep the hub in view as the Ranger yaws through 180 degrees.
+    // Keep the hub in view as the Ranger pitches through 180 degrees.
     // The camera orbits to port for a clear view of both docking collars.
     const facing=V(0,0,-1).applyQuaternion(g.q).dot(g.dockAxis)
     const close=!g.entry&&!g.manualEntry&&g.sol===g.stationSol?(g.auto?.legs?T.MathUtils.smoothstep(190-g.range,0,70):T.MathUtils.smoothstep(125-g.range,0,52)):0
@@ -304,8 +309,15 @@ function main(){
     camera.position.copy(V(0,y*scale,31.2).applyQuaternion(camera.quaternion)).add(model.ship.position)
     if(offset){
      const closeup=T.MathUtils.smoothstep(contactRange+3-g.range,0,2.4)*(g.docked?1-T.MathUtils.smoothstep(g.t-g.securedAt,1,7):1)
-     camera.quaternion.multiply(euler(-.18*offset,(-1.03-.36*closeup)*offset,0))
-     camera.position.copy(V(0,y*scale*(1-offset),(31.2-26.2*closeup)*scale).applyQuaternion(camera.quaternion)).add(model.ship.position).addScaledVector(g.dockAxis,-(6+2.98*closeup)*offset)
+     camera.quaternion.multiply(euler(-.18*offset,(-1.03-.42*closeup)*offset,0))
+     const distance=T.MathUtils.lerp(31.2*scale,3.55,closeup)
+     camera.position.copy(V(0,y*scale*(1-offset),distance).applyQuaternion(camera.quaternion)).add(model.ship.position).addScaledVector(g.dockAxis,-6*offset)
+     // Approach the receiver through the clear slot between the hub and
+     // the rotating clamp pods before moving in to watch the hooks close.
+     if(closeup){
+      const z=camera.position.clone().sub(station.position).dot(g.dockAxis)
+      camera.position.addScaledVector(g.dockAxis,(receiver+.31-z)*T.MathUtils.smoothstep(19-distance,0,10))
+     }
     }
    }
   }else if(free&&g.entry){
@@ -333,10 +345,9 @@ function main(){
    interior.eye(camera.position,g)
    camera.position.y+=deckOffset(g.inRanger)
    if(g.linked&&g.walk){
-    const z=g.inRanger?contactRange-g.walkPos.z:g.walkPos.z
-    // Duck under the circular seals, lifting the eye again as the passage opens.
-    const tuck=T.MathUtils.smoothstep(z,1.81,3.07)*(1-T.MathUtils.smoothstep(z,6.81,8.19))
-    camera.position.y=T.MathUtils.lerp(camera.position.y,0,tuck)
+    // Ease down to the zero-g passage center before crossing the seal.
+    const tuck=T.MathUtils.smoothstep(g.walkPos.z,5.25,7.36)
+    camera.position.y*=1-tuck
    }
    camera.position.applyQuaternion(frame.quaternion).add(frame.position)
    camera.quaternion.multiply(euler(g.walk?g.pitch:g.pitch-cockpitPitch,g.yaw,0))
@@ -396,7 +407,7 @@ function main(){
     scene.environmentIntensity=g.view===1||g.view===8?.12:1
    }
   }
-  panelLight.intensity=cockpit?.084:0;lamp.intensity=cockpit?.78:g.view===8?3.7:0
+  panelLight.intensity=cockpit?.084:0;lamp.intensity=cockpit?.78:g.view===8?9.5:0
   if(g.view===8)lamp.position.copy(camera.position).add(V(-1.6,2,-1.7).applyQuaternion(model.ship.quaternion))
   if(cockpit){
    panelLight.position.copy(V(...g.inRanger?[-.86,1.083+deckOffset(true),-.326]:[25.87,0,-1.19]).applyQuaternion(g.inRanger?model.ship.quaternion:station.quaternion)).add(g.inRanger?model.ship.position:station.position)
@@ -413,7 +424,7 @@ function main(){
   const drift=g.docked||g.carrier?0:T.MathUtils.smoothstep(g.range,50,100)
   if(g.view>=4||g.view===1)model.body.rotation.set(0,0,0)
   else model.body.rotation.set(drift*(-.023+g.omega.x*.22),0,drift*roll)
-  model.update(g.t,exhaust(g),g.carrier||g.docked||g.seal||g.fall||g.eva?null:g.omega,1,null,null,g.translation,g.carrier||g.docked||g.seal?0:g.range-contactRange,g.liftPower,g.precision)
+  model.update(g.t,exhaust(g),g.carrier||g.docked||g.seal||g.fall||g.eva?null:g.omega,1,null,null,g.translation,g.carrier||g.docked||g.seal?0:g.range-contactRange,g.liftPower,g.precision,g.openPort)
   interior.follow(model.body)
   if(cockpit)av.update(g)
   updateDeck(g,station.visible&&camera.position.distanceTo(station.position)<140)
@@ -484,7 +495,9 @@ function main(){
    let count=Math.ceil(dt*60)
    let walking=g.walk
    for(let i=0;i<count;i++){
-    g.step(dt/count,c)
+    if(pendingLift&&!c.vtol&&(g.surface||g.entry))g.step(dt/count,{...c,vtol:true})
+    else g.step(dt/count,c)
+    pendingLift=false
     if(walking&&!g.walk){walking=false;resetInputs();c={crewRate:c.crewRate}}
    }
    if(count)pad.consume()

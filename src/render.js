@@ -57,7 +57,7 @@ export function flightRenderer(canvas){
   vec3 x=texture(src,uv0).rgb;
   vec3 sharp=x-texture(b0,uv0).rgb;
   vec3 haze=texture(b0,uv0).rgb*.09+texture(b1,uv0).rgb*.08+texture(b2,uv0).rgb*.1+texture(b3,uv0).rgb*.12+texture(b4,uv0).rgb*.14+texture(b5,uv0).rgb*.17;
-  x=max(x+.15*sharp,0.)+haze*.35;
+  x=max(x+.15*sharp,0.)+haze*vec3(.33,.31,.3);
   // ACES filmic fit, then the sRGB transfer curve
   x=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*(x*exposure/.6);
   x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081);

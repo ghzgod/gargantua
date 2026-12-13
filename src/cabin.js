@@ -4,7 +4,8 @@ import {fitInside} from './hullfit'
 import {walker} from './sable'
 import * as T from 'three'
 import {group,batch,white,dark,metal,amber,black,glow} from './model'
-import {secs,orbital} from './flight'
+import {secs,orbital,U} from './flight'
+import {frameAt,toStation} from './layout'
 import {V,clamp} from './render'
 import {chair,knobs,breakers,dial} from './panels'
 export function cabin(scene,av){
@@ -26,10 +27,14 @@ export function cabin(scene,av){
  box(black,0,.4,-1.62,4,.82,.33)
  // Longitudinal keel and the overhead instrument trunk.
  box(0x161921,0,2.167,.49,.695,.23,4.27,0,0,0,.052)
- box(0x16181d,0,1.46,-1.181,.538,1.39,.391,-.18,0,0,.05)
- box(0x262930,0,1.446,-.91,.512,1.365,.218,0,0,0,.021)
- for(let j=0;j<4;j++)av.array(room,0,.975+j*.273,-.724,[0,3,2,5][j],.267,.186)
- breakers(rack,0,1.995,-.749,8)
+ // The central stack flares into a two-row navigation panel above the throttle.
+ box(0x16181d,0,1.41,-1.066,.52,1.29,.341,-.18,0,0,.05)
+ box(0x262930,0,1.405,-.91,.533,1.31,.218,0,0,0,.021)
+ for(let row=0;row<2;row++)for(let col=-1;col<=1;col++)
+  av.array(room,col*.188,.966+row*.197,-.723,[0,3,2,5,4,7][row*3+col+1],.116,.122)
+ av.array(room,0,1.402,-.722,3,.234,.155)
+ av.array(room,0,1.662,-.691,5,.24,.167,.24)
+ breakers(rack,0,1.819,-.652,8)
  knobs(rack,0,.777,-.732,6)
  box(dark,0,.48,-.201,.473,.618,1.146,0,0,0,.058)
  for(let j=0;j<7;j++){
@@ -110,12 +115,25 @@ export function cabin(scene,av){
     box(0x747573,x,2.081,z,1.015,.031,.11)
     lit(x,2.063,z,.741,.01,.026)
    }
-   if(side===1)for(let j=0;j<4;j++)dial(room,rack,s*.211,1.008+j*.259,-.758,.036,j-1)
+   if(side===1)for(let j=0;j<4;j++)dial(room,rack,s*.211,1.342+j*.11,-.733,.041,j-1)
   }
   for(let j=0;j<3;j++){
    let z=-.94+j*.56
    box(metal,s*1.633,1.78,z,.102,.946,.095,0,0,s*.389,.024)
    rod(0x656765,[s*1.443,2.023,z],[s*1.443,2.023,z+.436],.026)
+  }
+  // Pale welded window reveals, broad at the shoulder and tight at the keel.
+  const rail=[[.269,1.778,-1.14],[1.339,1.732,-1.16],[1.462,1.534,-1.26],[1.419,1.018,-1.58],[.28,1.018,-1.58]]
+  for(let i=0;i<rail.length;i++){
+   const [u,v,w]=rail[i],[u1,v1,w1]=rail[(i+1)%rail.length]
+   rod(0x272b2f,[s*u,v,w],[s*u1,v1,w1],.058,8)
+   rod(0xbab9ad,[s*u,v,w+.036],[s*u1,v1,w1+.036],.034,8)
+  }
+  for(const z of [-.54,.02,.58,1.14]){
+   const y=1.782+.055*(z+.54)
+   box(0x514f48,x,y,z,.938,.058,.079,0,0,0,.017)
+   lit(x,y-.032,z,.721,.01,.028)
+   for(const a of [-1,1])box(metal,x+a*.384,y-.018,z,.041,.067,.11)
   }
   box(dark,x,.61,-1.103,1.178,.651,.68,0,0,0,.047)
   for(let a of [-1,1]){
@@ -141,11 +159,11 @@ export function cabin(scene,av){
    box(i%5?0xcad3ca:amber,a,1.012,-.774,.032,.006,.008,0,0,0,0,1)
   }
   // Outboard electrical rack, analogue instruments and annunciator panel.
-  box(dark,s*1.632,1.062,-.85,.393,1.483,.512,0,0,0,.052)
-  for(let j=0;j<2;j++)for(let v=0;v<2;v++)dial(room,rack,s*(1.558+j*.156),1.112+v*.176,-.565,.074,j*2.7-v*1.63)
-  av.array(room,s*1.633,1.562,-.554,s>0?8:2,.26,.182)
-  for(let j=0;j<3;j++)breakers(rack,s*1.63,.66+j*.127,-.58,5,j)
-  av.array(room,x+s*.388,1.92,-.872,5,.181,.122,.29)
+  box(gunmetal,s*1.579,.849,-.912,.346,.904,.449,0,0,0,.039)
+  for(let j=0;j<2;j++)for(let v=0;v<2;v++)dial(room,rack,s*(1.498+j*.148),.932+v*.148,-.664,.065,j*2.7-v*1.63)
+  av.array(room,s*1.574,1.238,-.662,s>0?8:2,.231,.135)
+  for(let j=0;j<3;j++)breakers(rack,s*1.563,.535+j*.124,-.661,5,j)
+  av.array(room,s*.434,1.661,-.879,5,.193,.139,.31)
   seat(x,seatZ);seat(x,1.76)
   // Recessed overhead breakers and bus indication above the aisle.
   for(let j=0;j<7;j++){
@@ -179,7 +197,7 @@ export function cabin(scene,av){
    lit(s*1.548,y,2.974,.025,.052,.01)
   }
   // Raised backlit switch plate alongside the cyan flight displays.
-  const pad=group(room,s*1.384,.914,-.542)
+  const pad=group(room,s*1.378,.814,-.566)
   pad.rotation.set(-.21,-s*.32,0,'YXZ')
   const keys=batch(pad)
   keys.box(0x666560,0,0,0,.172,.291,.051,0,0,0,.011)
@@ -205,7 +223,7 @@ export function cabin(scene,av){
  box(0x676863,0,1.951,5.69,1.77,.076,4.96)
  for(let side of [-1,1]){
   box(0x97958c,side*.884,.952,5.67,.132,1.91,5)
-  rod(metal,[side*.718,.913,3.33],[side*.718,.913,8.11],.026)
+  rod(metal,[side*.718,.913,3.33],[side*.718,.913,6.99],.026)
   for(let i=0;i<8;i++){
    const z=3.41+i*.635
    box(0x444642,side*.794,.953,z,.08,1.91,.083)
@@ -224,6 +242,22 @@ export function cabin(scene,av){
  box(dark,0,1.906,8.17,1.73,.107,.166)
  lit(0,1.84,8.117,.612,.048,.095)
  finish()
+ // Independent pressure liner across the recessed transom. The printed shell
+ // stops short of the gasket here, so cover the cut edges on all four sides.
+ const liner=group(room,0,-deckY,0),seal=batch(liner)
+ for(const s of [-1,1]){
+  seal.box(0x918e85,s*.802,.08,7.63,.127,1.91,1.43)
+  seal.box(0x6a6964,0,s*.792,7.63,1.62,.105,1.43)
+  for(let j=0;j<4;j++){
+   const z=7.03+j*.35
+   seal.box(metal,s*.739,0,z,.038,1.49,.045)
+   seal.box(metal,0,s*.739,z,1.48,.038,.045)
+  }
+  seal.box(0xffefd6,s*.53,.726,7.61,.062,.025,1.29,0,0,0,0,1)
+  seal.rod(amber,[s*.7,.093,6.94],[s*.7,.093,8.33],.023)
+  seal.box(0x777771,0,s*.94,6.97,1.8,.4,.12)
+ }
+ seal.finish()
  const floor=floorInterface(room,true)
  const iris=group(room),shutter=batch(iris)
  shutter.box(dark,0,1.02,irisZ,1.665,2.051,.111,0,0,0,.042)
@@ -243,18 +277,18 @@ export function cabin(scene,av){
  bulk.finish()
  const outer=pressureFace(rear,true,true)
  outer.rotation.y=Math.PI;outer.position.set(0,-deckY,-.091)
- let unit=walker(room),bot=unit.bot
+ const stationCrew=group(scene),unit=walker(room),bot=unit.bot
  bot.position.set(1.055,0,2.754);bot.rotation.y=Math.PI
 
  let step=0
  function update(g,sound,dt){
   iris.position.x=1.86*T.MathUtils.smootherstep(Math.max(g.surface?.hatch||0,g.openPort,g.innerDoor||0),0,.61)
+  liner.visible=g.openPort>=.01
   rear.visible=g.openPort<.01&&!(g.surface?.hatch>0)
   bot.visible=!g.surface?.out&&!g.surface?.hatch
-  g.tars={x:bot.position.x,z:bot.position.z}
   // Drawn whenever the eye is aboard or close enough to see in through the windows.
   room.visible=g.view===1||!!g.surface?.out||g.cabinInView
-  if(!room.visible)return
+  if(!room.visible){bot.visible=false;return}
   {
    const pitch=clamp(-g.omega.x*.35-(g.surface?.pitch||0)*.18+g.thrust*.041,-.16,.22)
    const bank=clamp(-g.omega.z*.29-(g.surface?.bank||0)*.44,-.15,.15)
@@ -262,18 +296,23 @@ export function cabin(scene,av){
     const f=1-Math.exp(-dt*3.2)
     pivot.rotation.z+=(bank-pivot.rotation.z)*f;pivot.rotation.x+=(pitch-pivot.rotation.x)*f
    }
-   const p=bot.position
-   let goal=g.called?V(.02,0,1.29):V(1.055,0,2.754)
-   if(g.called&&p.x>.055||!g.called&&p.z<2.71)goal=V(.02,0,2.754)
-   if(p.distanceTo(goal)>.015&&goal.distanceTo(V(g.walkPos.x,0,g.walkPos.z))>.45){
-    p.addScaledVector(goal.clone().sub(p).normalize(),Math.min(.5*dt,p.distanceTo(goal)));step+=dt*1.795
-    unit.pose(step,1,sound.level,true)
-    if(step>Math.PI*2){step-=Math.PI*2;sound.clunk(.32)}
+   const b=g.tars
+   if(g.linked&&b.zone&&b.zone!=='ranger'){
+    if(bot.parent!==stationCrew)stationCrew.add(bot)
+    stationCrew.position.copy(g.body[1]).multiplyScalar(U)
+    stationCrew.quaternion.copy(g.stationQ)
+    if(b.zone==='ring')toStation(b.x,0,b.z,bot.position)
+    else bot.position.set(b.y+(g.propScale?.76:1),b.x,b.z)
+    frameAt(bot.position,b.zone,bot.quaternion)
+    bot.rotateY(b.yaw)
+   }else{
+    if(bot.parent!==room)room.add(bot)
+    bot.position.set(b.x,0,b.z);bot.rotation.set(0,b.yaw??Math.PI,0)
    }
-   const target=p.distanceTo(goal)>.015?Math.atan2(goal.x-p.x,goal.z-p.z):Math.PI
-   const delta=target-bot.rotation.y
-   bot.rotation.y+=clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-dt*2,dt*2)
-   if(p.distanceTo(goal)<=.016)unit.pose(0,0,sound.level)
+   const phase=(b.stride||0)*3.59%(Math.PI*2)
+   if(b.moving&&phase<step&&bot.visible&&bot.position.distanceTo(g.walkPos)<6)sound.clunk(.32)
+   step=phase
+   unit.pose(phase,b.moving?1:0,sound.level,b.moving)
   }
   unit.refresh(g,sound)
  }
@@ -288,10 +327,20 @@ export function cabin(scene,av){
  // The cabin rides in the hull's own frame, so the inside and the outside can never part.
  const hullFromWorld=new T.Matrix4()
  function follow(body){
-  body.updateMatrixWorld(true)
+  // The ship moved since the previous render, including across scene changes.
+  body.updateWorldMatrix(true,false)
   body.matrixWorld.decompose(room.position,room.quaternion,room.scale)
   room.position.add(V(0,deckY,0).applyQuaternion(room.quaternion))
   hullFromWorld.copy(body.matrixWorld).invert()
  }
- return {room,update,bot,floor,iris,rear,seats,eye,follow,fit:ceiling=>fitInside(room,ceiling,hullFromWorld)}
+ function fit(ceiling){
+  // The walker can leave the hull. Only the fixed interior gets the hull cut.
+  const aboard=bot.parent===room
+  if(aboard)room.remove(bot)
+  room.remove(liner)
+  fitInside(room,ceiling,hullFromWorld)
+  room.add(liner)
+  if(aboard)room.add(bot)
+ }
+ return {room,update,bot,floor,iris,rear,seats,eye,follow,fit}
 }

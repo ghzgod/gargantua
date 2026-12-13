@@ -1,6 +1,7 @@
 import {structureHit,collide,drift,pressureStep,abandon,dockFault,hubVented} from './impacts'
 import {actuate,aimInputs,dockInputs,portMotion} from './controls'
 import {engineStep} from './power'
+import {spoolLift} from './poweredFlight'
 import {entryInputs,approachPlanet,altitude,frame} from './approach'
 import {rendezvous,approach,spinRamp,sealTime,contactRange,receiver,rangerFace,slewFraction} from './rendezvous'
 import {route,travel,flightPower,burnCost,dockCost,assistRoute} from './transfers'
@@ -10,6 +11,7 @@ import {thrustPerMs2,energyOf} from './geodesic'
 import {rangerEye,commandEye,transom} from './airframe'
 import {rooms,roomAt,toPlan,toStation,frameAt,floatClamp,pitch,eyeHeight,spokeZ,spokeEnd,hub,floorR,roomScale} from './layout'
 import {chatter} from './chatter'
+import {atPost,shipCrew} from './companion'
 import * as T from 'three'
 import {V,horizon,isco,clamp} from './render'
 const TAU=Math.PI*2
@@ -95,7 +97,18 @@ export function plungeStep(p,dt){
  p.spag=Math.max(p.spag,T.MathUtils.smoothstep(p.lam,1,stretchSpan))
  return p.r
 }
-export const millerRate=7*365.25*24,maxRate=3e6
+const yearHours=365.25*24
+export const millerRate=7*yearHours,maxRate=3e6
+export function earthTime(seconds){
+ if(seconds<86400)return secs(seconds)
+ const hours=Math.floor(seconds/3600),years=Math.floor(hours/yearHours),rest=hours-years*yearHours
+ return (years?years+' y ':'')+Math.floor(rest/24)+' d '+String(rest%24).padStart(2,'0')+' h'
+}
+export function localHour(rate){
+ if(rate<100)return ''
+ const elapsed=rate>=yearHours?(rate/yearHours).toFixed(1)+' y':(rate/24).toFixed(1)+' d'
+ return '1 h here = '+elapsed+' on Earth'
+}
 // Map radius of Miller's orbit. Miller's planet runs at millerRate there (one hour is seven years),
 // every smaller radius runs at least that fast, rising toward the horizon, and the rate falls
 // continuously to the circular-orbit value of the true radius beyond the outer blend radius.
@@ -119,7 +132,9 @@ export class Flight{
   this.spin=.94;this.reset()
  }
  reset(){
+  this.liftJet=null
   Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,gateZone:false,scope:-1,precision:false,liftAxis:null,innerDoor:0,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),endFuel:100,warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,fuel:100,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
+  this.tars=atPost()
   this.chat.reset()
   // Gargantua sits dead ahead in the cockpit windscreen, which is pitched down by the seat camera offset.
  this.q.copy(look(this.pos.clone().negate(),up)).multiply(euler(cockpitPitch,0,0))
@@ -260,7 +275,7 @@ export class Flight{
   const forward=p.z+v.z*dt*1.56,open=this.openPort>.99
   const width=z=>z<2.34?.28:z<2.84?.53:z<7.56?.451:.32
   p.x=clamp(p.x+v.x*dt*1.56,-width(p.z),width(p.z))
-  if(Math.abs(p.x)<=width(forward))p.z=clamp(forward,.88,open?9.5:this.innerDoor>=.6?transom-.36:2.79)
+  if(Math.abs(p.x)<=width(forward))p.z=clamp(forward,.88,open?rangerFace+.2:this.innerDoor>=.6?transom-.36:2.79)
   if(p.z>=rangerFace)this.crossPort()
   if(this.linked&&!open&&p.z>2.7&&hubVented(this))this.message('Endurance hub open to vacuum · Hatch stays shut',2)
  }
@@ -379,6 +394,7 @@ export class Flight{
   }
   if(this.entry){this.entry.hold=null;this.entry.departing=false;this.entry.manualLift=false}
   this.updateEnvironment()
+  this.liftJet=null
   this.resumeSeat();if(this.view===3)this.viewAs(2)
   this.scan=0;this.omega.set(0,0,0);this.guided=guided
   this.manualEntry=!guided
@@ -394,6 +410,12 @@ export class Flight{
  }
  sleep(seconds=Infinity){
   const a=this.auto
+  // Only a stationary, landed ship can skip surface time without flying through terrain.
+  if(this.surface?.phase==='landed'&&Number.isFinite(seconds)&&seconds>0&&!this.surface.out&&!this.surface.launchQueued){
+   this.rate=this.surface.id===2?millerRate:timeRate(this.pos.length(),this.spin)
+   this.local+=seconds;this.far+=seconds*this.rate;this.t+=seconds
+   return
+  }
   if(!a?.curve&&!((a?.legs||a?.type==='tour')&&Number.isFinite(seconds)))return
   const remain=Math.min(a.duration-a.elapsed,seconds)
   if(remain<=0)return
@@ -563,7 +585,11 @@ export class Flight{
     const t=clamp((a.elapsed-a.spinStart)/spinRamp,0,1)
     const phase=this.roll+(a.spinStart+spinRamp-a.elapsed)*this.stationSpin
     const correction=phase-.5*spinRamp*this.stationSpin
-    const roll=spinRamp*this.stationSpin*t**3*(1-.5*t)+Math.atan2(Math.sin(correction),Math.cos(correction))*t**3*(10+t*(-15+6*t))
+    // Blend smoothstep rate toward t³ or 1-(1-t)³ to recover phase without
+    // reversing the roll. At 5.6 rpm the ramp has over half a turn of margin.
+    const phaseError=Math.atan2(Math.sin(correction),Math.cos(correction))
+    const blend=phaseError<0?t**3*(4-3*t):t*t*(6-8*t+3*t*t)
+    const roll=spinRamp*this.stationSpin*t**3*(1-.5*t)+phaseError*blend
     endQ.multiply(euler(0,0,t===1?this.roll:roll))
     if(t<1)a.stage='Matching spin'
    }
@@ -576,7 +602,20 @@ export class Flight{
    if(line&&a.elapsed<=a.spinStart){
     const toward=line.pointing||look(line.dir,Math.abs(line.dir.dot(up))>.97?V(1,0,0):up)
     const source=fromQ
-    if(line.flipStart==null){
+    if(line.rollStart!=null){
+     // Keep the nose-over entirely on the pitch jets. Only after the
+     // braking burn do we trim a lateral approach and twist the wings level.
+     if(a.elapsed<=line.flipStart)aim.slerpQuaternions(source,toward,slewFraction(a.elapsed-line.turnStart,source.angleTo(toward)))
+     else{
+      aim.copy(toward).multiply(euler(Math.PI*slewFraction(a.elapsed-line.flipStart,Math.PI),0,0))
+      if(a.elapsed>line.finish){
+       const nose=line.dir.clone().negate()
+       const trim=Q().setFromUnitVectors(nose,this.dockAxis)
+       aim.premultiply(Q().slerp(trim,slewFraction(a.elapsed-line.finish,nose.angleTo(this.dockAxis))))
+       aim.slerp(endQ,T.MathUtils.smoothstep(a.elapsed,line.rollStart,line.rollEnd))
+      }
+     }
+    }else if(line.flipStart==null){
      // Schedules saved before flip and burn keep their nose-first braking and long turn.
      if(a.elapsed<=line.finish)aim.slerpQuaternions(source,toward,T.MathUtils.smoothstep(a.elapsed-line.turnStart,0,line.turnSeconds-.25))
      else aim.slerpQuaternions(toward,endQ,T.MathUtils.smoothstep(a.elapsed-line.finish,0,Math.min(21,a.spinStart-line.finish)))
@@ -719,14 +758,16 @@ export class Flight{
    if(dt>left+1e-8){this.step(left,c);this.step(dt-left,c);return}
   }
   this.chat.step(dt,c)
+  if(!this.surface?.out&&!this.surface?.hatch)shipCrew(this,dt*(c.crewRate??1))
   const onFoot=this.aboardWalk
   if(onFoot){
    this.cabinStep(dt*(c.crewRate??1),c)
    // Free camera consumes its own inputs and never steers the ship.
    if(this.view!==3||this.surface)c={}
   }
-  const enter=this.inRanger&&this.aboardWalk&&this.walkPos.z>1.92
+  const enter=this.inRanger&&this.aboardWalk&&this.walkPos.z>1.92||this.tars.zone==='ranger'&&this.tars.z>2.8
   this.innerDoor=clamp(this.innerDoor+dt*(enter?1.38:-.86),0,1)
+  spoolLift(this,dt,c.vtol&&(this.surface||this.view!==3))
   this.translation.set(0,0,0);this.liftPower=0;this.precision=false
   this.gearTravel+=clamp((+this.gear)-this.gearTravel,-dt*.55,dt*.55)
   if(this.surface)this.rate=this.surface.id===2?millerRate:timeRate(this.pos.length(),this.spin)
@@ -762,7 +803,7 @@ export class Flight{
   if(!this.sol&&this.r<=horizon(this.spin)){this.captureHorizon(before);return}
   let {x=0,y=0,z=0,drive=0,boost=false,brake=false,side=0}=c
   if(this.entry&&this.arrival!==this.entry.id){
-   if(c.vtol)this.liftAxis=this.pos.clone().sub(this.body[this.entry.id]).normalize()
+   if(this.liftJet)this.liftAxis=this.pos.clone().sub(this.body[this.entry.id]).normalize()
    this.vel.copy(this.entry.velocity).divideScalar(147660000000);this.frame=orbitalFrame(this.pos,up,this.spin)
    if(this.entry.climbed)this.say('leave')
    this.entry=null;this.guided=false
@@ -778,7 +819,11 @@ export class Flight{
    req.released=(x||y||z||drive||brake||c.lift||c.strafe)?0:req.released+dt
    if(req.released>.45)req.prompt=true
   }
-  if(this.docked){this.q.copy(this.stationQ).multiply(aft);this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U)}
+  if(this.docked){
+   this.q.copy(this.stationQ).multiply(aft)
+   this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U)
+   this.updatePort()
+  }
   else if(this.auto?.type==='passage')this.flyGate(dt)
   else if(this.auto)this.autopilot(dt)
   else{
@@ -789,11 +834,11 @@ export class Flight{
     this.guided=false
     if(this.entry)this.entry.departing=false
    }
-   if(this.liftAxis&&!c.vtol)this.liftAxis=null
+   if(this.liftAxis&&!this.liftJet)this.liftAxis=null
    if(this.liftAxis&&steer&&!brake&&this.engine==='ready'&&this.fuel>0){
-    this.liftPower=1
-    this.vel.addScaledVector(this.liftAxis,dt*flightPower(true)/147660000000)
-    this.fuel=Math.max(0,this.fuel-dt*.063)
+    this.liftPower=this.liftJet.power
+    this.vel.addScaledVector(this.liftAxis,dt*this.liftPower*flightPower(true)/147660000000)
+    this.fuel=Math.max(0,this.fuel-dt*.063*this.liftPower)
    }
    let near=!this.liftAxis&&!this.carrier&&this.sol===this.stationSol&&this.range<4000
    const input={x,y,z,drive,boost,brake,precision:near&&c.precision,strafe:steer?c.strafe:0,lift:steer?c.lift:0}

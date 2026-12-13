@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {airDensity,ceiling} from './approach'
 // The same wind field spans the two scene scales. The depth-tested shell
 // sits behind the crew and hull and in front of the distant terrain.
 export function cloudDeck(){
@@ -35,7 +36,8 @@ export function cloudDeck(){
  return (scene,camera,g)=>{
   const s=g.surface,e=g.entry
   const alt=s?s.h:e?.alt??1e6
-  const opacity=s?T.MathUtils.smoothstep(alt,s.id===3?900:370,1720):1-T.MathUtils.smoothstep(alt,1900,10300)
+  const opacity=s?T.MathUtils.smoothstep(alt,s.id===3?900:370,1720):
+   e?T.MathUtils.smoothstep(airDensity(e.id,alt),0,airDensity(e.id,ceiling)):0
   cloud.visible=opacity>.001
   if(!cloud.visible)return
   if(cloud.parent!==scene)scene.add(cloud)

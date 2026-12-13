@@ -79,7 +79,7 @@ void main(){
  }
  float relief=clamp(1.+15.*(dFdx(land)+dFdy(land)),.45,1.44);
  if(kind<4.5)c*=mix(1.,relief,.25);
- c=c*(.004+1.23*pow(max(0.,sun),.82))+air*pow(limb,4.2)*smoothstep(-.4,.74,sun);
+ c=c*(.004+1.23*pow(max(0.,sun),.82))+air*pow(limb,8.)*smoothstep(-.4,.74,sun);
  gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
 }`

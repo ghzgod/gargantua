@@ -63,7 +63,7 @@ export async function makeSky(readback=false){
   let haze=.09*m+.08*textureSampleLevel(mip1,smpLinearClamp,p,0.).rgb+
    .1*textureSampleLevel(mip2,smpLinearClamp,p,0.).rgb+.12*textureSampleLevel(mip3,smpLinearClamp,p,0.).rgb+
    .14*textureSampleLevel(mip4,smpLinearClamp,p,0.).rgb+.17*textureSampleLevel(mip5,smpLinearClamp,p,0.).rgb;
-  x=max(x+.2*(x-m),vec3f(0.))+haze*.35;
+  x=max(x+.2*(x-m),vec3f(0.))+haze*vec3f(.33,.31,.3);
   x=srgb(aces(x*hole.exposure)*(1.-.3*dot(p-.5,p-.5)));
   let noise=textureSampleLevel(grain,smpLinearRepeat,input.pos.xy/512.,0.).r-.5;
   return vec4f(x+vec3f(noise*.008),1.);

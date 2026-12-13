@@ -1,4 +1,4 @@
-import {Flight,U,euler,port,portQ,timeRate,spinRate,millerRate,millerMap,orbitRate,startPlunge,plungeStep,lostHold,cockpitPitch,aft} from './flight'
+import {Flight,U,euler,port,portQ,timeRate,spinRate,millerRate,millerMap,earthTime,localHour,orbitRate,startPlunge,plungeStep,lostHold,cockpitPitch,aft} from './flight'
 import {alpha} from './controls'
 import {circularClockRate,geoStep} from './geodesic'
 import {tidalGPerM,tideEigen} from './kerr/tide'
@@ -43,23 +43,23 @@ g.undock();assert(!g.docked);g.reset();g.go(1);g.sleep(5000);g.undock()
 // Backing away after release is not an approach: no roll, alignment or closing-speed coaching.
 t(2);assert(g.range<125&&g.closing<0&&!/roll|Align|closing/.test(g.alarm))
 g.go(1,'approach');g.sleep(500);t(.1);assert(Math.abs(g.range-86)<1)
-g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.vel.copy(port).multiplyScalar(-20/U);t(.06);assert(!g.docked&&!g.seal&&g.closing<0&&g.damage.length===1)
+g.pos.copy(g.body[1]).addScaledVector(port,contactRange/U);g.vel.copy(port).multiplyScalar(-20/U);t(.06);assert(!g.docked&&!g.seal&&g.closing<0&&g.damage.length===1)
 // Backing in hard wrecks the aft airlock, not the cabin: the crew stays aboard.
 assert(!g.eva&&g.sections.R1.integrity===0&&!g.sections.R0&&g.engine==='off'&&g.canBail)
 g.bail();assert(g.eva&&g.view===2)
 // A crushed cabin throws the crew clear.
-{const k=new Flight();k.sections.R0={integrity:0,pressure:0,area:1,volume:78};k.pos.copy(k.body[1]).addScaledVector(port,15/U);k.vel.copy(port).multiplyScalar(-20/U)
+{const k=new Flight();k.sections.R0={integrity:0,pressure:0,area:1,volume:78};k.pos.copy(k.body[1]).addScaledVector(port,contactRange/U);k.vel.copy(port).multiplyScalar(-20/U)
  for(let i=0;i<4;i++)k.step(1/60,idle)
  assert(k.eva&&k.damage.length===1)}
 t(160);assert(!g.dead&&g.eva.oxygen<21);t(21);assert(g.dead&&g.eva.oxygen===0)
 g.reset()
-g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.vel.copy(port).multiplyScalar(-3/U);t(.06)
+g.pos.copy(g.body[1]).addScaledVector(port,contactRange/U);g.vel.copy(port).multiplyScalar(-3/U);t(.06)
 assert(!g.eva&&g.damage.length===1&&g.integrity<100);t(.6,{drive:1});assert(g.thrust>.92)
 // That hit broke the docking port: TARS refuses the docking, and a manual contact cannot seal.
 assert(g.dockFault==='portbroken');g.go(1);assert(!g.auto)
-g.vel.set(0,0,0);g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.q.copy(g.stationQ).multiply(aft);g.omega.set(0,0,-g.stationSpin);g.vel.copy(port).multiplyScalar(-.1/U);t(.1);assert(!g.seal&&!g.docked)
+g.vel.set(0,0,0);g.pos.copy(g.body[1]).addScaledVector(port,contactRange/U);g.q.copy(g.stationQ).multiply(aft);g.omega.set(0,0,-g.stationSpin);g.vel.copy(port).multiplyScalar(-.1/U);t(.1);assert(!g.seal&&!g.docked)
 g.reset()
-g.pos.copy(g.body[1]).addScaledVector(port,15/U);g.q.copy(g.stationQ).multiply(aft);g.omega.z=-spinRate;g.vel.copy(port).multiplyScalar(-.1/U);t(.06);assert(!g.docked&&g.seal);t(12.1);assert(g.docked)
+g.pos.copy(g.body[1]).addScaledVector(port,contactRange/U);g.q.copy(g.stationQ).multiply(aft);g.omega.z=-spinRate;g.vel.copy(port).multiplyScalar(-.1/U);t(.06);assert(!g.docked&&g.seal);t(12.1);assert(g.docked)
 g.reset();g.go(0,'tour');t(50);assert(g.auto.duration>36000&&!g.fall);g.stopAuto(true)
 g.go(0,'dive');t(24);assert(g.dead);let z=g.local;t(2);assert.equal(g.local,z)
 console.log('Flight, throttle, navigation, mission, docking, time dilation and horizon checks passed.')
@@ -67,7 +67,7 @@ g.reset();g.go(1);g.sleep();g.sleep(5000);t(.1)
 g.seatChange(false);t(1.5);assert(g.docked&&g.walk&&g.inRanger)
 t(5.1,{drive:1});assert(!g.inRanger&&g.docked&&g.zone==='float'&&g.deck===12)
 // Float to the spoke hatch in the hub floor, look down through it and go down the ladder.
-t(2.8,{drive:1});assert(Math.abs(g.walkPos.z-spokeZ)<.5)
+t(1,{drive:1});assert(Math.abs(g.walkPos.z-spokeZ)<.5)
 g.walkPos.z=spokeZ;g.yaw=0;g.pitch=-1.5
 for(let n=0;n<300&&g.zone!=='ring';n++)t(.05,{drive:1,boost:true})
 assert(g.zone==='ring'&&g.deck===0&&g.pitch<-1)
@@ -78,7 +78,7 @@ g.viewAs(2);g.go(3);g.sleep();t(.3);assert(g.carrier&&g.arrival===3)
 t(2,{drive:1});const carried=g.pos.clone()
 g.teleport(6);assert(g.walk&&g.carrier);g.ranger();t(.3)
 assert(!g.carrier&&g.docked&&g.body[1].distanceTo(carried)<.01)
-g.undock();t(1);assert(!g.docked&&g.range>15.2&&g.range<15.3)
+g.undock();t(1);assert(!g.docked&&g.range>contactRange+.2&&g.range<contactRange+.3)
 console.log('Boarding, hub and spoke ladder, piloting Endurance, carrying Ranger, disembarking passed.')
 import {coast,forecast,orbitalFrame} from './orbit'
 import {V} from './render'
@@ -147,14 +147,46 @@ t(3);surfaceAct(g,'ignite');t(4);assert.equal(ship.flood,'ready')
 surfaceAct(g,'launch');t(25);assert(g.entry.departing)
 console.log('Wave ride, flooded engine interlock, drain, purge, restart and climb passed')
 console.log('Real-time transfers, all three descents, EVA, recovery, liftoff, storms and late launch passed.')
-g.reset();g.go(1);const dockTime=g.auto.duration,held=g.auto.legs.find(l=>l.label==='Settling').time+1
-assert(dockTime>100&&dockTime<135);t(held);assert(!g.docked&&Math.abs(g.range-105)<.2)
-g.sleep();assert(g.auto.elapsed<held+.5)
-t(g.auto.spinStart+5-g.auto.elapsed);assert(g.auto.stage==='Matching spin'&&g.range>100&&Math.abs(g.omega.z)>.01)
-t(g.auto.spinStart+28-g.auto.elapsed);assert(g.auto.spinLocked&&g.range>70&&g.auto.contact-g.auto.elapsed>45)
-t(39);assert(g.auto.spinLocked&&g.phase<.01&&g.spinError<.01&&g.alignment<.01)
-t(6);assert(Math.abs(g.closing-.115)<.001&&!g.seal)
-t(6);assert(!g.docked&&g.seal>1);t(12);assert(g.docked)
+import {standOff,spinRamp} from './rendezvous'
+g.reset();g.go(1);const dockTime=g.auto.duration
+{
+ const a=g.auto,line=a.cruise,hold=contactRange+standOff
+ assert(dockTime>100&&dockTime<135)
+ // Sample the actual controller across each transition, including hook closure.
+ function flyTo(time){
+  while(a.elapsed<time-1e-8){
+   assert(g.auto===a,'Docking interrupted during '+a.stage)
+   const w=g.omega.clone(),limit=alpha(g)
+   g.step(1/60,idle)
+   for(const k of ['x','y','z'])assert(Math.abs(g.omega[k]-w[k])*60<=limit[k]+1e-6)
+   if(a.elapsed>line.flipStart&&a.elapsed<line.rollStart)
+    assert(Math.abs(g.omega.y)+Math.abs(g.omega.z)<1e-6&&g.omega.x>=-1e-6)
+   if(a.elapsed>line.rollStart&&a.elapsed<a.contact)assert(g.alignment<.001)
+   if(a.elapsed>a.spinStart+.1&&a.elapsed<a.contact)assert(g.omega.z<=0&&g.omega.z>=-spinRate-.0001)
+  }
+ }
+ flyTo(line.flipStart)
+ assert(Math.abs(g.range-50)<.05&&g.alignment>179.99&&Math.abs(g.closing-line.entry)<.001)
+ flyTo(line.flipStart+line.flipSeconds/2);assert(Math.abs(g.alignment-90)<.3&&g.omega.x>.2)
+ flyTo(line.rollStart);assert(Math.abs(g.range-hold)<.01&&g.vel.length()*U<.001)
+ flyTo((line.rollStart+line.rollEnd)/2);assert(Math.abs(g.omega.z)>.2)
+ flyTo(a.spinStart);assert(g.q.angleTo(portQ.clone().multiply(aft))<.001)
+ g.sleep();assert(g.auto.elapsed<a.spinStart+.5)
+ flyTo(a.spinStart+5);assert(a.stage==='Matching spin'&&Math.abs(g.range-hold)<.01&&Math.abs(g.omega.z)>.01)
+ flyTo(a.spinStart+spinRamp+.1);assert(a.spinLocked&&a.contact-a.elapsed>20)
+ flyTo(a.contact-5);assert(a.spinLocked&&g.phase<.01&&g.spinError<.01&&g.alignment<.01)
+ assert(Math.abs(g.closing-.115)<.001&&!g.seal)
+ flyTo(a.contact+1);assert(!g.docked&&g.seal>0);t(12);assert(g.docked&&g.phase<.001)
+ for(const [range,speed] of [[200,60],[50,0]]){
+  const short=new Flight()
+  short.pos.copy(short.body[1]).addScaledVector(port,range/U)
+  short.q.copy(portQ);short.vel.copy(port).multiplyScalar(-speed/U)
+  short.updateEnvironment();short.go(1)
+  short.sleep(short.auto.cruise.flipStart)
+  assert(short.range>40&&short.range<52&&short.closing<2&&short.alignment>179)
+  short.sleep(500);assert(short.docked)
+ }
+}
 console.log('Real-time rendezvous, final closing speed and capture passed in',Math.round(dockTime),'seconds.')
 import {deck} from './endurance'
 import {pitch as bay,toPlan,toStation,eyeHeight,hub,spokeZ,windowRooms} from './layout'
@@ -233,7 +265,9 @@ for(const id of [2,3,4]){
   t(.5,g.entry.sink>120&&h<6200?{brake:true}:h>6200?{drive:1}:{})
  }
  assert(g.surface&&g.surface.free);g.t=0
- g.surface.free=g.surface.manualLift=false;g.surface.guided=true
+ // Match the descent command, including the case where the last braking
+ // pulse handed the ship to the surface controller in a hover.
+ g.surface.free=g.surface.manualLift=false;g.surface.phase='down';g.surface.guided=true
  t(53)
  assert(g.surface?.phase==='landed'&&g.surface.entry,'Pilot entry '+id)
  console.log('Planet',id,'manual approach from',Math.round(initial),'m, touchdown after',g.surface.touch.toFixed(1),'s below cloud')
@@ -303,7 +337,7 @@ assert(crew.z>23&&crew.bot.distanceTo(V(crew.x,0,crew.z))>6&&crew.readings>0)
 crew.z=-14;crew.inPassage=false;surfaceAct(g,'board')
 assert(crew.out&&!crew.seatMotion)
 console.log('Autonomous field survey and exterior boarding interlock passed.')
-import {order} from './companion'
+import {callTars,order} from './companion'
 import {atPilotSeat} from './airlock'
 import {gravity} from './gravity'
 for(const id of [2,3,4]){
@@ -335,10 +369,10 @@ for(let n=0;n<115;n++){
 assert(g.auto.peakThrust>.9999);assert(g.vel.distanceTo(pilot.vel)*U<.03&&g.thrust>.9999&&exhaust(g)>.99)
 assert(Math.abs(g.fuel-pilot.fuel)<.0001)
 t(braking.time-schedule.elapsed-.03)
-assert(Math.abs(g.vel.length()*U-schedule.cruise.peak)<.01&&g.thrust<.002&&exhaust(g)===0)
-t(braking.time+1.6-schedule.elapsed);assert(g.thrust>.999&&g.translation.z<-.999)
+assert(Math.abs(g.vel.length()*U-schedule.cruise.entry)<.01&&Math.abs(g.thrust)<.002&&exhaust(g)===0)
+t(braking.time+1-schedule.elapsed);assert(g.thrust>braking.drive*.99&&g.translation.z<0)
 assert(V(0,0,-1).applyQuaternion(g.q).dot(g.vel)<-.99*g.vel.length())
-t(3);assert(g.auto.stage==="Settling"&&Math.abs(g.range-105)<.1&&g.vel.length()*U<.01)
+t(2);assert(g.auto.stage==="Settling"&&Math.abs(g.range-contactRange-standOff)<.1&&g.vel.length()*U<.01)
 g.sleep(schedule.contact-schedule.elapsed+1)
 assert(g.seal>0&&Math.abs(100-g.fuel-schedule.rangerCost)<.15)
 console.log('Full boosted W, flip, main-engine braking, stop and capture passed.',schedule.duration,100-g.fuel,schedule.rangerCost)
@@ -355,6 +389,19 @@ surfaceAct(g,'launch');t(42);assert(!g.surface&&g.entry?.departing)
 g.practice(3,true);t(175,{drive:1})
 assert(g.dead&&g.surface.impact)
 console.log('Approach burn, coast, reverse, manual deployment, guided ice descent, no timer, ascent and ice collision passed.')
+import {airDensity,ceiling} from './approach'
+for(const [id,top] of [[2,2400],[3,2700],[4,2940]]){
+ assert.equal(airDensity(id,top+1),0)
+ assert.equal(airDensity(id,top),0)
+ let previous=0
+ for(let h=top-1;h>=ceiling;h--){
+  const air=airDensity(id,h)
+  assert(air>previous&&air-previous<.002)
+  previous=air
+ }
+ assert.equal(previous,Math.exp(-ceiling/4200))
+}
+console.log('Vacuum to cloud deck density on all three worlds passed.')
 for(const id of [2,3,4]){
  g.practice(id);t(35)
  assert.equal(g.surface.phase,'landed')
@@ -362,7 +409,10 @@ for(const id of [2,3,4]){
  t(1.5,{vtol:true})
  const s=g.surface,h=s.h,w=s.sink
  assert(h>8&&s.manualLift&&w<0)
- t(.46);assert(s.sink>w&&s.h>h&&g.thrust===0)
+ t(.2);assert.equal(g.liftPower,1)
+ t(.26);assert(s.sink<w&&s.h>h&&g.thrust===0&&g.liftPower<1&&g.liftPower>.9)
+ t(1.6);assert.equal(g.liftPower,0)
+ const coast=s.sink;t(.25);assert(s.sink>coast)
  t(20);assert(g.dead&&s.impact)
  g.practice(id,true)
  const f=g.localFrame()
@@ -377,11 +427,36 @@ for(const id of [2,3,4]){
  assert(g.surface&&g.surface.phase==='down')
  t(11,{vtol:true})
  assert(!g.surface&&g.entry.manualLift&&!g.entry.departing&&g.entry.alt>1800)
- const prev=g.entry.sink;t(.5);assert(g.entry.sink>prev)
+ const prev=g.entry.sink;t(.5);assert(g.entry.sink<prev&&g.liftPower>.9)
+ t(1.6);assert.equal(g.liftPower,0)
+ const drift=g.entry.sink;t(.25);assert(g.entry.sink>drift)
  t(50,{brake:true});assert(Math.abs(g.entry.sink)<.1)
  for(let j=0;j<1800&&!g.surface;j++)t(1/60);assert(g.surface?.phase==="down");g.t=0
 }
 console.log('Manual liftoff, coast, rate warnings, atmospheric reversals and re-entry passed.')
+{
+ g.practice(2);t(35)
+ const s=g.surface
+ t(.5,{vtol:true});t(.75)
+ const power=g.liftPower,pose=g.q.clone()
+ assert(power>.75&&power<.85)
+ t(1/60,{vtol:true})
+ assert(g.liftPower>power&&g.liftPower-power<.04)
+ assert(!s.abort&&!s.abortAttitude&&g.q.angleTo(pose)<.002)
+ let previous=g.liftPower
+ for(let i=0;i<121;i++){
+  t(1/60)
+  assert(g.liftPower<=previous&&previous-g.liftPower<.015)
+  previous=g.liftPower
+ }
+ assert.equal(previous,0)
+ t(4,{brake:true})
+ assert(Math.abs(s.sink)<.05&&s.hover)
+ s.free=s.manualLift=false;s.phase='down';s.guided=true
+ t(15)
+ assert(s.phase==='landed'&&!s.impact&&s.sink===0&&s.h===0)
+ console.log('VTOL re-press, smooth fade, hover and water touchdown passed.')
+}
 import {ripples} from './ripples'
 const patch=ripples(),sample={shipX:0,shipZ:0,out:false,touch:1}
 function waveEnergy(){
@@ -399,9 +474,10 @@ import {forecastHazard,weather,water} from './swell'
 for(const id of [2,3,4]){
  g.practice(id);t(35)
  assert(!g.gear&&g.engine==='ready')
- t(3,{drive:1,vtol:true})
+ // Include the time to spool up from rest, before full vertical thrust.
+ t(3.4,{drive:1,vtol:true})
  assert(g.thrust>.99&&g.liftPower>.99&&g.surface.h>68)
- t(2,{drive:1})
+ t(2.05,{drive:1})
  assert(g.thrust>.99&&!g.liftPower&&g.surface.support>.97)
  const forwardSpeed=g.surface.airspeed
  t(1.3,{precision:true})
@@ -417,7 +493,8 @@ for(const id of [2,3,4]){
  g.practice(id);t(35);t(.06,{vtol:true});t(.55)
  assert(g.surface.phase==='landed'&&!g.surface.impact&&!g.gear&&g.engine==='ready')
  g.gear=true;t(2);assert.equal(g.gearTravel,1)
- t(.16,{vtol:true});t(1.4);assert(g.surface.phase==='landed'&&!g.surface.impact)
+ t(.16,{vtol:true});t(2.4)
+ assert(g.surface.phase==='landed'&&!g.surface.impact,'Short pulse landing '+id+' h='+g.surface.h+' impact='+g.surface.impact)
  g.practice(id);t(2)
  const angle=g.q.clone(),down=g.surface.sink
  manual(g);t(.02)
@@ -446,7 +523,8 @@ t(1);assert(g.surface.flood==='riding')
 console.log('Crew location, return warnings, persistent weather and mid-wave entry passed.')
 g.practice(4);t(35);t(3,{vtol:true,drive:1});t(2,{drive:1})
 lockHeight(g);const locked=g.surface.h
-t(12)
+// At 45 m/s upward the extra impulse takes another four seconds to settle.
+t(16)
 assert(!g.dead&&Math.abs(g.surface.h-locked)<.05&&Math.hypot(g.surface.vx,g.surface.vz)<.05)
 console.log('Forward flight to stabilized hover over rising terrain passed.')
 import {laboratory} from './measurements'
@@ -459,7 +537,7 @@ console.log('Flume comparison passed. Crest-aligned t=20 RMS error (% of peak)',
 
 import {readFileSync} from 'node:fs'
 import {Box3,Raycaster} from 'three'
-import {floorInterface,group} from './model'
+import {floorInterface,group,makeLander,shapeProw} from './model'
 import {deckY,shellScale,floorPort,rangerEye,seatX,seatZ,transom} from './airframe'
 import {contactRange,receiver,rangerFace} from './rendezvous'
 import {logbook} from './logbook'
@@ -470,6 +548,13 @@ import {attitudeJets} from './jets'
  for(let i=0;i<stl.length;i+=32)extent.expandByPoint(v.set(stl.readFloatLE(i),stl.readFloatLE(i+4),stl.readFloatLE(i+8)))
  const size=extent.getSize(v).multiplyScalar(shellScale)
  assert(Math.abs(size.y-18.5)<.001&&Math.abs(size.x-9.796)<.001)
+ const lander=new Box3().setFromObject(makeLander(new Scene())).getSize(V())
+ assert(Math.abs(lander.x-15)<.2&&Math.abs(lander.z-20)<.25)
+ const shaped=new Float32Array(stl.buffer,stl.byteOffset,stl.byteLength/4).slice()
+ shapeProw(shaped)
+ for(let i=0;i<shaped.length;i+=8){
+  if(shaped[i+1]>200&&Math.abs(shaped[i])<15)assert((shaped[i+2]-10)*shellScale<deckY+rangerEye[1])
+ }
  const body=new Scene(),room=group(body,0,deckY,0)
  const external=floorInterface(body,false),inside=floorInterface(room,true)
  body.updateMatrixWorld(true)
@@ -485,6 +570,8 @@ import {attitudeJets} from './jets'
   }
  }
  assert(Math.abs(contactRange-rangerFace-receiver)<1e-6)
+ const nose=extent.max.y*shellScale-(8.212+39.69*shellScale)
+ assert(Math.abs(contactRange+nose-22.3)<.03,'Docked nose position in station frame')
  assert(Math.abs(rangerEye[0]+seatX)<.01&&Math.abs(rangerEye[2]-seatZ)<.04)
  g.reset();g.viewAs(1);g.seatChange(false);t(1.6);t(7,{drive:1})
  assert(g.inRanger&&g.innerDoor===1&&g.walkPos.z<transom&&g.walkPos.z>floorPort.z)
@@ -500,9 +587,9 @@ import {attitudeJets} from './jets'
  jets(5,V(),V());assert(!root.children.some(c=>c.visible))
 }
 {
- let stored
+ const stored=new Map(),key='gargantua.transfer.v1',old='periapsis.transfer.v1'
  globalThis.window={addEventListener(){}}
- globalThis.localStorage={getItem:()=>stored,setItem:(k,v)=>stored=v,removeItem:()=>stored=null}
+ globalThis.localStorage={getItem:k=>stored.get(k)??null,setItem:(k,v)=>stored.set(k,v)}
  const now=Date.now
  Date.now=()=>500000
  const original=new Flight(),save=logbook(original)
@@ -513,6 +600,14 @@ import {attitudeJets} from './jets'
  assert.equal(loaded.auto.next.id,2)
  assert(Math.abs(loaded.thrust-original.thrust)<1e-8)
  assert(loaded.vel.distanceTo(original.vel)*U<1e-5)
+ const stale=JSON.parse(stored.get(key)),oldCourse=stale.flight.auto
+ oldCourse.legs.at(-1).end.v3=original.auto.center.clone().addScaledVector(original.dockAxis,15/U).toArray()
+ stored.set(key,JSON.stringify(stale))
+ const replanned=new Flight();logbook(replanned)
+ assert.equal(replanned.auto.next.id,2)
+ assert(replanned.pos.equals(loaded.pos)&&replanned.vel.equals(loaded.vel))
+ assert(Math.abs(replanned.auto.legs.at(-1).end.distanceTo(replanned.auto.center)*U-contactRange)<.001)
+ replanned.sleep(replanned.auto.duration+1);assert(replanned.carrier)
  loaded.sleep(92);original.sleep(92)
  assert(loaded.pos.distanceTo(original.pos)*U<.001)
  const previous={id:1,type:'fly',duration:original.auto.duration+520,elapsed:original.auto.elapsed+520,
@@ -520,11 +615,34 @@ import {attitudeJets} from './jets'
   velocity:original.vel.toArray(),attitude:original.q.toArray(),omega:original.omega.toArray(),
   mount:original.mount.toArray(),at:Date.now(),next:original.auto.next,startFuel:100}
  for(const k of ['t','far','local','spin','fuel','endFuel','scans','won','carrier','stationSol','sol','view'])previous[k]=original[k]
- stored=JSON.stringify(previous)
+ stored.clear();stored.set(old,JSON.stringify(previous))
  const migrated=new Flight();logbook(migrated)
+ assert.equal(JSON.parse(stored.get(key)).version,2)
  assert(migrated.auto.elapsed<.1&&migrated.auto.next.id===2)
  assert(migrated.pos.distanceTo(V().fromArray(previous.position))*U<.1)
  migrated.sleep(migrated.auto.duration+1);assert(migrated.carrier)
+ const aboard=new Flight(),record=logbook(aboard)
+ aboard.sleep(5000);aboard.board();aboard.teleport(6)
+ aboard.yaw=.75;aboard.pitch=-.31;aboard.innerDoor=.61;record(true)
+ stored.set(old,stored.get(key));stored.delete(key)
+ const cabin=new Flight();logbook(cabin)
+ assert(cabin.walk&&cabin.aboardWalk&&!cabin.inRanger&&cabin.zone==='ring'&&cabin.deck===6)
+ assert(cabin.walkPos.equals(aboard.walkPos)&&cabin.yaw===.75&&cabin.pitch===-.31&&cabin.innerDoor===.61)
+ assert(stored.has(key))
+ stored.set(old,'invalid')
+ const again=new Flight();logbook(again)
+ assert(again.walkPos.equals(cabin.walkPos)&&again.deck===6)
+ aboard.practice(4)
+ for(let i=0;i<31*60;i++)aboard.step(1/60,idle)
+ surfaceAct(aboard,'exit')
+ for(let i=0;i<12*60;i++)aboard.step(1/60,{drive:1})
+ record(true)
+ const field=new Flight();logbook(field)
+ assert(field.surface?.out&&field.surface.phase==='landed')
+ assert.deepEqual(field.surface.path,aboard.surface.path)
+ assert(field.surface.bot.equals(aboard.surface.bot))
+ field.step(1/60,idle)
+ console.log('Legacy key, full cabin pose, automatic migration and new key precedence passed.')
  Date.now=now;delete globalThis.window;delete globalThis.localStorage
  console.log('Saved throttle, rendezvous reload, older schedule migration and departure passed.')
 }
@@ -543,7 +661,8 @@ import {attitudeJets} from './jets'
  g.practice(2);t(35);const earth=g.far;t(2);assert(Math.abs(g.far-earth-2*61362)<.01)
  g.practice(4);t(40)
  for(let n=0;n<97;n++){t(1,{vtol:true});assert(g.liftPower>.99&&!g.assisting)}
- assert(g.liftAxis);t(.2);assert(!g.liftAxis&&g.liftPower===0)
+ assert(g.liftAxis);t(.2);assert(g.liftAxis&&g.liftPower===1)
+ t(1.9);assert(!g.liftAxis&&g.liftPower===0)
  console.log('Seat changes in flight, orbit prompt, time dilation and sustained VTOL passed.')
 }
 {
@@ -557,7 +676,7 @@ import {attitudeJets} from './jets'
 {
  function strike(x,speed){
   g.reset()
-  g.pos.copy(g.body[1]).addScaledVector(V(x,0,x?13:15).applyQuaternion(g.stationQ),1/U)
+  g.pos.copy(g.body[1]).addScaledVector(V(x,0,x?13:contactRange).applyQuaternion(g.stationQ),1/U)
   g.q.copy(g.mount);g.vel.copy(port).multiplyScalar(-speed/U)
   t(1)
  }
@@ -588,6 +707,18 @@ import {attitudeJets} from './jets'
  for(const r of [1.4,5,29])assert(Math.abs(tidalGPerM(r)-tideEigen(r)*299792458**2/147660000000**2/9.80665)<1e-4*tidalGPerM(r))
  // Miller's orbit runs at the film rate; closer in is faster, rising toward the horizon; farther out is slower.
  assert(Math.abs(timeRate(millerMap,.94)-millerRate)<1e-6)
+ const clock=new Flight()
+ clock.practice(2)
+ for(let i=0;i<60*90&&clock.surface?.phase!=='landed';i++)clock.step(1/60,idle)
+ assert.equal(clock.surface.phase,'landed')
+ const ship=clock.local,earth=clock.far
+ clock.sleep(3600)
+ assert.equal(clock.local-ship,3600)
+ assert(Math.abs(clock.far-earth-7*365.25*86400)<.001)
+ assert.equal(earthTime(clock.far-earth),'7 y 0 d 00 h')
+ assert.equal(earthTime(86400),'1 d 00 h')
+ assert.equal(localHour(clock.rate),'1 h here = 7.0 y on Earth')
+ console.log('Elapsed Earth time at Miller after a ship hour passed.')
  assert(timeRate(6.86,.94)>millerRate&&timeRate(2,.94)>timeRate(6.86,.94)&&timeRate(30,.94)<millerRate)
  for(let r=1.4;r<60;r+=.2)assert(timeRate(r,.94)>=timeRate(r+.2,.94)-1e-9,'monotone '+r)
  assert(Math.abs(timeRate(200,.94)-orbitRate(200,.94))/orbitRate(200,.94)<1e-3)
@@ -609,6 +740,42 @@ import {attitudeJets} from './jets'
  console.log('Hover pull, clock rates, tide, Miller rate, spaghettification timing, dive handoff and spawn centring passed.')
 }
 import lines from './dialogue.json'
+{
+ g.reset();g.viewAs(1);g.seatChange(false);t(1.5)
+ const checkNear=()=>{
+  const b=g.tars,start=[b.x,b.y,b.z,b.stride]
+  assert.equal(callTars(g),'ready');t(1)
+  assert.deepEqual([b.x,b.y,b.z,b.stride],start)
+  assert(!b.moving)
+ }
+ checkNear()
+ assert(Math.abs(Math.cos(g.tars.yaw-Math.atan2(-g.tars.x,g.walkPos.z-g.tars.z))-1)<1e-6)
+ g.innerDoor=1;g.walkPos.z=6.9;assert.equal(callTars(g),'walk');t(5)
+ assert(g.tars.z>=4.9&&g.tars.z<5.1)
+ checkNear()
+ g.reset();g.go(1);g.sleep();g.sleep(5000);g.board();g.teleport(12)
+ g.walkPos.z=receiver-.4;g.tars.x=0;g.tars.z=rangerFace-.7
+ checkNear()
+ g.walkPos.z=1
+ assert.equal(callTars(g),'walk');t(9)
+ assert(g.tars.zone==='float'&&Math.abs(g.tars.z-g.walkPos.z)<=2)
+ checkNear()
+ g.teleport(2);assert.equal(callTars(g),'walk');t(26)
+ assert(g.tars.zone==='ring'&&Math.abs(g.tars.x-2*bay)<=2)
+ checkNear()
+ g.called=false;t(35)
+ assert(g.tars.zone==='ranger'&&Math.abs(g.tars.x-1.055)<.01)
+ g.practice(4);t(31);surfaceAct(g,'exit');t(4);t(12,{drive:1});t(6)
+ const s=g.surface
+ assert.equal(callTars(g),'walk');t(15)
+ assert(Math.hypot(s.bot.x-s.x,s.bot.z-s.z)<=2)
+ s.heading+=Math.PI
+ const before=s.bot.clone(),stride=s.stride
+ assert.equal(callTars(g),'ready');t(1.5)
+ assert(before.distanceTo(s.bot)<1e-7&&s.stride-stride<1e-7)
+ assert(Math.cos(s.heading-Math.atan2(s.x-s.bot.x,s.z-s.bot.z))>.999)
+ console.log('TARS approach, close acknowledgment, facing and return on both ships and surface passed.')
+}
 import {pick,eligible,toneOf,talkOrder,settingKey} from './lines'
 import {chatter,dilation,IDLE_FIRST,WALKBY_COOL,GAP} from './chatter'
 import {existsSync,readdirSync} from 'node:fs'

@@ -1,11 +1,11 @@
 // Port-relative motion in meters. Each leg starts and ends at rest, or joins
 // continuously to the next speed. Only the last 75 cm use capture speed.
 // Axial positions of the two outer gasket faces in their own local frames.
-export const receiver=5.79, rangerFace=9.21, contactRange=receiver+rangerFace
+export const receiver=3.79, rangerFace=8.31, contactRange=receiver+rangerFace
 export const sealTime=12
 // Shared limits for both pilot and guidance. The cap is in chart units/s.
 export const speedLimit=.12, portDrive=(scale,boost=false)=>(boost?.017:.005)*scale
-export const spinRamp=24,standOff=90
+export const spinRamp=24,standOff=12
 // Ranger pitch and yaw reaction control: top rate rad/s and angular acceleration rad/s^2.
 export const turnRate=.262,turnAccel=.22
 // A pilot's flip: full torque up to a held rate, then full counter-torque to stop on the mark.
@@ -76,56 +76,65 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
  const budget=Math.max(0,fuel-dockCost({legs})-1.6)
  const accel=portDrive(scale,true)
  const cap=Math.min(speedLimit*scale,Math.sqrt(length*accel),budget/(2*fuelPerDeltaV))
- if(length>=36&&range>contactRange+standOff&&cap>.5){
-  // Flip and burn, as a pilot would: point at the port, burn, coast, flip end over end
-  // close in, then brake on the main engines with the aft already leading toward the port.
-  // The coast is stretched to fit the flip by lowering the peak speed if the run is short.
-  const flipSeconds=slewTime(Math.PI),slack=flipSeconds+1.5
-  const top=Math.min(cap,(-slack+Math.sqrt(slack*slack+4*length/accel))*accel/2)
-  const burn=top/accel
+ // Starting on short final with the nose still toward the hub also calls
+ // for a pitch-over. A ship already backing in just trims on the jets.
+ const noseIn=attitude&&axis.clone().set(0,0,-1).applyQuaternion(attitude).dot(axis)<-.5
+ if((length>=36||!manual&&noseIn&&length>6)&&range>align&&cap>.5){
+  // Shed cruise speed nose-first. Reserve the entire pitch, throttle lag
+  // and a short aft-first braking pulse inside the last 50 m to the hub.
+  const flipSeconds=slewTime(Math.PI),lead=1.5,brakeSeconds=1.5
+  const coast=lead+flipSeconds+.25,reverse=accel*.28
+  const entry=Math.min(cap*.9,.75*length/coast,(manual?23:50-align)/(coast-lead+brakeSeconds/2+1/6))
+  const flipRun=entry*coast,stop=entry*brakeSeconds/2
+  const available=length-flipRun-stop
+  // Both thrust directions have the same spool time, so their distance
+  // errors cancel after settling. Leave a coast between the two pulses.
+  const top=Math.min(cap,.94*Math.sqrt((2*available+entry*entry/reverse)/(1/accel+1/reverse)))
+  const run=.5*top*top/accel,slow=.5*(top*top-entry*entry)/reverse
   const p=start.clone(),dir=end.clone().sub(p).normalize()
-  const run=.5*top*burn,point=d=>p.clone().addScaledVector(dir,d/scale)
+  const point=d=>p.clone().addScaledVector(dir,d/scale)
   const turnStart=duration
   const current=attitude?dir.clone().set(0,0,-1).applyQuaternion(attitude):null
   const pointing=current?attitude.clone().setFromUnitVectors(current,dir).multiply(attitude):null
-  const turnSeconds=current?Math.max(1.5,.9+current.angleTo(dir)*6):21
+  const turnSeconds=current?Math.max(1.5,.5+slewTime(current.angleTo(dir))):21
   wait(turnSeconds,'Aligning for burn')
   function pulse(to,v0,v1,drive,label,extra={}){
    leg(to,v0,v1,label)
    Object.assign(legs.at(-1),{drive,boost:true,...extra})
   }
   pulse(point(run),0,top,1,'Main burn')
-  const flipRun=top*slack
-  if(length-2*run>flipRun+.5)pulse(point(length-run-flipRun),top,top,0,'Coasting')
-  const flipStart=duration+.5
-  pulse(point(length-run),top,top,0,'Flipping')
-  pulse(end,top,0,1,'Braking burn',{brakeBurn:true})
+  pulse(point(available-slow),top,top,0,'Coasting')
+  pulse(point(available),top,entry,-reverse/accel,'Slowing for flip')
+  const flipStart=duration+lead
+  pulse(point(length-stop),entry,entry,0,'Flipping')
+  pulse(end,entry,0,entry/(accel*brakeSeconds),'Braking burn',{brakeBurn:true})
   // Let the same throttle tail as manual flight finish before trimming onto the axis.
   wait(2.6,'Settling',{drive:0,boost:true})
-  // Only the small turn from the braking line onto the port axis is left.
-  const settle=Math.max(3,.9+dir.clone().negate().angleTo(axis)*6)
-  cruise={dir,turnStart,turnSeconds,pointing,flipStart,flipSeconds,settle,finish:duration,peak:top}
+  const finish=duration
+  const trim=dir.clone().negate().angleTo(axis)
+  if(trim>.00001)wait(slewTime(trim)+.25,'Trimming onto axis')
+  cruise={dir,turnStart,turnSeconds,pointing,flipStart,flipSeconds,finish,rollStart:duration,peak:top,entry}
+  // Nine seconds accommodates even a half roll at close-range RCS limits.
+  wait(9,'Rolling level')
+  cruise.rollEnd=duration
  }else if(length>.00001)lineTo(end,2.4,'Rendezvous')
  // Bring the aft collar on axis before rolling. Allow the same yaw and
  // pitch authority as a pilot, including on a restart right at the port.
- const turnStart=cruise?.finish||0,turnFor=cruise?.settle||21
- if(duration-turnStart<turnFor)wait(turnFor-(duration-turnStart),cruise?'Trimming onto axis':'Turning aft')
+ if(!cruise&&duration<21)wait(21-duration,'Turning aft')
  if(bypass)lineTo(at(align),2.4,'Port alignment')
  const spinStart=duration
  if(!manual){
   // Free translation authority is .08 m/s². Keep margin for corrections.
   // Compute a continuous acceleration/braking profile from available range.
+  wait(spinRamp,'Matching spin')
   const gap=align-contactRange,trim=.074,final=.115,run=gap-.75
   if(run>final*final/(2*trim)){
    const top=Math.sqrt(trim*run+.5*final*final)
-   const delay=spinRamp+6-((2*top-final)/trim+.75/final)
-   if(delay>0)wait(delay,'Holding clear')
    leg(at(align-.5*top*top/trim),0,top,'Closing')
    leg(at(contactRange+.75),top,final,'Braking for contact')
    leg(at(contactRange),final,final,'Soft capture')
   }else{
    // From rest at the gasket there may be no translational leg at all.
-   wait(spinRamp+6,'Holding clear')
    lineTo(at(contactRange),final,'Soft capture')
   }
  }
