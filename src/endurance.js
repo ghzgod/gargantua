@@ -41,8 +41,10 @@ function module(deck,i,av,solids){
   let pt=(r,y)=>[Math.sin(a)*r,y,-Math.cos(a)*r]
   if(!door){
    if(!window){
-    box(soft,...pt(3.69,1.53),1.01,3.19,.15,0,-a)
-    for(let b=0;b<3;b++)box((k+b)%4===0?bone:light,...pt(3.56,.54+b*.98),.893,.878,.122,0,-a,0,.041)
+    // Habitats wear the film's teal with the odd white quilted panel.
+    const hab=rooms[i].includes('Habitat')
+    box(hab?0x24474f:soft,...pt(3.69,1.53),1.01,3.19,.15,0,-a)
+    for(let b=0;b<3;b++)box(hab?((k+b)%4===0?0xe4e2d8:0x2f5f6a):(k+b)%4===0?bone:light,...pt(3.56,.54+b*.98),.893,.878,.122,0,-a,0,.041)
     for(let b=0;b<2;b++)box(gray,...pt(3.489,.78+b*.98),.21,.073,.043,0,-a)
    }else{
     box(dark,...pt(3.56,.38),1.04,.76,.27,0,-a)
@@ -145,24 +147,46 @@ function module(deck,i,av,solids){
     }
     for(let j=0;j<3;j++)rod(amber,[s*(.22+j*.14),.12,-2.67],[s*(.22+j*.14),2.97,-2.67],.044)
    }else if(i===6){
-    // Horizontal sealed caskets on a low insulated plinth, plates 15–18.
-    const x=s*1.22,z=-1.574
-    box(black,x,.233,z,1.09,.412,2.36,0,0,0,.108)
-    box(gray,x,.448,z,1.025,.144,2.185,0,0,0,.065)
-    box(soft,x,.567,z,1.145,.192,2.316,0,0,0,.071)
-    box(pad,x,.673,z,1.089,.061,2.267,0,0,0,.03)
-    box(white,x,.814,z,1.135,.268,2.285,0,0,0,.117)
-    box(bone,x,.937,z-.039,.967,.068,1.875,0,0,0,.03)
-    for(let a of [-1,1])for(let b of [-1,1]){
-     box(black,x+.559*a,.687,z+.706*b,.062,.234,.226,0,0,0,.029)
-     tor(gray,x+.603*a,.68,z+.706*b,.079,.014,0,Math.PI/2,0,24)
+    // Cryo bay as filmed: pods on a tiled plinth, chamfered white lids with
+    // three filler caps and a chrome LCD control over a dark quilted base;
+    // small white wall tiles and rounded alcoves edged in black rubber.
+    const x=s*1.22,z=-1.574,tile=0xe9e8e1,lid=0xe2e0d8,teal=0x1c3842,steel=0xb4b8bb
+    box(tile,x,.07,z,1.52,.14,2.78,0,0,0,.02)
+    for(let j=1;j<11;j++)box(0xc9c8c0,x,.142,z-1.39+j*.253,1.5,.004,.012)
+    box(teal,x,.33,z,1.05,.38,2.3,0,0,0,.06)
+    for(let j=0;j<3;j++)for(let a of [-1,1])box(0x12252c,x+a*.527,.22+j*.1,z,.012,.018,2.2)
+    box(black,x,.53,z,1.1,.035,2.34,0,0,0,.015)
+    box(lid,x,.68,z+.2,1.13,.26,1.94,0,0,0,.05)
+    box(lid,x,.68,z-.98,.66,.26,.5,0,0,0,.04)
+    for(let a of [-1,1]){
+     box(lid,x+a*.4,.68,z-.82,.4,.26,.4,0,Math.PI/4,0,.04)
+     box(dark,x+a*.24,.72,z-1.12,.16,.05,.11,-.5,0,0,.01)
+     box(black,x+a*.569,.65,z+.6,.012,.06,.3)
     }
-    for(let i=0;i<6;i++)for(let j=0;j<5;j++){
-     box(soft,s*(.259+i*.525),.294+j*.562,-2.962,.518,.55,.084,0,0,0,.026)
-     if(j===3)emits(0xdce9e9,s*(.259+i*.525),2.032,-2.91,.488,.128,.021)
+    for(const c of [-.6,.15,.72]){
+     cyl(steel,x,.818,z+c,.085,.024,0,0,0,20)
+     tor(0x8d9194,x,.83,z+c,.068,.011,Math.PI/2,0,0,20)
+     box(0x7d8285,x,.834,z+c,.07,.012,.022)
     }
-    av.array(grp,x,1.205,-2.703,2,.39,.256)
-    for(let j=0;j<9;j++)emits(j%3?cyan:glow,x-.301+j*.076,.559,z+1.163,.044,.024,.016)
+    box(steel,x+.27,.82,z+.36,.26,.03,.13,0,0,0,.01)
+    emits(0x63dbe6,x+.27,.836,z+.36,.17,.004,.075)
+    for(let j=0;j<9;j++)emits(j%3?cyan:glow,x-.301+j*.076,.44,z+1.16,.044,.024,.016)
+    // Tile the back wall around one sealed alcove per side.
+    const ax=s*1.68,ay=1.42
+    for(let i=0;i<11;i++)for(let j=0;j<9;j++){
+     const tx=s*(.13+i*.256),ty=.14+j*.256
+     if(Math.abs(Math.abs(tx)-1.68)<.66&&Math.abs(ty-ay)<1.04)continue
+     box(tile,tx,ty,-2.962,.246,.246,.06,0,0,0,.012)
+    }
+    box(black,ax,ay,-2.93,1.26,2.02,.12,0,0,0,.2)
+    box(0x1f4650,ax,ay,-2.87,1.02,1.78,.02,0,0,0,.009)
+    box(0xdfe3e1,ax+s*.08,ay+.18,-2.855,.36,.7,.03,0,0,0,.01)
+    for(let j=0;j<4;j++)emits(j===1?0xff6a4a:0x8cf0c8,ax+s*.08-.1+j*.065,ay+.44,-2.838,.03,.03,.008)
+    box(0x5b6166,ax-s*.27,ay-.08,-2.85,.16,.98,.05,0,0,0,.01)
+    box(steel,ax+s*.08,ay-.42,-2.85,.44,.2,.06,0,0,0,.01)
+    box(0xe0b022,s*.5,1.32,-2.89,.24,.32,.09,0,0,0,.02)
+    box(black,s*.5,1.32,-2.84,.13,.08,.01)
+    av.array(grp,s*.5,1.93,-2.875,2,.34,.23)
    }else if(kind.includes('Cargo')){
     for(let x=0;x<2;x++)for(let y=0;y<3;y++){
      box(x===1?gray:bone,s*(.51+x),.447+y*.83,-2.21,.943,.782,.807,0,0,0,.073)
@@ -170,6 +194,16 @@ function module(deck,i,av,solids){
      box(amber,s*(.81+x),.46+y*.83,-1.782,.065,.75,.052)
     }
    }else if(kind.includes('Habitat')){
+    // Film habitat dressing on the free face between bunk and door: three
+    // stacked locker ports in white rounded frames under a pressure gauge.
+    const fa=s*Math.PI/3,at=(r,y)=>[Math.sin(fa)*r,y,-Math.cos(fa)*r]
+    for(let j=0;j<3;j++){
+     const y=.66+j*.74
+     box(0xe7e5dc,...at(3.47,y),.6,.6,.05,0,-fa,0,.12)
+     box(0x1d3138,...at(3.44,y),.44,.44,.02,0,-fa,0,.08)
+     box(0x3f86b0,...at(3.43,y),.04,.4,.008,0,-fa,s*.785)
+    }
+    cyl(0xc9ccca,...at(3.46,2.7),.07,.04,Math.PI/2,-fa,0)
     for(let j=0;j<2;j++){
      box(dark,s*1.63,.32+j*1.07,-2.12,1.62,.25,.89)
      box(white,s*1.63,.547+j*1.07,-2.1,1.59,.24,.87,0,0,0,.078)
