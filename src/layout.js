@@ -20,11 +20,11 @@ export function toPlan(p){
  if(a<-Math.PI/12)a+=2*Math.PI
  return {u:a*floorR,h:floorR-Math.hypot(p.x,p.y),w:p.z}
 }
-// Inside a piece of the ring whose centre sits at plan u0, local x runs along the floor,
+// Inside a piece of the ring whose center sits at plan u0, local x runs along the floor,
 // y up toward the axis, z axial. Bending keeps every floor on the true circle.
 export function bend(v){const f=v.x/floorR,r=floorR-v.y;return v.set(r*Math.sin(f),floorR-r*Math.cos(f),v.z)}
 export const bendAngle=x=>x/floorR
-// The rigid frame of a ring piece centred at plan u0.
+// The rigid frame of a ring piece centered at plan u0.
 export function pieceFrame(u0,obj){
  const a=u0/floorR
  obj.position.set(floorR*Math.cos(a),floorR*Math.sin(a),0)
