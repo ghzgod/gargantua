@@ -68,7 +68,7 @@ g.go(0,'dive');t(24);assert(g.dead);let z=g.local;t(2);assert.equal(g.local,z)
 console.log('Flight, throttle, navigation, mission, docking, time dilation and horizon checks passed.')
 g.reset();g.go(1);g.sleep();g.sleep(5000);t(.1)
 g.seatChange(false);t(1.5);assert(g.docked&&g.walk&&g.inRanger)
-t(5.1,{drive:1});assert(!g.inRanger&&g.docked&&g.zone==='float'&&g.deck===12)
+t(6.2,{drive:1});assert(!g.inRanger&&g.docked&&g.zone==='float'&&g.deck===12)
 // Float to the spoke hatch in the hub floor, look down through it and go down the ladder.
 t(1,{drive:1});assert(Math.abs(g.walkPos.z-spokeZ)<.5)
 g.walkPos.z=spokeZ;g.yaw=0;g.pitch=-1.5
@@ -207,7 +207,7 @@ g.viewAs(1)
 const drawDeck=deck(new Scene(),{array(){}})
 drawDeck(g)
 assert(g.deckMove)
-g.seatChange(false);t(1.4);t(5,{drive:1});assert(!g.inRanger)
+g.seatChange(false);t(1.4);t(6.5,{drive:1});assert(!g.inRanger)
 g.walkPos.z=spokeZ;g.yaw=0;g.pitch=-1.5
 for(let n=0;n<300&&g.zone!=='ring';n++)t(.05,{drive:1,boost:true})
 assert(g.zone==='ring'&&g.deck===0)
@@ -555,11 +555,12 @@ assert(lab.scores.every(r=>r.rmse<.065)&&lab.scores[2].rmse<.012)
 console.log('Flume comparison passed. Crest-aligned t=20 RMS error (% of peak)',(100*lab.scores[1].profile).toFixed(2))
 
 import {readFileSync} from 'node:fs'
-import {Box3,Raycaster} from 'three'
+import {Box3,Ray,Raycaster} from 'three'
 import {floorInterface,group,makeLander,shapeProw} from './model'
 import {deckY,shellScale,floorPort,rangerEye,seatX,seatZ,transom} from './airframe'
 import {contactRange,receiver,rangerFace} from './rendezvous'
 import {logbook} from './logbook'
+import {newerVersion} from './version'
 import {attitudeJets} from './jets'
 {
  const stl=readFileSync('assets/ship.bin')
@@ -571,6 +572,20 @@ import {attitudeJets} from './jets'
  assert(Math.abs(lander.x-15)<.2&&Math.abs(lander.z-20)<.25)
  const shaped=new Float32Array(stl.buffer,stl.byteOffset,stl.byteLength/4).slice()
  shapeProw(shaped)
+ // A horizontal ray fan from either seat must meet only real glazing.
+ // Convert the deck coordinates to the print's nose-forward Y axis.
+ const a=V(),b=V(),c=V(),hit=V()
+ for(const side of [-1,1])for(const x of [-.12,0,.12])for(const up of [0,.08]){
+  const eye=V(side*seatX,8.212-rangerEye[2],rangerEye[1]+deckY).divideScalar(shellScale).add(V(0,39.69,10))
+  const ray=new Ray(eye,V(x,1,up).normalize())
+  let glass=false
+  for(let i=0;i<shaped.length;i+=24){
+   if(!ray.intersectTriangle(a.fromArray(shaped,i),b.fromArray(shaped,i+8),c.fromArray(shaped,i+16),false,hit))continue
+   assert(shaped[i+7]>.5,'Windshield blocked at '+hit.toArray())
+   glass=true
+  }
+  assert(glass,'Missing windshield')
+ }
  for(let i=0;i<shaped.length;i+=8){
   if(shaped[i+1]>200&&Math.abs(shaped[i])<15)assert((shaped[i+2]-10)*shellScale<deckY+rangerEye[1])
  }
@@ -590,10 +605,10 @@ import {attitudeJets} from './jets'
  }
  assert(Math.abs(contactRange-rangerFace-receiver)<1e-6)
  const nose=extent.max.y*shellScale-(8.212+39.69*shellScale)
- assert(Math.abs(contactRange+nose-22.3)<.03,'Docked nose position in station frame')
+ assert(Math.abs(contactRange+nose-24.0)<.03,'Docked nose position in station frame')
  assert(Math.abs(rangerEye[0]+seatX)<.01&&Math.abs(rangerEye[2]-seatZ)<.04)
  g.reset();g.viewAs(1);g.seatChange(false);t(1.6);t(7,{drive:1})
- assert(g.inRanger&&g.innerDoor===1&&g.walkPos.z<transom&&g.walkPos.z>floorPort.z)
+ assert(g.inRanger&&g.walkPos.z<transom&&g.walkPos.z>floorPort.z)
  t(5,{drive:-1});assert(g.walkPos.z<2)
  console.log('Ranger mesh dimensions, opposed pressure faces, floor and aft access passed.')
  const root=new Scene(),jets=attitudeJets(root)
@@ -681,11 +696,11 @@ import {burnCost} from './transfers'
  migrated.sleep(migrated.auto.duration+1);assert(migrated.carrier)
  const aboard=new Flight(),record=logbook(aboard)
  aboard.sleep(5000);aboard.board();aboard.teleport(6)
- aboard.yaw=.75;aboard.pitch=-.31;aboard.innerDoor=.61;record(true)
+ aboard.yaw=.75;aboard.pitch=-.31;record(true)
  stored.set(old,stored.get(key));stored.delete(key)
  const cabin=new Flight();logbook(cabin)
  assert(cabin.walk&&cabin.aboardWalk&&!cabin.inRanger&&cabin.zone==='ring'&&cabin.deck===6)
- assert(cabin.walkPos.equals(aboard.walkPos)&&cabin.yaw===.75&&cabin.pitch===-.31&&cabin.innerDoor===.61)
+ assert(cabin.walkPos.equals(aboard.walkPos)&&cabin.yaw===.75&&cabin.pitch===-.31)
  assert(stored.has(key))
  stored.set(old,'invalid')
  const again=new Flight();logbook(again)
@@ -709,7 +724,7 @@ import {burnCost} from './transfers'
   assert.equal(dock.openPort,1)
   dock.pos.copy(dock.body[1]).addScaledVector(dock.dockAxis,15/U);dock.updatePort()
   dock.aboardWalk=dock.walk=true;dock.view=1;dock.inRanger=inRanger;dock.zone='float'
-  dock.walkPos.set(0,inRanger?1.575:0,inRanger?9:5);dock.yaw=Math.PI
+  dock.walkPos.set(0,inRanger?1.575:0,inRanger?rangerFace+.7:receiver+1.2);dock.yaw=Math.PI
   write(true);stored.set(old,stored.get(key));stored.delete(key)
   const restored=new Flight();logbook(restored)
   assert(Math.abs(restored.range-contactRange)<.001)
@@ -718,6 +733,32 @@ import {burnCost} from './transfers'
   assert.notEqual(restored.inRanger,inRanger)
  }
  console.log('Legacy docking passage on both sides of the seal passed.')
+ assert(newerVersion('5.100','5.99')&&newerVersion('6.0','5.100'))
+ for(const candidate of ['5.9','5.99','4.999','latest',null])assert(!newerVersion(candidate,'5.99'))
+ // Simulate a slow update navigation and a second tab writing its own save.
+ stored.clear()
+ const tab=new Map(),clock=globalThis.performance
+ globalThis.sessionStorage={getItem:k=>tab.get(k),setItem:(k,v)=>tab.set(k,v),removeItem:k=>tab.delete(k)}
+ globalThis.performance={now:()=>clock.now(),getEntriesByType:()=>[{type:'navigate'}]}
+ const cruise=new Flight(),write=logbook(cruise)
+ cruise.go(2);cruise.sleep(cruise.auto.duration+1);cruise.sleep(30)
+ assert(cruise.auto.curve)
+ cruise.viewAs(3);cruise.fromCam=false;cruise.freePos.x+=61
+ write(true);cruise.sleep(.25)
+ assert(write(true,'5.100'))
+ const shared=stored.get(key)
+ saveTanks(true)
+ Date.now=()=>520000
+ window.location={search:'?debug&update=5.100'}
+ const resumed=new Flight();logbook(resumed)
+ assert(resumed.pos.equals(cruise.pos)&&resumed.vel.equals(cruise.vel)&&resumed.q.equals(cruise.q))
+ assert(resumed.view===3&&resumed.freePos.equals(cruise.freePos)&&resumed.freeQ.equals(cruise.freeQ))
+ assert(resumed.t===cruise.t&&resumed.auto.elapsed===cruise.auto.elapsed&&tab.size===0)
+ stored.set(key,shared)
+ const reopened=new Flight();logbook(reopened)
+ assert(Math.abs(reopened.auto.elapsed-cruise.auto.elapsed-20)<1e-6)
+ globalThis.performance=clock;delete globalThis.sessionStorage
+ console.log('Build ordering, update flight and camera restore, normal cruise catch-up passed.')
  Date.now=now;delete globalThis.window;delete globalThis.localStorage
  console.log('Saved throttle, rendezvous reload, older schedule migration and departure passed.')
 }
@@ -826,7 +867,7 @@ import lines from './dialogue.json'
  }
  checkNear()
  assert(Math.abs(Math.cos(g.tars.yaw-Math.atan2(-g.tars.x,g.walkPos.z-g.tars.z))-1)<1e-6)
- g.innerDoor=1;g.walkPos.z=6.9;assert(!withinReach(g));assert.equal(callTars(g),'walk');t(5)
+ g.walkPos.z=6.9;assert(!withinReach(g));assert.equal(callTars(g),'walk');t(5)
  assert(g.tars.z>=4.9&&g.tars.z<5.1)
  checkNear()
  g.reset();g.go(1);g.sleep();g.sleep(5000);g.board();g.teleport(12)
@@ -996,6 +1037,14 @@ import {timeFactors} from './flight'
   assert.equal(h.view,v===1?1:2)
   assert.equal(h.auto.next.id,3)
  }
+ h.reset();h.viewAs(3);h.cycleSpeed()
+ const selected=h.travelSpeed
+ h.freeFly(.1,{drive:1,boost:true})
+ assert(h.freeSpeed>selected)
+ h.viewAs(2);h.viewAs(3)
+ assert.equal(h.travelSpeed,selected)
+ assert.equal(h.freeSpeed,0)
+ assert(timeFactors.includes(500))
  for(const factor of timeFactors){
   h.reset();h.go(1);h.warp=factor
   const frames=Math.ceil(h.auto.duration*60/factor)+3

@@ -58,7 +58,6 @@ export function boarding(g){
    const point=onHull(s,g.walkPos.x,g.walkPos.z)
    s.x=point.x;s.z=point.z;s.depth=g.walkPos.z;s.eye=g.walkPos.y
    s.inPassage=true;s.strideVel=V();g.yaw+=s.yaw;g.aboardWalk=false
-   g.innerDoor=1
   }else{g.yaw=s.yaw;g.pitch=-.1}
   g.thrust=0
   s.launchQueued=false
@@ -92,7 +91,7 @@ function allowed(s,x,z){
  if(v<.95)return false
  if(v<2.33)return d<.265
  if(v<2.79)return d<.56
- if(s.hatch<.985&&(v>7.85||s.depth<2.79))return false
+ if(s.hatch<.985&&v>7.85)return false
  return d<(v<3.48?.47:v>7.69?.51:.62)
 }
 function botWalk(s,dt){

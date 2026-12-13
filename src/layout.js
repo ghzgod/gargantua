@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {V} from './render'
+import {receiver} from './rendezvous'
 // The walkable Endurance lives in the station's own frame: spin axis +Z, ring in XY,
 // module i at angle i*30 degrees, hub on the axis, spoke out along +X to Command.
 export const rooms=['Command deck','Main drive A','Lander bay A','Habitat A','Cargo A','Main drive B','Cryo lab','Main drive C','Cargo B','Habitat B','Lander bay B','Main drive D','Docking hub','Spoke']
@@ -14,7 +15,7 @@ export const spokeZ=1.5,spokeRadius=1.2,connector=24.2
 // Window bays face forward (-Z): half-widths of the light wells out to the hull face, for Command
 // and for the four bays that carry them.
 export const windows=[2.5,1.25],windowRooms=[0,2,3,9,10]
-export const hub={radius:2.25,back:-3.35,front:2.95,throat:.74}
+export const hub={radius:2.25,back:-3.35,front:2.95,throat:.70}
 export const eyeHeight=1.54
 export const gravity=r=>r/28.5
 export const placeName=g=>g.deck===13?'Spoke · '+gravity(g.walkPos.x).toFixed(2)+' g':rooms[g.deck]||'Ring corridor'
@@ -51,7 +52,7 @@ export function frameAt(p,zone,out=new T.Quaternion()){
 const spokeEnd=floorR-eyeHeight,inset=.42
 const shapes=[
  p=>V(p.x,p.y,p.z).setZ(T.MathUtils.clamp(p.z,hub.back+inset,hub.front-.2)).setX(0).setY(0).add(V(p.x,p.y,0).clampLength(0,hub.radius-inset)),
- p=>V(p.x,p.y,0).clampLength(0,hub.throat-.25).setZ(T.MathUtils.clamp(p.z,hub.front-.3,6.2)),
+ p=>V(p.x,p.y,0).clampLength(0,hub.throat-.25).setZ(T.MathUtils.clamp(p.z,hub.front-.3,receiver)),
  p=>{const d=V(0,p.y,p.z-spokeZ).clampLength(0,spokeRadius-.5);return V(T.MathUtils.clamp(p.x,0,spokeEnd),d.y,spokeZ+d.z)}
 ]
 export function floatClamp(p){

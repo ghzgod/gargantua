@@ -3,7 +3,7 @@ import {asset} from './assets'
 import lines from './dialogue.json'
 import {toneOf,pick as pickLine} from './lines'
 import {clamp} from './render'
-import {voiceChain,TARS_FX} from './voiceChain'
+import {voiceChain} from './voiceChain'
 import {createScore} from './score'
 export function audio(){
  let s={volume:.54,music:.38,musicCredit:'',muted:false,ready:false,caption:'',level:0,failed:false}
@@ -69,7 +69,6 @@ export function audio(){
    voice=ac.createBufferSource();voice.buffer=buffer;voice.connect(ana)
    // Duration is in source seconds. Cut transfer and boost reports in
    // the quiet gap after their first sentence, in either audio format.
-   voice.playbackRate.value=TARS_FX.rate
    voice.start(0,0,line.dur)
    // Spoken once: an audio resume after a tab switch must not say it again.
    if(chosen===line)chosen=null
@@ -126,7 +125,7 @@ export function audio(){
   const line=report(k,only)
   if(!line)return
   automatic=auto;chosen=line
-  until=performance.now()+Math.max(2400,(line.dur/TARS_FX.rate+.5)*1000)
+  until=performance.now()+Math.max(2400,(line.dur+.5)*1000)
   s.caption=line.text;queue=k
   if(voice){voice.stop();voice=null}
   token++

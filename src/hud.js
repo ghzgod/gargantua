@@ -10,6 +10,7 @@ import {solarPlan} from './solar'
 import {eta} from './transfers'
 import {rooms,placeName} from './layout'
 import {icon} from './icons'
+import {build,buildDate} from './version'
 import {solarNames,destinations,secs,earthTime,localHour,U,lostHold,timeFactors} from './flight'
 import {horizon,clamp,V} from './render'
 import * as T from 'three'
@@ -19,7 +20,7 @@ export function sectionName(id){
 }
 export const $=s=>document.getElementById(s)
 export const key=k=>'<kbd>'+k+'</kbd>'
-export const btn=(act,body,title='',klass='')=>'<button class="'+klass+'" data-do="'+act+'" title="'+title+'" aria-label="'+(title||act)+'">'+body+'</button>'
+export const btn=(act,body,title='',klass='')=>`<button class="${klass}" data-do="${act}"${title?` title="${title}" aria-label="${title}"`:''}>${body}</button>`
 const tool=(a,i,t)=>btn(a,icon(i,20),t,'tool')
 const label=(i,txt)=>icon(i,15)+'<span>'+txt+'</span>'
 const keys=(k,t)=>'<span>'+k.split(' ').map(key).join('')+'<em>'+t+'</em></span>'
@@ -90,6 +91,8 @@ export function setup(){
  ${btn('tars','<span class="vox">'+icon('wave',23)+'</span><span>TARS</span><i></i>'+key('E'),'Talk to TARS (E)','tars')}
  <div id="flightKeys" class="legend">${keys('W S','Thrust')+keys('A D','Roll')+keys('← ↑ ↓ →','Steer')+keys('Shift','Boost')+keys('Space','Brake')}</div>
  <div id="cameraKeys" class="legend" hidden>${keys('W A S D','Move')+keys('Shift','Speed')+keys('Drag','Look')}</div>
+ <div class="buildStamp">v${build.version} · Updated <time datetime="${new Date(build.time).toISOString()}">${buildDate}</time></div>
+ <button id="gameUpdate" hidden type="button" title="Update and resume from this position"></button>
  ${btn('map',icon('orbit',21)+'<span class="fullMap">System map</span><span class="smallMap">Map</span>'+key('G'),'Open system map (G)','map')}
  </footer>
 `
@@ -152,7 +155,15 @@ export function updateHud(g,camera,sound){
  const st=g.arrival
  document.querySelectorAll('.camera').forEach((el,i)=>{
   el.classList.toggle('active',i===3?g.view>=4:g.view===i+1)
-  if(i===3){el.hidden=!!g.surface?.out;const span=el.querySelector('span'),txt=mountName(g)||'Mounts';if(span.textContent!==txt)span.textContent=txt}
+  if(i===3){
+   el.disabled=!!g.surface?.out
+   const span=el.querySelector('span'),txt=mountName(g)||'Mounts'
+   if(span.textContent!==txt){
+    span.textContent=txt
+    el.title=txt+' · Cycle mounted cameras (4–8)'
+    el.setAttribute('aria-label',el.title)
+   }
+  }
   if(i<2){
    const name=(g.surface?.out?['Helmet','Third person']:['Cockpit','Chase'])[i]
    const label=el.querySelector('span')
@@ -213,7 +224,8 @@ export function updateHud(g,camera,sound){
  // Keep this control independent of the frequently replaced guidance panel.
  const assistedSeat=g.view===1&&(g.assisting||g.seal)&&g.canStand
  $('leaveSeat').hidden=!assistedSeat
- const ap=()=>btn('autopilot',(g.assisting?'Take control':g.surface?.phase==='landed'?'TARS':'Engage autopilot')+' '+key('T'),g.assisting?'Take manual control':'Engage TARS')
+ const apLabel=g.assisting?'Take control':g.surface?.phase==='landed'?'TARS':'Engage autopilot'
+ const ap=()=>btn('autopilot',apLabel+' '+key('T'),apLabel)
  let a=''
  if(g.auto)a=ap()
  else if(g.canBail)a=btn('bail','Bail out')

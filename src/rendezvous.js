@@ -1,7 +1,8 @@
+import {transom} from './airframe'
 // Port-relative motion in meters. Each leg starts and ends at rest, or joins
 // continuously to the next speed. Only the last 75 cm use capture speed.
 // Axial positions of the two outer gasket faces in their own local frames.
-export const receiver=3.79, rangerFace=8.31, contactRange=receiver+rangerFace
+export const receiver=3.79, rangerFace=transom+1.8, contactRange=receiver+rangerFace
 export const sealTime=12
 // Shared limits for both pilot and guidance. The cap is in chart units/s.
 export const speedLimit=.12, portDrive=(scale,boost=false)=>(boost?.017:.005)*scale

@@ -296,7 +296,7 @@ function place(piece,u0){
 // The zero-g hub drum on the spin axis, the docking throat and the spoke shaft down to Command,
 // built directly in the station frame.
 function hubAndSpoke(root){
- const grp=group(root),{box,cyl,rod,tor,finish}=batch(grp)
+ const grp=group(root),{box,cyl,rod,tor,add,finish}=batch(grp)
  const emits=(col,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>box(col,x,y,z,w,h,d,rx,ry,rz,0,1)
  const R=hub.radius,len=hub.front-hub.back,segs=6,seg=len/segs,mid=(hub.front+hub.back)/2
  for(let k=0;k<24;k++){
@@ -322,22 +322,18 @@ function hubAndSpoke(root){
   box(bone,-(y*.9+.45),x*.82,hub.back+.13,.82,.74,.18,0,0,0,.05)
   box(dark,-(y*.9+.45),x*.82+.25,hub.back+.23,.2,.05,.02)
  }
- // A square, lined transfer passage within the round docking flange.
- // The two liners overlap under the ring, but the station sleeve fits
- // outside the Ranger sleeve. Coplanar skins flicker as the hub rotates.
- const t=hub.throat,end=receiver+.01,depth=end-hub.front,midZ=hub.front+depth/2
+ // Fit the round passage through the bulkhead. Its liner overlaps the
+ // narrower Ranger sleeve under the gasket so the joint stays light-tight.
+ const t=hub.throat+.011,start=hub.front-.07,end=receiver+.039,depth=end-start,midZ=(start+end)/2
+ add(new T.CylinderGeometry(t,t,depth,64,1,true),soft,0,0,midZ,Math.PI/2)
+ add(new T.RingGeometry(t,1.08,64),bone,0,0,start)
  for(let s of [-1,1]){
   box(bone,s*(R+t+.3)/2,0,hub.front,R-t+.3,2*R+.6,.12)
   box(soft,0,s*(R+t+.3)/2,hub.front,2*t,R-t+.3,.12)
-  box(soft,s*(t+.067),0,midZ,.105,t*2+.21,depth)
-  box(bone,0,s*(t+.067),midZ,t*2+.03,.105,depth)
-  for(const z of [hub.front,midZ,end-.045]){
-   box(metal,s*t,0,z,.053,t*2,.065)
-   box(metal,0,s*t,z,t*2,.053,.065)
-  }
-  emits(0xffefd5,-t+.022,s*.53,midZ,.026,.057,depth-.08)
-  rod(amber,[-.093,s*.7,hub.front],[-.093,s*.7,end],.023,12)
+  emits(0xffefd5,-.69,s*.13,midZ,.026,.057,depth-.22)
+  rod(amber,[-.093,s*.681,hub.front],[-.093,s*.681,receiver-.06],.023,12)
  }
+ for(const z of [start,midZ,receiver-.047])tor(metal,0,0,z,t,.027)
  // Recessed pressure rings and segmented catches surround the open bore.
  for(const [r,w,c] of [[1.42,.046,gray],[1.34,.028,dark],[1.23,.048,metal],[1.16,.045,black],[1.1,.035,white]])tor(c,0,0,hub.front-.09,r,w)
  for(let i=0;i<24;i++){

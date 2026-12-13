@@ -192,8 +192,8 @@ TARS checks both before departure. A faster exit from a flyby can still
 mean a longer trip and more fuel overall. The Ranger docks first, then
 Endurance takes over. Deploy the Ranger in orbit to reach the surface.
 
-During docking, transfers and scenic orbits, choose 1×, 2×, 4×, 8×, 16×, 32×, 64× or
-100× above the flight view. Press T to fly manually at 1×. On touchscreens tap Take control.
+During docking, transfers and scenic orbits, choose 1×, 2×, 4×, 8×, 16×, 32×, 64×,
+100× or 500× above the flight view. Press T or select Take control to fly manually at 1×.
 Steering or applying thrust during assisted flight makes Take control glow.
 TARS holds the course while you walk or move the camera.
 The scenic orbit circles a nearby planet or, in open space, Gargantua.
@@ -205,6 +205,8 @@ the camera, clocks, position, fuel, walking, current course, gear, damage,
 pressure, oxygen, surface weather, time speed, audio and graphics preferences.
 The simulation waits for assets to load. Reopening an active interplanetary cruise
 after closing the tab allows travel at 1× while away. Held buttons are released.
+The footer shows the build version and update time. Select Update when a
+new version appears to save the current position and reload in the same tab.
 Use one tab per game. Saves belong to the browser and site or local file,
 so downloading the game does not transfer your progress. Private browsing,
 disabled storage and restrictions on file URLs may prevent persistence.
@@ -428,9 +430,10 @@ supplied meshes whose redistribution terms have not been verified.
 The uploaded Ranger mesh has 25,846 triangles. Scaling its length to
 18.50 m gives a mesh width of 9.796 m. Both floor hatch faces sit 5.56 m
 aft of the model origin, 0.251 m apart. The opposing aft seal planes
-meet at a 12.1 m center separation, putting the nose 22.3 m ahead of
-the station center. These are measurements of the game.
-The visual review used stills 19, 21–23, 26, 32, 40–41 and 47 for cabin,
+meet at a 13.795 m center separation, putting the nose 24.0 m ahead of
+the station center. The 1.8 m transfer collar carries the locking loads.
+These are measurements of the game.
+The visual review used stills 19–23, 26–27, 32, 40–41, 45 and 47 for cabin,
 silhouette, seating and hatch details. Exact production dimensions, hidden
 surfaces and one-to-one instrument positions remain unverified.
 

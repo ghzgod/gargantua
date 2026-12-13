@@ -15,15 +15,14 @@ import lines from './dialogue.json'
 import {sectionName,btn,key,cueTakeControl,$} from './hud'
 import {solarNames,destinations,orbital,timeFactors} from './flight'
 import {horizon,isco,clamp} from './render'
-const build=typeof __BUILD__!=='undefined'?__BUILD__:{version:'dev',time:Date.now()}
+import {build,buildDate} from './version'
 // Version and last update, with a live "how long ago" in the player's own clock.
 function updated(){
  const s=(build.time-Date.now())/1000,rel=new Intl.RelativeTimeFormat('en',{numeric:'auto'})
  const units=[['year',31536000],['month',2592000],['day',86400],['hour',3600],['minute',60],['second',1]]
  const [u,d]=units.find(([,d])=>Math.abs(s)>=d)||units.at(-1)
  const n=Math.round(s/d)
- const date=new Date(build.time).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})
- return '<p class="build"><span>Version '+build.version+'</span> · <span>Updated '+date+'</span> · <span>'+rel.format(n,u)+'</span></p>'
+ return '<p class="build"><span>Version '+build.version+'</span> · <span>Updated '+buildDate+'</span> · <span>'+rel.format(n,u)+'</span></p>'
 }
 const tones=['#ffad43','#dadbce','#51bdef','#acf7ff','#e38d69','#cf97f5']
 const profileNotes={
@@ -172,7 +171,7 @@ export function menus(g,sound,options){
    ${i===1&&!g.carrier&&!g.docked?row(A('approach','Start manual approach')):''}
    ${i===0?row(A('location','Spin controls'),A('dive','Cross horizon')):''}
    ${row(A('tour',icon('orbit')+'Scenic tour'))}
-   <div class="bottominfo">Compare ${g.realisticFuel?'fuel and time':'travel times'} before departure. Use 1× to 100× during flight. Press T to fly manually. On touchscreens, tap Take control.</div></div></div>`
+   <div class="bottominfo">Compare ${g.realisticFuel?'fuel and time':'travel times'} before departure. Use 1× to ${timeFactors.at(-1)}× during flight. Press T or select Take control to fly manually.</div></div></div>`
   }else if(panel==='location'){
    title='Gargantua'
    content='<small>Rotating Kerr black hole</small>'+line('Mass','100M M☉')+line('Altitude',Math.max(0,(g.r-horizon(g.spin))*147.66).toFixed(1)+'M km')+line('Orbital period',(orbital(g.r,g.spin).period/3600).toFixed(1)+' h')+'<hr>'+slider('Black hole spin','spin',g.spin,.998,.001)+line('Horizon radius','<span id="event">'+horizon(g.spin).toFixed(3)+'</span> GM/c²')+line('Innermost orbit','<span id="isco">'+isco(g.spin).toFixed(3)+'</span> GM/c²')+row(A('tour','Scenic tour',true),A('dive','Cross horizon'))+row(A('close','Back to flight'))
@@ -275,7 +274,7 @@ export function menus(g,sound,options){
    button.setAttribute('aria-pressed',String(button.dataset.do===k))
   }
  }
- function act(k,source){
+ function act(k){
   if(!k||g.dead&&k!=='confirm'&&k!=='retrySurface')return
   if(/^(throttle|boost)-(hold|toggle)$/.test(k)){
    const [control,mode]=k.split('-')
@@ -297,8 +296,7 @@ export function menus(g,sound,options){
   if(k==='foldCourse'||k==='unfoldCourse'){if(g.interrupted)g.interrupted.folded=k==='foldCourse';return}
   if(k==='resumeCourse'){close();g.resume();return}
   if(k==='dropCourse'){g.interrupted=null;close();g.message('Course cancelled');return}
-  const handoff=k==='autopilot'&&!['key','touch','pen'].includes(source)
-  if(g.assisting&&(handoff||k.startsWith('solar')||k.startsWith('go')||k.startsWith('depart')||['cancel','manualEntry','manualFlight','flyManual','approach','launch','icePilot','land','dock','tour','fall','transit','undock','engine','gear','cross'].includes(k))){
+  if(g.assisting&&(k.startsWith('solar')||k.startsWith('go')||k.startsWith('depart')||['cancel','manualEntry','manualFlight','flyManual','approach','launch','icePilot','land','dock','tour','fall','transit','undock','engine','gear','cross'].includes(k))){
    close();cueTakeControl();return
   }
   if(g.sol&&k.startsWith('planet')){state.planet=Number(k.slice(6));show('map');return}
@@ -315,6 +313,7 @@ export function menus(g,sound,options){
   }
   if(k==='autopilot'){
    if(g.walk&&!g.assisting)return
+   options.resetInputs()
    close()
    if(g.assisting){
     if(g.auto)g.interrupt()
@@ -437,7 +436,7 @@ export function menus(g,sound,options){
  dialog.addEventListener('change',e=>{if(['humor','honesty'].includes(e.target.dataset.slide))setting(e.target.dataset.slide)})
  document.addEventListener('click',e=>{
   let target=e.target.closest('button[data-do]')
-  if(target)act(target.dataset.do,e.pointerType)
+  if(target)act(target.dataset.do)
   if(e.target===dialog&&state.panel!=='end')close()
  })
  function poll(){

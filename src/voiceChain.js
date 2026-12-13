@@ -1,13 +1,14 @@
-// Keep the low voice fundamentals and a narrow midrange speaker response.
-// One dry path avoids the comb filtering of delayed cabin reflections.
+// TARS voice color: a nearly dry voice with a light speaker and cabin color.
+// A high pass, three peaking bands, a high shelf, two very short room taps, a gentle compressor and makeup gain.
 export const TARS_FX={
- rate:.94,
- hp:82,
- bands:[{f:175,q:1,g:2.8},{f:410,q:1.13,g:-1.7},{f:1361,q:.96,g:-3.2},{f:2850,q:1.7,g:1.8}],
- shelf:{f:3800,g:-5.6},
- comp:{threshold:-30,knee:5,ratio:2,attack:.008,release:.08},
+ hp:144.2,
+ bands:[{f:313,q:1.13,g:5.9},{f:1361,q:.96,g:-5.2},{f:3400,q:1.7,g:-1.2}],
+ shelf:{f:3010,g:-8.9},
+ room:[{ms:3.25,mix:.035},{ms:8.26,mix:.008}],
+ comp:{threshold:-35.3,knee:0,ratio:1.92,attack:.0108,release:.068},
  makeup:1.167
 }
+// input -> filters -> (dry + room taps) -> compressor -> output
 export function voiceChain(ac,fx=TARS_FX){
  let hp=ac.createBiquadFilter();hp.type='highpass';hp.frequency.value=fx.hp;hp.Q.value=-3.0103
  let last=hp
@@ -17,10 +18,16 @@ export function voiceChain(ac,fx=TARS_FX){
  }
  let shelf=ac.createBiquadFilter();shelf.type='highshelf';shelf.frequency.value=fx.shelf.f;shelf.gain.value=fx.shelf.g
  last.connect(shelf)
+ let mix=ac.createGain();shelf.connect(mix)
+ for(let t of fx.room){
+  let d=ac.createDelay(.05);d.delayTime.value=t.ms/1000
+  let g=ac.createGain();g.gain.value=t.mix
+  shelf.connect(d);d.connect(g);g.connect(mix)
+ }
  let comp=ac.createDynamicsCompressor()
  comp.threshold.value=fx.comp.threshold;comp.knee.value=fx.comp.knee;comp.ratio.value=fx.comp.ratio
  comp.attack.value=fx.comp.attack;comp.release.value=fx.comp.release
  let output=ac.createGain();output.gain.value=fx.makeup
- shelf.connect(comp);comp.connect(output)
+ mix.connect(comp);comp.connect(output)
  return {input:hp,output}
 }

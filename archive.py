@@ -37,6 +37,7 @@ html=html.replace('<script src="app.js"></script>', '<script>'+bootstrap+'\n'+ap
 # Store each resource once alongside the compiled game and source.
 with zipfile.ZipFile(out/'Gargantua.zip','w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
     z.write(out/'app.js','Gargantua/app.js')
+    z.write(out/'version.json','Gargantua/version.json')
     z.write(out/'Gargantua.html','Gargantua/Gargantua.html')
     version = hashlib.sha256((app + css).encode()).hexdigest()[:12]
     page = Path('index.html').read_text().replace('<html lang=', '<html data-local lang=')
