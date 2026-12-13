@@ -401,6 +401,20 @@ export function makeStation(scene){
   for(const light of drives)light.material.opacity=g.carrier?Math.abs(g.thrust)*.99:0
   jets(g.t,g.carrier&&!g.fall?g.omega:null,null,g.roll)
  }
+ // Two dark faceted clamp pods rise from the hub and hold the Ranger's aft
+ // flanks, as in the film. Inner faces clear the docked hull by about 0.3 m.
+ for(let s of [-1,1]){
+  box(gray,s*4.1,0,4.5,3.6,2.6,1.2,0,0,0,.22)
+  box(dim,s*5.35,0,7.5,2.9,3.6,5.4,0,0,0,.6)
+  box(0x2a2e34,s*5.6,0,10.3,2.2,3,.6,0,s*.3,0,.2)
+  box(pale,s*6.82,0,7.8,.12,2.4,3.6,0,0,0,.04)
+  box(0xb1b1aa,s*5.35,0,10.2,2,2.2,.12,0,0,0,.03)
+  box(black,s*3.86,0,8.1,.12,2.4,2.6,0,0,0,.03)
+  for(let k of [-1,1]){
+   box(0x3a3f46,s*5.35,k*1.82,7.5,2.5,.14,4.6,0,0,0,.05)
+   box(k>0?0x9cf0c2:0xff8a5c,s*6.84,k*.9,9.5,.05,.12,.12,0,0,0,0,1)
+  }
+ }
  box(0xffbb62,0,2.32,5,.44,1,.4,0,0,0,0,1)
  return finish()
 }
