@@ -22,7 +22,7 @@ light around the hole on its way to your eye, and clocks run slower the deeper y
 - Enter planet atmospheres without a loading screen. Fly from orbit down through the
   clouds and land on three worlds, among them the ocean world and the ice world.
 - Step outside the Ranger and run around with TARS. Open the hatch, walk out in the
-  planet's gravity, and TARS comes along and talks you through it.
+  planet's gravity, and TARS comes along. Approach him and choose Talk to TARS.
 - Go through the wormhole to Saturn. On the far side, a telescope aboard your ship
   gives a close view of each of the eight planets of the solar system.
 - Cross Gargantua's horizon. Fly in far enough and the hole will not let you leave.
@@ -107,7 +107,7 @@ If you see a key in the instructions, tap the corresponding action on screen.
 | A, D | Roll or strafe on foot |
 | 7 | Watch the seals and hooks during docking |
 | 8 | Inspect the sealed underside port in space |
-| T | Toggle autopilot or select a task |
+| T | Take control during assisted flight or select an autopilot task |
 | Space | Lift in local flight, jump on foot, brake in space or restart after signal loss |
 | Double-tap Space | Engage altitude hold in local flight |
 | B | Brake and arrest sink in local flight, or show the deck map aboard Endurance |
@@ -115,10 +115,11 @@ If you see a key in the instructions, tap the corresponding action on screen.
 | Z | Add aerodynamic drag or use precision thrust near a docking port |
 | J, K, U, N | Left, right, up and down translation near the port |
 | Drag in cockpit | Look around from a pilot seat |
+| Ctrl + drag in chase view | Orbit the ship. Release to ease back behind it |
 | V or double-click | Recenter the seated view |
 | F | Stand up or take the pilot seat |
 | WASD, drag, Shift | Walk, look around and run |
-| Shift, then Shift held (free cam) | Raise the free camera boost tier, ten times faster per step, up to three steps |
+| WASD in free cam | Move at 20 m/s. Hold Shift for 270 m/s. Tap Shift again quickly to raise the boost tier |
 | G, E | System map, TARS |
 | Q, X | Planet scan, contextual action |
 | M, H | Mute sound, hide instruments |
@@ -127,8 +128,8 @@ If you see a key in the instructions, tap the corresponding action on screen.
 ## Rendezvous
 
 Press E and choose Fly to Endurance and dock, or use G, Endurance, Auto dock.
-Allow about 2 minutes 3 seconds from the default start through pressure equalization at 1×.
-Open the time control to choose a speed. At 16× the same maneuver takes about 8 seconds.
+Docking takes about 72 seconds from the default start through pressure equalization at 1×.
+Open the time control to choose a speed. At 16× the same maneuver takes about 4.5 seconds.
 Use 1× to watch the initial burn. Press F or tap Leave seat while TARS flies.
 Walking and looking around leave the course active. Return to the pilot seat and use F to sit.
 
@@ -137,12 +138,13 @@ Walking and looking around leave the course active. Return to the pilot seat and
 | Alignment | TARS turns toward the staging point and cancels existing drift. |
 | Acceleration | TARS commands W and Boost. The rear engines light and spool up to 100%. |
 | Coast | Long approaches reach the 100.8 m/s local speed limit. The HUD shows coasting and the time until braking. |
-| Braking | Reverse thrust slows the Ranger to 1.64 m/s as it approaches the hub head-on. |
-| Flip | At 50 m from the hub the nose pitches up through 180°. A short engine burn stops the Ranger with 12 m between the collars. |
-| Spin match | The wings roll level with the port. The Ranger spins up over 24 s to match the ring before closing the gap. |
+| Flip | With 100 m between the collars, the Ranger brakes and pitches forward through 180°. The wings twist into alignment as the tail comes around. |
+| Braking burn | A short engine burn brings the Ranger to a stop with 12 m between the collars. |
+| Spin match | The Ranger matches the rotating port over five seconds before closing the gap. |
 | Final approach | Translation jets control alignment. Closure slows to 0.115 m/s for the last 75 cm. |
 
-At the standard start, docking consumes about a third of the Ranger’s tank.
+Fuel defaults to Infinite (∞). Choose Realistic under Fuel in Flight settings to use
+separate tanks. In this mode, docking from the standard start uses about half the Ranger’s tank.
 Range, drift, available fuel, the ring and braking distance constrain the burn.
 Very short maneuvers may use just the reaction control system (RCS).
 A full-power translation jet provides much less acceleration than a main engine.
@@ -167,8 +169,8 @@ surface and clears the passage after docking. The floor hatch is circular.
 Press 8 outside or look down while walking aft to see its two faces.
 It stays sealed. Use the aft port to transfer to Endurance.
 
-Call TARS from either ship or on a surface walk. Within two meters he
-turns and answers where he stands. Farther away, he comes to you.
+Call TARS from either ship or on a surface walk. Within two meters, the
+Talk to TARS prompt appears. Press E to talk. Farther away, he comes to you when called.
 Reloading restores your position and viewing direction aboard ship.
 
 The Ranger is attached ahead of the hub, with its aft hatch facing the ring.
@@ -189,9 +191,9 @@ mean a longer trip and more fuel overall. The Ranger docks first, then
 Endurance takes over. Deploy the Ranger in orbit to reach the surface.
 
 During docking, transfers and scenic orbits, choose 1×, 2×, 4×, 8× or
-16× above the flight view. A manual override returns the clock to 1×.
-After you release the controls TARS offers to replan from your new
-position or cancel. Free camera movement leaves autopilot engaged.
+16× above the flight view. Press T or select Take control to fly manually at 1×.
+Steering or applying thrust during assisted flight makes Take control glow.
+TARS holds the course while you walk or move the camera.
 The scenic orbit circles a nearby planet or, in open space, Gargantua.
 
 Normal transfers on the system map run on ship time. The estimated flight
@@ -445,7 +447,6 @@ the Ranger, or the real motion of a spacecraft riding a wave.
 
 ## Music
 
-`node build.js` bundles a track set into `dist/music/`. `MUSIC=public node build.js` uses the
-committed Kevin MacLeod set (CC BY 4.0) in `music/public/`. The default set, `music/covers/`, is
-not in git. To get it locally, run `COVERS_SRC=/path/to/folder tools/music/fetch_covers.sh`
+`MUSIC=public node build.js` plays an original lo-fi score with Web Audio.
+The local `node build.js` uses a private playlist in `music/covers/`. To get it locally, run `COVERS_SRC=/path/to/folder tools/music/fetch_covers.sh`
 with the six cover files (webm and m4a) in that folder. Music starts after the first key press or click.

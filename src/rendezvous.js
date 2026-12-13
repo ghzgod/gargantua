@@ -6,6 +6,7 @@ export const sealTime=12
 // Shared limits for both pilot and guidance. The cap is in chart units/s.
 export const speedLimit=.12, portDrive=(scale,boost=false)=>(boost?.017:.005)*scale
 export const spinRamp=24,standOff=12
+export const brakeRate=4.4
 // Ranger pitch and yaw reaction control: top rate rad/s and angular acceleration rad/s^2.
 export const turnRate=.262,turnAccel=.22
 // A pilot's flip: full torque up to a held rate, then full counter-torque to stop on the mark.
@@ -27,21 +28,30 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
   legs.push({start,end:start,length:0,time:duration,seconds,rate0:0,rate1:0,label,...control})
   duration+=seconds
  }
- // Cancel relative drift with the same brake as the pilot before repointing.
- if(entryVelocity.length()*scale>.001){
+ // Keep a straight, nose-first run already in progress. Arrest cross-track
+ // drift before repointing when the pilot approaches from another heading.
+ const speed=entryVelocity.length()*scale
+ const approachAxis=target.clone().sub(from)
+ const inbound=!manual&&speed>.001&&speed<=speedLimit*scale+.001&&attitude&&
+  approachAxis.length()*scale>contactRange+100&&approachAxis.angleTo(axis.clone().negate())<1e-6&&
+  entryVelocity.angleTo(approachAxis)<1e-6&&axis.clone().set(0,0,-1).applyQuaternion(attitude).angleTo(approachAxis)<1e-6
+ if(!inbound&&speed>.001){
   wait(2,'Arresting drift',{brake:true})
   legs[0].rate0=entryVelocity.length()*scale
-  start=start.clone().addScaledVector(entryVelocity,1/4.4)
+  start=start.clone().addScaledVector(entryVelocity,1/brakeRate)
  }
  const delta=start.clone().sub(target).multiplyScalar(scale)
  const forward=delta.dot(axis),side=delta.clone().addScaledVector(axis,-forward)
- function leg(end,rate0,rate1,label){
+ function leg(end,rate0,rate1,label,control={}){
   const length=end.distanceTo(start)*scale
   if(length<.00001)return
   const seconds=2*length/(rate0+rate1)
   const accel=end.clone().sub(start).normalize().multiplyScalar((rate1-rate0)/seconds)
-  legs.push({start,end,length,time:duration,seconds,rate0,rate1,label,accel})
+  legs.push({start,end,length,time:duration,seconds,rate0,rate1,label,accel,...control})
   duration+=seconds;start=end
+ }
+ function pulse(to,v0,v1,drive,label,extra={}){
+  leg(to,v0,v1,label,{drive,boost:true,...extra})
  }
  function lineTo(end,cap,label){
   const speed=Math.min(cap,Math.sqrt(end.distanceTo(start)*scale*.022))
@@ -75,11 +85,58 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
  // Keep fuel for an equal braking pulse, station keeping and final closure.
  const budget=Math.max(0,fuel-dockCost({legs})-1.6)
  const accel=portDrive(scale,true)
- const cap=Math.min(speedLimit*scale,Math.sqrt(length*accel),budget/(2*fuelPerDeltaV))
+ const initial=inbound?speed:0
+ const cap=Math.min(speedLimit*scale,Math.sqrt(length*accel+initial**2),budget/(2*fuelPerDeltaV)+initial/2)
  // Starting on short final with the nose still toward the hub also calls
  // for a pitch-over. A ship already backing in just trims on the jets.
  const noseIn=attitude&&axis.clone().set(0,0,-1).applyQuaternion(attitude).dot(axis)<-.5
- if((length>=36||!manual&&noseIn&&length>6)&&range>align&&cap>.5){
+ const burn=(length>=36||!manual&&noseIn&&length>6)&&range>align&&cap>.5
+ if(burn&&!manual&&!bypass&&length>20&&(cap>4||inbound)){
+  const p=start.clone(),dir=end.clone().sub(p).normalize()
+  const point=d=>p.clone().addScaledVector(dir,d/scale)
+  const current=attitude&&dir.clone().set(0,0,-1).applyQuaternion(attitude)
+  const pointing=current&&attitude.clone().setFromUnitVectors(current,dir).multiply(attitude)
+  const turnStart=duration,turnSeconds=inbound?0:current?Math.max(1.5,.5+slewTime(current.angleTo(dir))):21
+  if(turnSeconds)wait(turnSeconds,'Aligning for burn')
+  // Intersect the actual approach line with the 100 m sphere around the
+  // receiver. On short runs reserve some distance for a nose-first burn.
+  const axial=-align*dir.dot(axis),radius=100+contactRange
+  const left=Math.min(inbound?length:length*.88,Math.sqrt(radius**2-align**2+axial**2)-axial)
+  const straight=length-left
+  // Leave two seconds for the main engine to spool down. Its 6/s response
+  // costs top/6 meters on acceleration and adds entry/6 on the final pulse.
+  const top=Math.max(initial,Math.min(cap,Math.sqrt(initial**2+2*straight*accel+(2*accel)**2)-2*accel))
+  const run=.5*(top*top-initial*initial)/accel
+  if(run>.00001)pulse(point(run),initial,top,1,'Main burn')
+  pulse(point(straight+(top-initial)/6),top,top,0,'Coasting')
+  const flipStart=duration,flipSeconds=5.6,brakeSeconds=1.5
+  // The pilot's velocity brake works while pitching. Solve its cutoff
+  // speed so the full flip, coast and aft burn finish at stand-off.
+  const brakeTime=v=>Math.log(top/v)/brakeRate
+  const distance=v=>(top-v)/brakeRate+v*(flipSeconds+.16-brakeTime(v)+brakeSeconds/2+1/6)
+  let lo=0,hi=top
+  for(let i=0;i<36;i++){
+   const v=(lo+hi)/2
+   if(distance(v)<left)lo=v
+   else hi=v
+  }
+  const entry=hi
+  if(top-entry>1e-6){
+   const seconds=brakeTime(entry),travel=(top-entry)/brakeRate
+   const atBrake=point(straight)
+   start=point(straight+travel)
+   legs.push({start:atBrake,end:start,length:travel,time:duration,seconds,rate0:top,rate1:entry,brake:true,damping:true,label:'Flipping'})
+   duration+=seconds
+  }else start=point(straight)
+  const cutoff=point(length-entry/6)
+  pulse(point(length-entry*(brakeSeconds/2+1/6)),entry,entry,0,'Flipping')
+  pulse(cutoff,entry,0,entry/(accel*brakeSeconds),'Braking burn',{brakeBurn:true})
+  // The throttle tail carries the ship from cutoff to stand-off.
+  start=end
+  wait(2.6,'Settling',{drive:0,boost:true})
+  cruise={rapid:true,dir,pointing,turnStart,turnSeconds,flipStart,flipSeconds,peak:top,entry,
+   rollStart:flipStart+flipSeconds*.35,rollEnd:duration,finish:duration-2.6}
+ }else if(burn){
   // Shed cruise speed nose-first. Reserve the entire pitch, throttle lag
   // and a short aft-first braking pulse inside the last 50 m to the hub.
   const flipSeconds=slewTime(Math.PI),lead=1.5,brakeSeconds=1.5
@@ -98,10 +155,6 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
   const pointing=current?attitude.clone().setFromUnitVectors(current,dir).multiply(attitude):null
   const turnSeconds=current?Math.max(1.5,.5+slewTime(current.angleTo(dir))):21
   wait(turnSeconds,'Aligning for burn')
-  function pulse(to,v0,v1,drive,label,extra={}){
-   leg(to,v0,v1,label)
-   Object.assign(legs.at(-1),{drive,boost:true,...extra})
-  }
   pulse(point(run),0,top,1,'Main burn')
   pulse(point(available-slow),top,top,0,'Coasting')
   pulse(point(available),top,entry,-reverse/accel,'Slowing for flip')
@@ -126,7 +179,7 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
  if(!manual){
   // Free translation authority is .08 m/s². Keep margin for corrections.
   // Compute a continuous acceleration/braking profile from available range.
-  wait(spinRamp,'Matching spin')
+  wait(cruise?.rapid?5:spinRamp,'Matching spin')
   const gap=align-contactRange,trim=.074,final=.115,run=gap-.75
   if(run>final*final/(2*trim)){
    const top=Math.sqrt(trim*run+.5*final*final)
@@ -138,15 +191,16 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
    lineTo(at(contactRange),final,'Soft capture')
   }
  }
- return {legs,cruise,entryVelocity,spinStart,contact:duration,duration:manual?duration:duration+sealTime}
+ return {legs,cruise,entryVelocity,spinStart,spinSeconds:cruise?.rapid?5:spinRamp,contact:duration,duration:manual?duration:duration+sealTime}
 }
 export function approach(a){
  const leg=a.legs.find(l=>a.elapsed<=l.time+l.seconds+1e-8)||a.legs.at(-1)
  a.drive=leg?.drive;a.brake=!!leg?.brake;a.boost=!!leg?.boost
  if(!leg)return a.from
  const t=Math.min(leg.seconds,Math.max(0,a.elapsed-leg.time))
- const v=leg.rate0+(leg.rate1-leg.rate0)*t/leg.seconds
+ const v=leg.damping?leg.rate0*Math.exp(-brakeRate*t):leg.rate0+(leg.rate1-leg.rate0)*t/leg.seconds
  a.stage=leg.label;a.rate=v;a.force=leg.accel;a.velocity=leg.end.clone().sub(leg.start).setLength(v)
  if(!leg.length)return leg.start.clone()
+ if(leg.damping)return leg.start.clone().lerp(leg.end,(leg.rate0-v)/(leg.rate0-leg.rate1))
  return leg.start.clone().lerp(leg.end,(leg.rate0+v)*t*.5/leg.length)
 }

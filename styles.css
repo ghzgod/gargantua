@@ -67,7 +67,22 @@ kbd{display:inline-flex;min-width:21px;padding:0 4px;height:21px;align-items:cen
 #notice{top:14%;font-size:14px}#notice.warning{color:#ffb58d;border-color:#ff9968}
 #actions{left:auto;right:var(--side);transform:none;bottom:39%;display:flex;align-items:stretch;flex-direction:column;gap:8px}
 #actions button{color:var(--gold);border-color:#ffbb6e75;font-weight:600;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+
 .guidance{font:11px/1.97 var(--mono);text-align:left}
+#actions,.tele,.clock,#flightData,#meters{font-variant-numeric:tabular-nums}
+#actions:has(.guidance){width:min(306px,90vw)}
+#actions .docking>div{display:flex;justify-content:space-between;gap:6px;white-space:nowrap}
+#actions .docking span+span{color:#c7cfda;text-align:right}
+#actions .docking>div:last-child span+span{color:var(--gold)}
+#propulsionLabel{min-width:9ch}
+#timeValue{min-width:8ch;text-align:right}
+#fuelUnit:empty{margin:0}
+.tele:has(#fuel){min-width:4.25em}
+#hud #fuel:has(+ #fuelUnit:empty){font-family:system-ui,sans-serif;font-weight:600;line-height:1}
+#actions:has(#seatPrompt,#talkPrompt):not(:has(.guidance)){width:min(202px,60vw)}
+#actions :is(#seatPrompt,#talkPrompt) kbd{display:inline-flex;color:#17120c;background:var(--gold)}
+#actions #talkPrompt{border-color:#8ce5cd80;color:#8ce5cd}
+#actions #talkPrompt kbd{background:#8ce5cd}
 #subtitle{bottom:calc(var(--bottom) + 3px);width:max-content;max-width:clamp(175px,100vw - 548px,560px);font-size:15px;line-height:1.45}
 #subtitle b{font-size:11px;letter-spacing:.11em;color:#8ce5cd;padding-right:8px}
 @media(min-height:910px){#meters{bottom:calc(var(--bottom) + 5.2vh)}}
@@ -184,11 +199,6 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 #warp:not([hidden])~#subtitle{max-width:48%}
 @media(max-width:1170px){.camera{padding:0 10px}.brand b{display:none}}
 @media(max-width:850px){.camera span{display:none}#warp{top:105px}}
-#seatPrompt{position:absolute;left:50%;top:61%;transform:translate(-50%,-50%);white-space:nowrap;gap:12px;padding:10px 18px 10px 11px;background:#0a1018f5;color:#ffce90;font-weight:600;letter-spacing:.015em;border:1px solid #ffc178b3;border-radius:7px;box-shadow:0 3px 20px #0007}
-#seatPrompt kbd{width:26px;height:26px;color:#17120c;background:var(--gold);font-size:13px;font-weight:600}
-#seatPrompt:hover,#seatPrompt:focus-visible{background:#332414;border-color:var(--gold)}
-@media(max-width:725px){#seatPrompt{top:54%}}
-#seatPrompt kbd{display:inline-flex}
 .surface.outside.walking .legend:after{content:"WASD   Move    ·    Space   Jump    ·    E   TARS"}
 #engineControl{position:absolute;left:var(--side);bottom:calc(var(--bottom) + 3.8vh + 111px);border:1px solid #b5c8de42;border-radius:6px;padding:10px 12px;gap:9px;font-weight:600;font-size:14px;color:#e0e8ef;background:#09121ddd;backdrop-filter:blur(8px)}
 #engineControl svg{color:#90e0cf}
@@ -300,7 +310,6 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
  #hud #coursePrompt{bottom:calc(var(--edge) + 65px);transform:translateX(-50%);z-index:3;gap:4px;padding:4px}
  #hud #coursePrompt button{min-height:40px}
  #hud #centerHead{bottom:calc(var(--edge) + 4px);padding:7px 12px}
- #hud #seatPrompt{top:48%}
  #panel .window{max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);overscroll-behavior:contain;touch-action:pan-y}
  #panel .head button{min-width:42px}
  #panel input{font-size:16px}
@@ -345,7 +354,6 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
  #hud #coursePrompt button{padding:5px;font-size:11px}
  #hud #centerHead{bottom:calc(var(--base) + 10px)}
  #hud:has(#coursePrompt:not([hidden])) #meters{visibility:hidden}
- #hud #seatPrompt{top:43%}
  #hud #flightData{padding:4px 8px;width:auto;font-size:9px}
  #hud .tool{width:39px}
  #hud .brand svg{width:28px}
@@ -365,7 +373,9 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 @media(max-width:680px) and (min-height:551px){
  #hud #warp:not([hidden])~#actions{top:calc(var(--cap) + 188px);bottom:auto;left:var(--side);right:var(--side);max-width:100%;flex-direction:row;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
  #hud #warp:not([hidden])~#actions button{align-self:flex-end}
- #hud #warp:not([hidden])~#actions .guidance:first-child:not(:only-of-type){flex-basis:100%}
+ #hud #warp:not([hidden])~#actions .guidance{flex-basis:100%}
+ #hud #warp:not([hidden])~#actions:has(.docking){width:auto}
+ #hud #warp:not([hidden])~#actions:has(.docking) button{margin-left:auto}
  #hud #warp:not([hidden])~#subtitle{top:auto;bottom:calc(var(--home) + 7px);max-width:50vw;font-size:11px;padding:4px}
  #hud #warp:not([hidden])~#actions .guidance{font-size:clamp(8px,2.52vw,10px)}
  #hud #coursePrompt{bottom:auto;top:calc(var(--cap) + 142px)}
@@ -464,13 +474,11 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
  .arrivalChoices{gap:4px;justify-content:space-between}
  .arrivalChoices button{font-size:13px;padding:7px 8px;flex-grow:1;min-height:44px}
  #hud:has(#arrivalPrompt:not([hidden])) #actions{top:calc(var(--cap,8px) + 126px);bottom:auto}
- #hud:has(#arrivalPrompt:not([hidden])) #seatPrompt{top:38%}
 }
 @media(max-height:550px){
  #arrivalPrompt{bottom:calc(var(--base,50px) + 12px);left:50%;max-width:calc(100vw - 245px);width:max-content;padding:9px 10px;z-index:3}
  #hud:has(#arrivalPrompt:not([hidden])) #meters{visibility:hidden}
  #hud:has(#arrivalPrompt:not([hidden])) #actions{top:calc(var(--cap,8px) + 46px);bottom:auto;max-height:calc(100dvh - var(--base,54px) - 70px)}
- #hud:has(#arrivalPrompt:not([hidden])) #seatPrompt{top:33%}
  #entryQuestion{margin:4px 0 6px;font-size:14px}
  .arrivalChoices button{padding:6px 7px;font-size:12px}
 }

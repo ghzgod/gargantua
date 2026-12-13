@@ -129,11 +129,27 @@ export function orbital(r,a){
 export class Flight{
  constructor(say=()=>{}){
   this.chat=chatter(this);this.say=k=>{this.chat.mark();say(k)}
+  this.realisticFuel=false
   this.spin=.94;this.reset()
+ }
+ // Keep finite tank balances in the save while unlimited flight runs
+ // with full gauges. All engine, lift, purge and impact debits use these.
+ get fuel(){return this.realisticFuel?this.tanks.ranger:100}
+ set fuel(value){if(this.realisticFuel)this.tanks.ranger=value}
+ get endFuel(){return this.realisticFuel?this.tanks.endurance:100}
+ set endFuel(value){if(this.realisticFuel)this.tanks.endurance=value}
+ get dockingBudget(){return this.realisticFuel?this.fuel:Infinity}
+ setFuelMode(realistic){
+  this.realisticFuel=realistic
+  const a=this.auto
+  if(realistic&&a?.curve&&burnCost(this.endFuel,a.duration-a.elapsed)>this.endFuel){
+   this.interrupt()
+   this.message('Transfer paused · Insufficient Endurance fuel',5)
+  }
  }
  reset(){
   this.liftJet=null
-  Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,gateZone:false,scope:-1,precision:false,liftAxis:null,innerDoor:0,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),endFuel:100,warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,fuel:100,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
+  Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,gateZone:false,scope:-1,precision:false,liftAxis:null,innerDoor:0,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),tanks:{ranger:100,endurance:100},warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
   this.tars=atPost()
   this.chat.reset()
   // Gargantua sits dead ahead in the cockpit windscreen, which is pitched down by the seat camera offset.
@@ -243,7 +259,7 @@ export class Flight{
   // The tier drops back after 1.5 s without movement.
   if(!boost&&!drive&&!side&&this.freeGear>1&&this.t-(this.freeIdle??this.t)>1.5)this.freeGear=1
   if(drive||side)this.freeIdle=this.t
-  this.freePos.addScaledVector(d,dt*(boost?270*10**((this.freeGear||1)-1):12))
+  this.freePos.addScaledVector(d,dt*(boost?270*10**((this.freeGear||1)-1):20))
   if(drive||side||boost)this.freeMoved=true
  }
  get canStand(){
@@ -275,7 +291,7 @@ export class Flight{
   const forward=p.z+v.z*dt*1.56,open=this.openPort>.99
   const width=z=>z<2.34?.28:z<2.84?.53:z<7.56?.451:.32
   p.x=clamp(p.x+v.x*dt*1.56,-width(p.z),width(p.z))
-  if(Math.abs(p.x)<=width(forward))p.z=clamp(forward,.88,open?rangerFace+.2:this.innerDoor>=.6?transom-.36:2.79)
+  if(Math.abs(p.x)<=width(forward))p.z=clamp(forward,.88,open?rangerFace+.2:this.innerDoor>=.6?transom-.67:2.79)
   if(p.z>=rangerFace)this.crossPort()
   if(this.linked&&!open&&p.z>2.7&&hubVented(this))this.message('Endurance hub open to vacuum · Hatch stays shut',2)
  }
@@ -361,10 +377,10 @@ export class Flight{
   if(via&&via===id)return null
   const p=via?assistRoute(from,end,up,this.body,radii,via):route(from,end,up)
   if(!p)return null
-  const docking=this.carrier||this.docked?null:rendezvous(this.pos,this.body[1],this.dockAxis,U,false,this.vel,this.q,this.fuel)
+  const docking=this.carrier||this.docked?null:rendezvous(this.pos,this.body[1],this.dockAxis,U,false,this.vel,this.q,this.dockingBudget)
   p.rangerCost=docking?dockCost(docking):0;p.dockingTime=docking?.duration||0
   p.cost=burnCost(this.endFuel,p.duration)
-  p.allowed=this.endFuel>=p.cost&&this.fuel>=p.rangerCost
+  p.allowed=!this.realisticFuel||this.endFuel>=p.cost&&this.fuel>=p.rangerCost
   return p
  }
  options(id){
@@ -442,7 +458,7 @@ export class Flight{
   if(transfer&&!this.carrier){
    if(!this.docked){
     if(!this.auto?.legs||this.auto.type==='approach')this.go(1)
-    if(this.auto?.legs){this.auto.next={id,type,via};this.message('TARS · Docking before departure',5)}
+    if(this.auto?.legs)this.auto.next={id,type,via}
     return
    }
    this.board()
@@ -468,12 +484,12 @@ export class Flight{
   let duration=plan?.duration??(type==='tour'?orbital(Math.max(this.r,isco(this.spin)),this.spin).period:type==='dive'?600:Math.max(30,Math.sqrt(this.range)*1.23+24))
   let a=this.auto={id,type,elapsed:0,duration,from:this.pos.clone(),fromQ:this.q.clone()}
   if(id===1&&!plan){
-   Object.assign(a,rendezvous(this.pos,this.body[1],this.dockAxis,U,type==='approach',this.vel,this.q,this.fuel))
+   Object.assign(a,rendezvous(this.pos,this.body[1],this.dockAxis,U,type==='approach',this.vel,this.q,this.dockingBudget))
    a.center=this.body[1].clone();a.portAttitude=this.mount.clone()
-   a.rangerCost=dockCost(a);a.startFuel=this.fuel
-   if(a.rangerCost>this.fuel){this.stopAuto(true);this.message('Insufficient Ranger fuel for rendezvous');return}
+   a.rangerCost=dockCost(a)
+   if(a.rangerCost>this.dockingBudget){this.stopAuto(true);this.message('Insufficient Ranger fuel for rendezvous');return}
   }
-  if(plan){Object.assign(a,plan);a.startFuel=this.endFuel;this.say('transfer');return}
+  if(plan){Object.assign(a,plan);this.say('transfer');return}
   if(type==='tour'){
    const i=this.arrival
    a.arc=TAU
@@ -495,7 +511,9 @@ export class Flight{
   const releasing=this.docked
   this.docked=false
   if(!releasing)this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,49/U)
-  this.vel.copy(this.dockAxis).multiplyScalar((releasing?.23:1.68)/U)
+  // The separation impulse acts along the actual port normal in the
+  // moving hub frame. Leave the pilot free to steer or brake immediately.
+  this.vel.copy(this.dockAxis).multiplyScalar(1.68/U)
   this.updateEnvironment()
   if(!quiet){this.message('Ranger released');this.say('undock')}
  }
@@ -553,12 +571,15 @@ export class Flight{
  }
  autopilot(dt){
   let a=this.auto,{type,id,duration,from,fromQ}=a
+  const previous=a.elapsed
   a.elapsed=Math.min(a.duration,a.elapsed+dt)
   let u=clamp(a.elapsed/duration,0,1),v=u*u*(3-2*u),prev=this.pos.clone(),target=this.body[id]
   let endQ=Q()
   if(a.curve){
    this.pos.copy(travel(a))
-   this.endFuel=Math.max(0,a.startFuel-burnCost(a.startFuel,a.elapsed))
+   // Charge only the part actually flown with finite fuel, including a
+   // partial final tick when sleeping through the end of the transfer.
+   if(this.realisticFuel)this.endFuel=Math.max(0,this.endFuel-burnCost(this.endFuel,a.elapsed-previous))
    endQ=id===1?this.mount.clone():id===0?Q():look(target.clone().sub(this.pos),up).multiply(euler(-.09,-.06,0))
   }else if(type==='tour'){
    const n=a.fromV.clone().applyAxisAngle(a.axis,a.arc*u)
@@ -581,7 +602,14 @@ export class Flight{
    endQ.copy(this.mount)
    // The Ranger faces away from the station. Synchronize both roll rate
    // and phase at stand-off, then track the port throughout final braking.
-   if(type!=='approach'&&a.elapsed>=a.spinStart){
+   if(a.cruise?.rapid){
+    // Predict the port phase at spin lock. The integral of the smooth
+    // roll-rate ramp is half its duration. Aim the twisting flip at the
+    // remaining phase so there is no separate pause to seek alignment.
+    const dtSpin=a.elapsed-a.spinStart,t=clamp(dtSpin/a.spinSeconds,0,1)
+    const phase=this.roll+this.stationSpin*(a.spinSeconds*(.5+t**3*(1-.5*t))-dtSpin)
+    endQ.multiply(euler(0,0,t===1?this.roll:phase))
+   }else if(type!=='approach'&&a.elapsed>=a.spinStart){
     const t=clamp((a.elapsed-a.spinStart)/spinRamp,0,1)
     const phase=this.roll+(a.spinStart+spinRamp-a.elapsed)*this.stationSpin
     const correction=phase-.5*spinRamp*this.stationSpin
@@ -602,7 +630,18 @@ export class Flight{
    if(line&&a.elapsed<=a.spinStart){
     const toward=line.pointing||look(line.dir,Math.abs(line.dir.dot(up))>.97?V(1,0,0):up)
     const source=fromQ
-    if(line.rollStart!=null){
+    if(line.rapid&&a.elapsed>line.flipStart){
+     const t=T.MathUtils.smoothstep(a.elapsed,line.flipStart,line.flipStart+line.flipSeconds)
+     const roll=T.MathUtils.smoothstep(a.elapsed,line.rollStart,line.rollEnd)
+     // Pitch over the nose and twist about the moving fuselage. Keep the
+     // thrust axis true during the braking pulse, including oblique runs.
+     const back=toward.clone().multiply(euler(Math.PI,0,0))
+     const trim=Q().setFromUnitVectors(line.dir.clone().negate(),this.dockAxis)
+     const twist=back.premultiply(trim).invert().multiply(endQ)
+     aim.copy(toward).multiply(euler(Math.PI*t,0,0)).multiply(Q().slerp(twist,roll))
+     aim.premultiply(Q().slerp(trim,T.MathUtils.smoothstep(a.elapsed,line.finish,line.rollEnd)))
+     if(a.stage==='Settling')a.stage='Aligning aft'
+    }else if(line.rollStart!=null){
      // Keep the nose-over entirely on the pitch jets. Only after the
      // braking burn do we trim a lateral approach and twist the wings level.
      if(a.elapsed<=line.flipStart)aim.slerpQuaternions(source,toward,slewFraction(a.elapsed-line.turnStart,source.angleTo(toward)))
@@ -633,7 +672,7 @@ export class Flight{
    portMotion(this,dt,input,U)
    if(a.drive===1)a.peakThrust=Math.max(a.peakThrust||0,this.thrust)
    this.updatePort()
-   a.spinLocked=type!=='approach'&&a.elapsed>=a.spinStart+spinRamp&&this.spinError<.5&&this.phase<1&&this.alignment<1
+   a.spinLocked=type!=='approach'&&a.elapsed>=a.spinStart+(a.spinSeconds??spinRamp)&&this.spinError<.5&&this.phase<1&&this.alignment<1
    if(a.spinLocked&&a.stage!=='Soft capture')a.stage='Spin locked'
    if(type!=='approach'&&a.elapsed>=a.contact){
     if(this.offset>=.22||this.alignment>=4||this.phase>=6||this.spinError>=2||Math.abs(this.range-contactRange)>.16||Math.abs(this.closing)>.15){
@@ -686,7 +725,7 @@ export class Flight{
   this.t+=sim-dt;this.local+=sim-dt;this.far+=(sim-dt)*this.rate
  }
  lock(){
-  this.translation.set(0,0,0);this.seal=0;this.securedAt=this.t;this.docked=true;this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U);this.q.copy(this.stationQ).multiply(aft);this.omega.set(0,0,-this.stationSpin);this.thrust=0;this.vel.set(0,0,0);this.fuel=100
+  this.translation.set(0,0,0);this.seal=0;this.securedAt=this.t;this.docked=true;this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U);this.q.copy(this.stationQ).multiply(aft);this.omega.set(0,0,-this.stationSpin);this.thrust=0;this.vel.set(0,0,0);this.tanks.ranger=100
   if(this.scans.length===4&&!this.won){this.won=true;this.message('Survey delivered  /  Mission complete',12)}
   else this.message('Hard seal confirmed · Passage opening',1.81)
   this.say('dock')
@@ -765,6 +804,9 @@ export class Flight{
    // Free camera consumes its own inputs and never steers the ship.
    if(this.view!==3||this.surface)c={}
   }
+  // Only an explicit handoff enables flight inputs. Walking and the
+  // free camera still work while the pilot computer flies the course.
+  if(this.assisting&&(this.view!==3||this.surface||this.entry))c={}
   const enter=this.inRanger&&this.aboardWalk&&this.walkPos.z>1.92||this.tars.zone==='ranger'&&this.tars.z>2.8
   this.innerDoor=clamp(this.innerDoor+dt*(enter?1.38:-.86),0,1)
   spoolLift(this,dt,c.vtol&&(this.surface||this.view!==3))
@@ -811,8 +853,6 @@ export class Flight{
   if(this.view===3){
    this.freeFly(dt,{x,y,z,drive,boost,side})
    if(!this.sol&&this.freePos.length()<U*horizon(this.spin)+.5)this.freePos.setLength(U*horizon(this.spin)+.5)
-  }else if(this.auto&&(x||y||z||drive||brake||c.lift||c.strafe)){
-   this.interrupt()
   }
   if(this.interrupted){
    const req=this.interrupted
@@ -830,10 +870,6 @@ export class Flight{
    let steer=this.view!==3&&!onFoot&&!this.walk
    if(this.engine!=="ready"){if(drive)this.message("Engines offline · I to start",1);drive=0;brake=false}
    if(!steer){x=y=z=drive=0;brake=false}
-   if(steer&&(x||y||z||drive||brake||c.vtol)){
-    this.guided=false
-    if(this.entry)this.entry.departing=false
-   }
    if(this.liftAxis&&!this.liftJet)this.liftAxis=null
    if(this.liftAxis&&steer&&!brake&&this.engine==='ready'&&this.fuel>0){
     this.liftPower=this.liftJet.power

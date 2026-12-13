@@ -19,6 +19,7 @@ export function manual(g){
  s.free=true;s.guided=false;s.manualLift=true
 }
 export function lockHeight(g){
+ if(g.assisting)return
  const s=g.surface,e=g.entry
  if(!s&&!e||s&&(s.out||s.impact||s.hatch||s.flood&&s.flood!=='ready')||!g.fuel||g.engine!=='ready')return
  const target=s||e

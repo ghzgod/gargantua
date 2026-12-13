@@ -114,21 +114,34 @@ export function makeShip(scene){
     bool window=port>0.&&h>8.;
     bool clearPane=window||(pane>.5&&(y<129.||x>22.5));
     bool vent=y<54.&&x>10.&&x<26.&&h>4.5&&h<14.5;
-    bool collar=(y>175.4&&x<20.5)||(x>18.8&&y>194.)||(x>36.&&y<162.)||(y>151.&&x>19.5+(175.-y)*.38);
-    bool bottom=n.z<-.31||h<3.7||y>216.3;
+    bool collar=(x>36.&&y<162.)||(y>151.&&x>19.5+max(0.,175.-y)*.38);
+    bool bottom=n.z<-.31||h<3.7||(y>216.3&&n.z<.35);
     bool frame=vent||bottom||collar||y<47.7||(y>55.6&&y<57.3);
     // Sparse access joints follow the canopy shoulders. No tiled grid
     // across the nose. Fade sub-pixel engraving instead of widening it.
     float shoulder=abs(x-18.2-max(0.,y-146.)*.17);
     float joint=min(shoulder,min(abs(y-76.),min(abs(y-111.5),abs(y-151.))));
+    joint=min(joint,min(abs(y-165.),abs(y-209.)));
+    if(y>151.)joint=min(joint,abs(x-16.2+.034*(y-151.)));
+    if(y>81.&&y<128.)joint=min(joint,abs(x-15.5));
     float px=max(.01,fwidth(joint));
-    float seam=(1.-smoothstep(.012,.036+px*.5,joint))*min(1.,.11/px);
+    float seam=(1.-smoothstep(.017,.048+px*.5,joint))*min(1.,.18/px);
     float variation=.018*random(floor(vec2(x*.046,y*.028)));
     vec3 base=frame?vec3(.034,.04,.05):vec3(.77,.755,.696);
     if(!frame&&n.z>.35&&x>27.5)base*=mix(.85,.37,smoothstep(27.5,31.,x));
     if(y<76.&&h>21.5&&x<28.)base=vec3(.036,.054,.072);
     if(y<75.&&y>55.&&h>20.)base=mix(vec3(.07,.084,.093),vec3(.56,.57,.53),smoothstep(20.8,21.52,h));
-    if(y>=173.&&y<176.)base*=.29;
+    // The foredeck is a pale ceramic slab flanked by ribbed titanium
+    // shoulders. A narrow recessed strip breaks the two nose panels.
+    if(!bottom&&y>152.&&n.z>.2){
+     float rim=19.3+max(0.,181.-y)*.32;
+     float rib=.5+.5*cos(y*10.);
+     if(x<rim)base=vec3(.69,.679,.638)*(.88+.12*smoothstep(173.,177.,y));
+     else base=vec3(.17,.18,.19)*(.79+.14*rib*(1.-smoothstep(.06,.45,fwidth(y)))+.1*random(floor(uv*1.6)));
+     if(y>=173.&&y<175.4)base*=.32;
+     if(abs(x-rim)<.38||abs(y-209.)<.17)base*=.31;
+     if(x>15.7&&x<18.6&&y>189.&&y<205.)base*=.56;
+    }
     if(x>27.&&x<34.&&y>93.&&y<108.&&h<14.)base*=.17;
     if(y>199.&&x>17.&&h<16.)base*=.18;
     if(y<52.&&x>9.&&n.y<-.6)base*=.37;
@@ -142,7 +155,8 @@ export function makeShip(scene){
      float relief=smoothstep(.005,.025+fwidth(joint),joint);
      base=vec3(.033,.037,.042)*(.78+.36*random(floor(tile)))*mix(.38,1.,relief);
     }
-    if(port>-.54&&h>8.5&&!window)base=vec3(.055,.058,.06);
+    if(port>-.66&&h>8.5&&!window)base=vec3(.055,.058,.06);
+    if(y>77.&&y<129.&&x>14.&&x<15.2&&abs(y-100.)<.43)base=vec3(.76,.44,.08);
     float diff=max(dot(n,sun),0.);
     float edge=pow(1.-abs(dot(normalize(eye),n)),3.);
     // The disk and its lensed arc fill a wide patch of sky, so light wraps past the terminator.
@@ -156,7 +170,15 @@ export function makeShip(scene){
     c*=mix(.12,1.,shade*shade);
     // Window panes are glass: a dark tint with a Fresnel sheen and the light's highlight, the cabin visible behind.
     float alpha=1.;
-    if(clearPane){c=vec3(.003,.008,.012)+vec3(.052,.087,.11)*edge+spec*spec*vec3(.52,.67,.95);alpha=clamp(.16+edge*.7+spec*spec,0.,1.);}
+    if(clearPane){
+     c=vec3(.004,.009,.014)+vec3(.072,.103,.124)*edge+keyLight*(.09*lobe+spec*spec*.64);
+     alpha=clamp(.73+edge*.25+spec,0.,1.);
+     // Exterior gasket, center mullion and sloping upper lights. Keep
+     // the existing cockpit eye and its clear forward sightline.
+     if(window&&(port<.39||abs(y-135.4)<.44||abs(x-(14.3+.32*(y-138.)))<.39)){
+      c=vec3(.38,.39,.39)*(.2+diff)*keyLight;alpha=1.;
+     }
+    }
     // Seen from inside, the skin is the cabin's padded lining (film stills 22 and 44): dark quilting lit
     // by the cabin lamps, and the panes clear enough to fly by.
     if(!gl_FrontFacing){
@@ -194,6 +216,16 @@ export function makeShip(scene){
   fitWindowTrim(mesh,values)
   out.ceiling=hullCeiling(values,scale,mesh.position)
   const shield=batch(group(body))
+  // The aft service deck bridges the recessed print above the passage.
+  // The lower edge follows the sill, leaving the full square hatch free.
+  for(const s of [-1,1]){
+   shield.patch(0x595a58,[s*.91,1.02,6.52],[s*2.7,.74,6.52],[s*2.07,.52,8.04],[s*.91,.94,8.15])
+   shield.patch(0x34363a,[s*.91,.94,8.15],[s*2.07,.52,8.04],[s*2.07,.29,8.04],[s*.91,.26,8.15])
+   shield.box(0x393e41,s*.892,.56,7.44,.105,.87,1.45)
+   for(let j=0;j<6;j++)shield.box(0x15181c,s*1.53,.843-j*.045,6.94+j*.18,1.04,.063,.087,.22,0,-s*.29)
+  }
+  shield.box(0x94948c,0,.941,7.375,1.86,.091,1.57,.05)
+  for(let j=0;j<11;j++)shield.box(0x33373a,0,.992-j*.006,6.75+j*.124,1.68,.041,.078,.05)
   for(const [a,c,d,e] of out.ceiling.skirt)shield.patch(0x2b2e33,a,c,d,e)
   // Stagger the ceramic rows around the circular service hatch.
   for(let i=0;i<25;i++)for(let j=0;j<14;j++){
@@ -451,6 +483,13 @@ export function makeLander(parent){
      cyl(black,x,y,10.02,.593,.025,Math.PI/2,0,0,24)
      tor(metal,x,y,10.03,.633,.055)
      tor(0x5c5249,x,y,10.04,.388,.043)
+     // Stepped exhaust liners inside the two canted banks of three.
+     for(let k=0;k<3;k++)tor(k===2?dark:0x747678,x,y,10.04+k*.016,.55-k*.068,.018,0,0,0,28)
+     cyl(0x161824,x,y,10.045,.35,.03,Math.PI/2,0,0,24)
+     for(let k=0;k<8;k++){
+      const a=k*Math.PI/4
+      cyl(edge,x+.626*Math.cos(a),y+.626*Math.sin(a),10.086,.034,.045,Math.PI/2,0,0,6)
+     }
     }
    }
   }
@@ -491,8 +530,14 @@ export function makeStation(scene){
    block(dim,R-tip+2.18,s*(hw-1.04),s*(D+.13),.57,.58,.13)
    block(solar||thruster?dark:0xb8b7b1,R+1.1,0,s*(D+.03),panel,hw*2-.56,.13)
    for(let j=-1;j<2;j++){
-    block(solar||thruster?0x485d72:white,R+1.09,j*row,s*(D+.13),panel-.27,row-.2,.12)
-    if(solar||thruster)for(let k=0;k<12;k++)block(0x8194a1,R+1.09-panel/2+(k+.5)*panel/12,j*row,s*(D+.21),.04,row-.31,.035)
+    block(solar||thruster?0x273440:white,R+1.09,j*row,s*(D+.13),panel-.27,row-.2,.12)
+    if(solar||thruster){
+     for(let k=0;k<24;k++)block(k%6?0x465059:0x8e8f91,R+1.09-panel/2+(k+.5)*panel/24,j*row,s*(D+.21),.028,row-.31,.035)
+     for(let k=-1;k<=1;k++)block(0x616d77,R+1.09,(j+k*.248)*row,s*(D+.21),panel-.3,.026,.034)
+    }else{
+     for(let k=-2;k<=2;k++)block(gray,R+1.09+k*panel*.189,j*row,s*(D+.201),.039,row-.22,.026)
+     for(let e of [-1,1])block(dim,R+1.09+e*panel*.432,j*row,s*(D+.215),.31,.59,.056)
+    }
    }
    for(let k=0;k<4;k++){
     block(k===2&&i%2?0xa78a60:0xc2c4c0,R+tip*(k-1.5)*.49,s*(hw+.01),0,2.2,.15,D*2-.99)
@@ -508,9 +553,10 @@ export function makeStation(scene){
     block(dim,R+2,e*3.32,-D-.6,3.3,.36,1.2,.08)
    }
    for(let k of [-1,0,1]){
-    cyl(0x9e6643,...point(R+2,k*2.08,-D-.65),.81,1,Math.PI/2,0,a,24,1)
+    cyl(0x313236,...point(R+2,k*2.08,-D-.65),.81,1,Math.PI/2,0,a,32,1)
     cyl(black,...point(R+2,k*2.08,-D-.22),.8,.06)
-    for(let n=0;n<3;n++)tor(n?0x924e2c:0xc28454,...point(R+2,k*2.08,-D-1.15),.93-n*.18,.042,0,0,0,24)
+    cyl(black,...point(R+2,k*2.08,-D-1.151),.92,.025,Math.PI/2,0,a,32)
+    for(let n=0;n<3;n++)tor(n?0x393736:0x9b958c,...point(R+2,k*2.08,-D-1.17),.95-n*.089,.026,0,0,0,32)
     drives.push(glow(station,...point(R+2,k*2.08,-D-1.3),3.22,3.22,0xc0eaff,.24))
    }
   }
