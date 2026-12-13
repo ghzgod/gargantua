@@ -20,6 +20,7 @@ import {setup,updateHud,cueTakeControl,$} from './hud'
 import {deck} from './endurance'
 import {instruments} from './panels'
 import {cabin} from './cabin'
+import {solarPosition} from './solar'
 import {worlds} from './worlds'
 import {menus} from './menu'
 import {audio} from './sound'
@@ -70,14 +71,14 @@ function main(){
  // A cabin-scale near plane costs depth precision on distant hull plates, which then
  // z-fight as the ring turns. Push it out to half the clearance to the nearest hull.
  function nearPlane(){
-  if(g.entry||g.surface||g.fall||g.crossing||g.eva||!model.ready())return .025
+  if(g.entry||g.surface||g.fall||g.eva||!model.ready())return .025
   if(!shipRadius){const s=new T.Box3().setFromObject(model.ship).getBoundingSphere(new T.Sphere());shipRadius=s.radius+s.center.distanceTo(model.ship.position)}
   let gap=camera.position.distanceTo(model.ship.position)-shipRadius
   if(station.visible){
    const l=camera.position.clone().sub(station.position).applyQuaternion(station.quaternion.clone().invert())
    gap=Math.min(gap,Math.hypot(Math.max(Math.hypot(l.x,l.y)-36,0),Math.max(Math.abs(l.z)-8,0)))
   }
-  return clamp(gap*.5,.025,2)
+  return clamp(gap*.5,g.view===5?.35:.025,2)
  }
  let keys=new Set(),pointers=new Map(),dx=0,dy=0,pinch=0,hide=false
  const look=chaseLook(camera)
@@ -85,12 +86,25 @@ function main(){
  const pad=touchDeck(g,tapLift,()=>dispatch('KeyL'))
  const flightKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','KeyZ','KeyJ','KeyK','KeyU','KeyN','KeyB'])
  const locked=()=>g.assisting&&!g.aboardWalk&&!g.walk&&(g.view!==3||g.surface||g.entry)
+ let throttle=false,boosted=false
+ options.clearDrive=()=>{throttle=false;boosted=false}
+ const manualDrive=()=>!g.assisting&&!g.freeCamera&&!g.walk&&!g.aboardWalk&&!g.eva&&!g.docked&&!g.seal&&!g.fall&&!g.surface?.out&&g.scope<0&&g.engine==='ready'
+ function toggleDrive(code){
+  if(!manualDrive())return false
+  if(code==='KeyW'&&options.throttleToggle){
+   throttle=!throttle
+   if(!throttle)boosted=false
+  }else if(code?.startsWith('Shift')&&options.boostToggle)boosted=!boosted
+  else return false
+  return true
+ }
  $('touchDeck').addEventListener('pointerdown',e=>{
+  if(toggleDrive(e.target.closest('[data-hold]')?.dataset.hold)){e.preventDefault();e.stopPropagation();return}
   if(locked()){e.preventDefault();e.stopPropagation();cueTakeControl()}
  },true)
  let pressed=k=>Number(keys.has(k)||pad.down(k))
- function resetInputs(){look.release();pad.reset();lastSpace=-Infinity;pendingLift=false;keys.clear();pointers.clear();dx=dy=pinch=0;document.querySelectorAll('.held').forEach(el=>el.classList.remove('held'))}
- let lastSpace=-Infinity,previousHold=false,pendingLift=false
+ function resetInputs(){options.clearDrive();shiftTap=null;look.release();pad.reset();lastSpace=-Infinity;pendingLift=false;keys.clear();pointers.clear();dx=dy=pinch=0;document.querySelectorAll('.held').forEach(el=>el.classList.remove('held'))}
+ let lastSpace=-Infinity,previousHold=false,pendingLift=false,shiftTap=null
  function tapLift(){
   if(!g.surface&&!g.entry)return false
   const now=performance.now()
@@ -119,7 +133,7 @@ function main(){
   if(k==='KeyV')centerHead()
   
   if(k==='KeyI')ui.act('engine')
-  if(k==='KeyT')ui.act('autopilot')
+  if(k==='KeyT'){resetInputs();ui.act('autopilot','key');return true}
   if(k==='KeyL')ui.act('gear')
   if(k==='KeyX'&&(g.entry||g.surface&&g.surface.phase!=='landed')){ui.act('autopilot');return}
   if(k==='KeyB'&&(g.entry||g.surface))return
@@ -144,12 +158,16 @@ function main(){
   if(['Space','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(e.code))e.preventDefault()
   sound.unlock();ui.syncSound()
   if(e.repeat)return
-  if(e.code.startsWith('Shift')&&g.view===3){const now=performance.now();g.freeGear=now-(g.shiftAt||0)<350?Math.min((g.freeGear||1)+1,4):g.freeGear||1;g.shiftAt=now;if(g.freeGear>1)g.message('Free cam boost × '+10**(g.freeGear-1),1.5)}
+  if(e.code.startsWith('Shift')&&g.freeCamera&&!ui.state.panel)shiftTap={code:e.code,at:e.timeStamp}
   if(dispatch(e.code))return
-  if(!ui.state.panel)keys.add(e.code)
+  if(!ui.state.panel&&!toggleDrive(e.code))keys.add(e.code)
  })
  addEventListener('keyup',e=>{
   keys.delete(e.code)
+  if(shiftTap?.code===e.code){
+   if(g.freeCamera&&!ui.state.panel&&e.timeStamp-shiftTap.at<300)g.cycleSpeed()
+   shiftTap=null
+  }
   if(e.key==='Control'&&!e.ctrlKey)look.release()
  })
  addEventListener('blur',resetInputs)
@@ -162,10 +180,11 @@ function main(){
  canvas.oncontextmenu=e=>e.preventDefault()
  let head=null
  const save=logbook(g,{
-  read:()=>({profile:options.profile,sense:options.sense,volume:sound.volume,music:sound.music,muted:sound.muted,
+  read:()=>({throttleToggle:!!options.throttleToggle,boostToggle:!!options.boostToggle,profile:options.profile,sense:options.sense,volume:sound.volume,music:sound.music,muted:sound.muted,
    hide,panel:ui.state.panel,id:ui.state.id,humor:ui.state.humor,honesty:ui.state.honesty}),
   write:p=>{
    if(['economy','adaptive','ultra'].includes(p.profile)){options.profile=p.profile;view.profile(p.profile)}
+   options.throttleToggle=!!p.throttleToggle;options.boostToggle=!!p.boostToggle
    if(p.sense!=null)options.sense=p.sense
    for(const k of ['volume','music','muted'])if(p[k]!=null)sound[k]=p[k]
    for(const k of ['id','humor','honesty'])if(p[k]!=null)ui.state[k]=p[k]
@@ -180,10 +199,12 @@ function main(){
  $('centerHead').onclick=centerHead
  canvas.onpointerdown=e=>{
   if(ui.state.panel){ui.close();return}
+  if(g.sol&&g.scope>=0)return
   canvas.setPointerCapture(e.pointerId)
   if(e.pointerType==='mouse'&&e.ctrlKey&&canOrbit()){
    e.preventDefault();look.begin(e);return
   }
+  if(locked()&&g.view!==1&&g.view!==3){cueTakeControl();return}
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,origin:[e.clientX,e.clientY],look:e.button===2,t:performance.now()})
   if(pointers.size===2)pinch=gap()
  }
@@ -196,7 +217,7 @@ function main(){
    if(mx||my){cueTakeControl();pointers.clear();pinch=0}
    return
   }
-  if(g.sol&&g.scope>=0){g.scopeTurn=(g.scopeTurn||0)-mx/850;return}
+  if(g.sol&&g.scope>=0)return
   if(pointers.size===1){
    if(g.view===1&&!g.walk){
     const f=.0046*options.sense/100
@@ -216,7 +237,9 @@ function main(){
  canvas.onpointercancel=canvas.onlostpointercapture=e=>{look.release(e.pointerId);pointers.delete(e.pointerId);if(pointers.size<2)pinch=0}
  function controls(dt){
   const axes=pad.axes()
-  let drive=pressed('KeyW')-pressed('KeyS'),side=pressed('KeyD')-pressed('KeyA')
+  if(!manualDrive()||pressed('KeyS')||pressed(g.surface||g.entry?'KeyB':'Space')||axes?.drive<0)options.clearDrive()
+  if(g.sol&&g.scope>=0)return {}
+  let drive=(throttle?1:pressed('KeyW'))-pressed('KeyS'),side=pressed('KeyD')-pressed('KeyA')
   if(pointers.size===2&&!pad.enabled.matches)drive=clamp((gap()-pinch)/64,-1,1)
   let steer=g.walk||g.view===3?1.6:1
   let x=pressed('ArrowUp')-pressed('ArrowDown'),y=pressed('ArrowLeft')-pressed('ArrowRight')
@@ -247,7 +270,7 @@ function main(){
   }
   dx=dy=0
   const localLift=(g.surface&&!g.surface.out||g.entry||g.liftAxis)&&!g.walk&&!g.aboardWalk
-  return {vtol:!!localLift&&!!pressed('Space'),precision:pressed('KeyZ')||axes?.precision,strafe:clamp(pressed('KeyK')-pressed('KeyJ')+(axes?.strafe||0),-1,1),lift:clamp(pressed('KeyU')-pressed('KeyN')+(axes?.lift||0),-1,1),x:clamp(x,-1,1)*steer,y:clamp(y,-1,1)*steer,z:g.view===3?0:-side,drive,boost:pressed('ShiftLeft')||pressed('ShiftRight'),brake:localLift?pressed('KeyB'):pressed('Space'),side}
+  return {vtol:!!localLift&&!!pressed('Space'),precision:pressed('KeyZ')||axes?.precision,strafe:clamp(pressed('KeyK')-pressed('KeyJ')+(axes?.strafe||0),-1,1),lift:clamp(pressed('KeyU')-pressed('KeyN')+(axes?.lift||0),-1,1),x:clamp(x,-1,1)*steer,y:clamp(y,-1,1)*steer,z:g.view===3?0:-side,drive,boost:boosted||pressed('ShiftLeft')||pressed('ShiftRight'),brake:localLift?pressed('KeyB'):pressed('Space'),side}
  }
  const clouds=cloudDeck()
  let roll=-.058,ground,local=false
@@ -323,11 +346,16 @@ function main(){
     camera.quaternion.multiply(euler(-.11-.032*g.fall,.14+.102*g.fall,0))
     camera.position.copy(V(0,0,(34+g.fall*8)*scale).applyQuaternion(camera.quaternion)).add(model.ship.position)
    }
-   else{
+   else if(g.departure){
+    // Pivot around the Ranger in its own frame, keeping its wings level.
+    const u=T.MathUtils.smootherstep(g.departure.orbit,0,1)
+    camera.rotateY(Math.PI*(1-u))
+    camera.position.copy(V(0,y*scale*u,T.MathUtils.lerp(26*scale,31.2,u)).applyQuaternion(camera.quaternion)).add(model.ship.position)
+   }else{
     // Keep the hub in view as the Ranger pitches through 180 degrees.
     // The camera orbits to port for a clear view of both docking collars.
     const facing=V(0,0,-1).applyQuaternion(g.q).dot(g.dockAxis)
-    const close=!g.entry&&!g.manualEntry&&g.sol===g.stationSol?(g.auto?.legs?T.MathUtils.smoothstep(190-g.range,0,70):T.MathUtils.smoothstep(125-g.range,0,52)):0
+    const close=(g.auto?.legs||g.docked||g.seal||g.closing>0)&&!g.entry&&!g.manualEntry&&g.sol===g.stationSol?(g.auto?.legs?T.MathUtils.smoothstep(190-g.range,0,70):T.MathUtils.smoothstep(125-g.range,0,52)):0
     const weight=close*(g.auto?.legs||g.docked?1:T.MathUtils.smoothstep(facing,-.6,.7))
     // Ease toward a three-quarter view as the flip begins. End on the
     // existing collar camera so the capture and departure views join.
@@ -388,13 +416,13 @@ function main(){
    camera.quaternion.multiply(euler(g.walk?g.pitch:g.pitch-cockpitPitch,g.yaw,0))
   }
   let cockpit=g.view===1
-  // Clearcoat is the costliest hull term; economy, software and touch devices go without.
-  hullTier(!view.slow&&options.profile!=='economy'&&!coarse)
-  key.castShadow=options.profile==='ultra'||(cockpit&&!view.slow&&options.profile!=='economy')
+  const ultra=view.ultra()
+  hullTier(ultra||!view.slow&&options.profile!=='economy'&&!coarse)
+  key.castShadow=ultra||(cockpit&&!view.slow&&options.profile!=='economy')
   const box=cockpit?3.86:g.carrier?40:12
-  // 2048 on ultra, and in the cockpit while frames are fast (with hysteresis so it never flaps).
+  // Shadow detail follows the lighting profile independently of screen size.
   if(avg<.0185)crisp=true;else if(avg>.026)crisp=false
-  const extent=options.profile==='ultra'||cockpit&&crisp?2048:1024
+  const extent=ultra?(view.constrained?2048:4096):cockpit&&crisp?2048:1024
   view.renderer.shadowMap.enabled=key.castShadow
   if(key.shadow.mapSize.x!==extent){
    key.shadow.mapSize.set(extent,extent)
@@ -409,8 +437,13 @@ function main(){
   // orbital radius in GM/c^2 (the disk spans r 2 to 22, so d=r keeps the reference's 20-unit scale);
   // DISK_SCALE puts r=27 at today's 4.7, so the starting orbit is no darker than before.
   const lit=g.sol,from=g.carrier?station.position:model.ship.position,dist=from.length()/U
-  if(lit)keyDir.copy(sun).normalize()
-  else{keyDir.copy(from).negate().normalize();keyDir.y*=.75;keyDir.normalize()}
+  const blend=g.gateZone?T.MathUtils.smoothstep(g.pos.distanceTo(g.body[5])*U,1000,1800):1
+  const sunlight=lit?.5+.5*blend:.5-.5*blend
+  keyDir.copy(from).negate().normalize();keyDir.y*=.75;keyDir.normalize()
+  if(sunlight){
+   const source=g.solarFrame?solarPosition(g,10).sub(g.pos):sun.clone()
+   keyDir.lerp(source.normalize(),sunlight).normalize()
+  }
   sunAxes[0].set(0,1,0).cross(keyDir);if(sunAxes[0].lengthSq()<1e-6)sunAxes[0].set(1,0,0);sunAxes[0].normalize()
   sunAxes[1].copy(keyDir).cross(sunAxes[0])
   // Snap the shadow frustum to whole texels so shadow edges hold still while the ring turns.
@@ -420,21 +453,22 @@ function main(){
   // Normal bias follows the texel size: enough to clear acne, small enough to avoid peter-panning.
   key.shadow.normalBias=T.MathUtils.clamp(texel*.7,.003,.03)
   key.position.copy(anchor).addScaledVector(keyDir,10.9*(cockpit?1:box*.2))
-  key.intensity=(lit?4.7:.7786*Math.min(4400/Math.max(dist*dist,4),60))*(cockpit?.668:1)
-  key.color.copy(lit?sunColor:diskColor)
+  const baseKey=T.MathUtils.lerp(.7786*Math.min(4400/Math.max(dist*dist,4),60),4.7,sunlight)
+  key.intensity=baseKey*(cockpit?.668:1)
+  key.color.copy(diskColor).lerp(sunColor,sunlight)
   // Outside the hull the ambient is dim cool starlight; cabins keep their old fill.
-  const outside=!lit&&g.view!==1&&g.view!==8,baseKey=lit?4.7:.7786*Math.min(4400/Math.max(dist*dist,4),60)
+  const outside=g.view!==1&&g.view!==8?1-sunlight:0
   model.lighting.dir.copy(keyDir)
   model.lighting.keyLight.value.set(key.color.r,key.color.g,key.color.b).multiplyScalar(baseKey/4.7)
-  model.lighting.starlight.value=outside?.9:1
-  model.lighting.diskWrap.value=outside?1:0
-  hemi.color.copy(outside?starSky:hemiSky);hemi.groundColor.copy(outside?starGround:hemiGround);hemi.intensity=outside?.8:1.34
-  fill.intensity=outside?.3:.82
+  model.lighting.starlight.value=1-.1*outside
+  model.lighting.diskWrap.value=outside
+  hemi.color.copy(hemiSky).lerp(starSky,outside);hemi.groundColor.copy(hemiGround).lerp(starGround,outside)
+  hemi.intensity=1.34-.54*outside;fill.intensity=.82-.52*outside
   // Baked environment: stars, Milky Way and a lobe toward the light. The cube is rebuilt only when the
   // light source (sun or disk) or the spin changes; the live direction just rotates it. Software
   // rendering and the economy tier skip or shrink it.
   {
-   const size=options.profile==='ultra'?256:options.profile==='economy'?64:128
+   const size=ultra?(view.constrained?256:512):options.profile==='economy'?64:128
    if(view.slow||!view.hdr)view.environment.clear()
    else{
     view.environment.update(lit?sunColor:diskColor,2.2,1,size,(lit?'sun':'disk')+Math.round(g.spin*200))
@@ -452,6 +486,11 @@ function main(){
    const wind=g.entry.heat
    camera.rotateX(.007*Math.sin(g.t*18)*wind);camera.rotateZ(.012*Math.cos(g.t*15)*wind)
   }
+  const telescope=g.sol&&g.scope>=0
+  if(telescope){
+   const direction=solarPosition(g,g.scope).sub(g.pos).normalize()
+   camera.quaternion.setFromRotationMatrix(new T.Matrix4().lookAt(V(),direction,V(0,1,0)))
+  }
   const near=nearPlane()
   if(Math.abs(camera.near-near)>1e-4){camera.near=near;camera.updateProjectionMatrix()}
   camera.updateMatrixWorld()
@@ -462,7 +501,7 @@ function main(){
   model.update(g.t,exhaust(g),g.carrier||g.docked||g.seal||g.fall||g.eva?null:g.omega,1,null,null,g.translation,g.carrier||g.docked||g.seal?0:g.range-contactRange,g.liftPower,g.precision,g.openPort)
   interior.follow(model.body)
   if(cockpit)av.update(g)
-  updateDeck(g,station.visible&&camera.position.distanceTo(station.position)<140)
+  updateDeck(g,!telescope&&station.visible&&camera.position.distanceTo(station.position)<140)
   damageView(g,model.ship,station,camera,model.ready())
   // Tidal shear about the eye (cockpit) or the craft (chase views): stretched along the radial line to the singularity, squeezed across it.
   {
@@ -482,7 +521,7 @@ function main(){
   updateWorld(g,camera);clouds(scene,camera,g)
   if(g.sol){
    r=110;o.copy(camera.quaternion)
-   if(g.scope>=0){model.ship.visible=false;station.visible=false}
+   if(telescope){model.ship.visible=false;station.visible=false;interior.room.visible=false}
   }
   shadow.visible=!g.sol&&!g.fall
   shadow.material.colorWrite=g.r<horizon(g.spin)+.36
@@ -495,7 +534,7 @@ function main(){
    scene.background=blackout
    view.renderer.setRenderTarget(null);view.renderer.clear();view.ships()
    scene.background=null
-  }else view.render(g.t,r,a,el,o,g.sol?1:T.MathUtils.smoothstep(r-horizon(a),0,1.5),false,g.sol)
+  }else view.render(g.t,r,a,el,o,g.sol?1:T.MathUtils.smoothstep(r-horizon(a),0,1.5),false,g.sol,g.warp>1)
   canvas.style.opacity=String(1-T.MathUtils.smoothstep(g.spag,.97,1))
   for(const other of canvas.parentNode.querySelectorAll('canvas[data-ready]'))if(other!==canvas)other.style.visibility=g.fall?'hidden':'' 
   updateHud(g,camera,sound)
@@ -513,7 +552,8 @@ function main(){
   if(!paused&&!view.slow){
    avg+=.06*(dt-avg)
    if(now-lastSample>1600){
-    lastSample=now;quality=clamp(quality+(avg>.025?-.09:avg<.018?.06:0),.48,1);view.quality(quality)
+    lastSample=now;const next=clamp(quality+(avg>.025?-.09:avg<.018&&g.warp===1?.06:0),.48,1)
+    if(next!==quality){quality=next;view.quality(quality)}
    }
   }
   requestAnimationFrame(tick)
@@ -530,11 +570,15 @@ function main(){
     c.crewRate=1/scale
     dt*=scale
    }
-   let count=Math.ceil(dt*60)
+   // Analytic transfers need only attitude updates. Bound the work per
+   // rendered frame while keeping a finer tick for the docking controller.
+   const hz=g.auto?.curve||g.auto?.type==='tour'?8:g.auto?.legs||g.auto?.type==='passage'?24:60
+   const count=Math.ceil(dt*hz)
    let walking=g.walk
    for(let i=0;i<count;i++){
     if(pendingLift&&!c.vtol&&(g.surface||g.entry))g.step(dt/count,{...c,vtol:true})
     else g.step(dt/count,c)
+    if(c.crewRate<1&&(!g.auto||g.warp===1))break
     pendingLift=false
     if(walking&&!g.walk){walking=false;resetInputs();c={crewRate:c.crewRate}}
    }

@@ -75,15 +75,15 @@ fn fragment(input: FSIn)->vec4f{
  var v=vec4f(-d.z*sqrt(D*S)/(rr*E),b/c,pt*c,-pt*s);
  let cap=1./(1.+sqrt(1.-aa));
  let h=hole.delta*inverseSqrt(max(j+aa,.8));
- var twist=0.;var travel=0.;var col=vec3f(0.);var transmit=1.;
+ var twist=0.;var col=vec3f(0.);var transmit=1.;
  var acc=bend(x,j,k,aa,q);var crossings=0;
- for(var i=0;i<196;i++){
+ for(var i=0;i<320;i++){
    let old=x;
    v+=acc*(.5*h);x+=v*h;
    acc=bend(x,j,k,aa,q);v+=acc*(.5*h);
    let u=.5*(old.x+x.x);
    let drag=h*a*u*(2.-a*b*u)/max(1.-2.*u+aa*u*u,.006);
-   if(old.z*x.z<=0.){
+   if(old.z*x.z<=0. && old.z!=x.z){
     let f=old.z/(old.z-x.z);
     let inv=mix(old.x,x.x,f);
     if(inv>.018 && inv<1./hole.inner){
@@ -94,13 +94,14 @@ fn fragment(input: FSIn)->vec4f{
      if(transmit<.001||crossings>=3){break;}
     }
    }
-   twist+=drag;travel+=hole.delta;
    if(x.x>=cap){break;}
    if(x.x<=0.){
-    let n=normalize(mix(old.yzw,x.yzw,old.x/(old.x-x.x)));
-    let rotated=twistVec(n.xz,twist);
+    let f=old.x/(old.x-x.x);
+    let n=normalize(mix(old.yzw,x.yzw,f));
+    let rotated=twistVec(n.xz,twist+drag*f);
     col+=distant(vec3f(rotated.x,n.y,rotated.y))*transmit;break;
    }
+   twist+=drag;
  }
  return vec4f(min(col,vec3f(16.)),1.);
 }

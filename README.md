@@ -23,8 +23,8 @@ light around the hole on its way to your eye, and clocks run slower the deeper y
   clouds and land on three worlds, among them the ocean world and the ice world.
 - Step outside the Ranger and run around with TARS. Open the hatch, walk out in the
   planet's gravity, and TARS comes along. Approach him and choose Talk to TARS.
-- Go through the wormhole to Saturn. On the far side, a telescope aboard your ship
-  gives a close view of each of the eight planets of the solar system.
+- Cross the wormhole to Saturn. View all eight planets through the telescope
+  or plot a course to one in the Ranger or Endurance.
 - Cross Gargantua's horizon. Fly in far enough and the hole will not let you leave.
 - A cockpit where every instrument works. Dials, screens, lamps and switches all read
   the live state of the ship: fuel, thrust, speed, ship and Earth clocks, tidal stretch,
@@ -119,11 +119,13 @@ If you see a key in the instructions, tap the corresponding action on screen.
 | V or double-click | Recenter the seated view |
 | F | Stand up or take the pilot seat |
 | WASD, drag, Shift | Walk, look around and run |
-| WASD in free cam | Move at 20 m/s. Hold Shift for 270 m/s. Tap Shift again quickly to raise the boost tier |
+| WASD in free cam | Start at 100 m/s. Tap Shift to cycle travel speeds or hold it for a temporary boost |
 | G, E | System map, TARS |
 | Q, X | Planet scan, contextual action |
 | M, H | Mute sound, hide instruments |
 | Esc, / | Pause, controls |
+
+In Flight settings, choose Hold or Toggle independently for W and Shift. With both set to Toggle, tap W to accelerate and tap Shift to add boost. Tap Shift again for normal thrust, or tap W again to coast. Braking and reverse clear both switches.
 
 ## Rendezvous
 
@@ -137,7 +139,7 @@ Walking and looking around leave the course active. Return to the pilot seat and
 | --- | --- |
 | Alignment | TARS turns toward the staging point and cancels existing drift. |
 | Acceleration | TARS commands W and Boost. The rear engines light and spool up to 100%. |
-| Coast | Long approaches reach the 100.8 m/s local speed limit. The HUD shows coasting and the time until braking. |
+| Coast | Long approaches reach the 100.8 m/s local speed limit. The engines cut out and the HUD shows the time until braking. This docking limit is relative to Endurance. The velocity shown in open space includes orbital motion. |
 | Flip | With 100 m between the collars, the Ranger brakes and pitches forward through 180°. The wings twist into alignment as the tail comes around. |
 | Braking burn | A short engine burn brings the Ranger to a stop with 12 m between the collars. |
 | Spin match | The Ranger matches the rotating port over five seconds before closing the gap. |
@@ -190,8 +192,8 @@ TARS checks both before departure. A faster exit from a flyby can still
 mean a longer trip and more fuel overall. The Ranger docks first, then
 Endurance takes over. Deploy the Ranger in orbit to reach the surface.
 
-During docking, transfers and scenic orbits, choose 1×, 2×, 4×, 8× or
-16× above the flight view. Press T or select Take control to fly manually at 1×.
+During docking, transfers and scenic orbits, choose 1×, 2×, 4×, 8×, 16×, 32×, 64× or
+100× above the flight view. Press T to fly manually at 1×. On touchscreens tap Take control.
 Steering or applying thrust during assisted flight makes Take control glow.
 TARS holds the course while you walk or move the camera.
 The scenic orbit circles a nearby planet or, in open space, Gargantua.
@@ -295,18 +297,25 @@ TARS can also fly back through the same throat. Manual control preserves your
 exit speed, so brake if you want to linger near Saturn. The 1 km throat radius
 comes from James, von Tunzelmann, Franklin and Thorne, Visualizing Interstellar’s
 Wormhole (https://arxiv.org/abs/1502.03809). The lens effect and crossing
-geometry are simplified. Saturn appears at an illustrative distance of 180,000 km.
+geometry are simplified. The guided crossing follows an angled path through the throat.
 
-Use G or Planet telescope on the Saturn side to see all eight planets.
-Drag to turn the globe and select Exit telescope to return to flight.
-The planets are observation only. The maps, lighting and cloud layers
-illustrate planetary features. They do not represent a live sky or ephemeris.
+Press G on the Saturn side and select a planet. Telescope follows the planet
+from your ship. The chart uses [JPL orbital elements](https://ssd.jpl.nasa.gov/planets/approx_pos.html)
+and [rotation models](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc)
+at the current UTC time. Surface imagery and clouds are illustrative.
+The display compresses distances and enlarges planets for visibility.
+
+Choose Fly to send Endurance at 2g or an undocked Ranger at 1g. The planner
+uses the current positions and includes braking. Crew sleep advances the
+flight to arrival. A new course keeps Cockpit or Chase and switches other
+camera views to Chase.
 
 ## Simulation
 
 Settings identifies the active sky renderer. Adaptive adjusts tracing to frame
-times. Economy lowers rendering resolution. Ultra increases the pixel budget,
-uses finer ray steps, 2048-pixel ship shadow maps and extra ocean reflections.
+times. Economy lowers rendering resolution. Ultra traces finer rays near Gargantua,
+uses shadow maps up to 4096 pixels and improves reflections. It uses native
+viewport pixels up to 4K, with a lower cap on constrained devices.
 The settings page shows the current drawing resolution. Device caps still apply. Switch back to Adaptive if you experience slow controls.
 On compatible hardware Tidewater
 runs the WebGPU sky passes, including numerical Kerr photon tracing, temporal

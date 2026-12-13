@@ -1,4 +1,4 @@
-import {portDrive,speedLimit,fuelPerDeltaV,hotelLoad,turnRate,turnAccel,brakeRate} from './rendezvous'
+import {portDrive,speedLimit,fuelPerDeltaV,spoolRate,turnRate,turnAccel,brakeRate} from './rendezvous'
 import {V,clamp} from './render'
 import {Euler,Quaternion} from 'three'
 const fine=.08
@@ -60,10 +60,17 @@ export function actuate(g,dt,c,near){
  const power=g.engine==='ready'&&(g.carrier?g.endFuel:g.fuel)>0&&!brake
  const port=g.sections?.R2?.integrity??100,starboard=g.sections?.R3?.integrity??100
  const rating=g.carrier?1:(port+starboard)/200
- const request=power?clamp(c.drive||0,-1,1)*rating:0
+ let request=power?clamp(c.drive||0,-1,1)*rating:0
+ // At the local speed limit a held forward input needs no more fuel.
+ // Counterthrust remains available, as do the lateral translation jets.
+ if(near&&!g.auto&&request&&g.vel.length()>=speedLimit-1e-10&&
+    V(0,0,-Math.sign(request)).applyQuaternion(g.q).dot(g.vel)>0)request=0
  if(port!==starboard&&!g.carrier)g.omega.y+=dt*request*(starboard-port)*.0008
- g.previousDrive=g.thrust;g.commandDrive=request;g.precision=!!precision
- g.thrust=precision?0:g.thrust+(request-g.thrust)*(1-Math.exp(-dt*(near?6:2.6)))
+ // Shut the valve on release in vacuum. Preserve the scheduled spool-down
+ // on braking pulses, and the continuous throttle response during entry.
+ const cut=!power||!request&&(g.auto?.coast||!g.auto?.legs&&!g.entry)
+ g.previousDrive=cut?0:g.thrust;g.commandDrive=request;g.precision=!!precision
+ g.thrust=precision||cut?0:g.thrust+(request-g.thrust)*(1-Math.exp(-dt*(near?spoolRate:2.6)))
  g.translation.set(power?c.strafe||0:0,power?c.lift||0:0,precision?-request:-g.thrust)
  if(Math.abs(g.thrust)<1e-6)g.thrust=0
 }
@@ -74,7 +81,7 @@ export function portMotion(g,dt,c,scale){
  if(!precision){
   // Exact impulse and first moment of the shared 6/s throttle response.
   // This keeps stopping distance independent of frame rate and time warp.
-  const k=6,power=portDrive(scale,boost)
+  const k=spoolRate,power=portDrive(scale,boost)
   const change=g.previousDrive-g.commandDrive,tau=-Math.expm1(-k*dt)/k
   accel.z=-power*(g.commandDrive+change*tau/dt)
   correction=-power*change*((dt-tau)/k-.5*dt*tau)
@@ -91,7 +98,17 @@ export function portMotion(g,dt,c,scale){
  }
  if(correction)g.pos.addScaledVector(V(0,0,1).applyQuaternion(g.q),correction/scale)
  g.pos.addScaledVector(g.vel,dt).addScaledVector(accel,.5*dt*dt/scale)
- g.vel.addScaledVector(accel,dt/scale).clampLength(0,speedLimit)
+ if(accel.lengthSq()){
+  const limit=Math.max(speedLimit,g.vel.length())
+  g.vel.addScaledVector(accel,dt/scale)
+  if(g.vel.lengthSq()>limit*limit)g.vel.setLength(limit)
+  g.fuel=Math.max(0,g.fuel-dt*accel.length()*fuelPerDeltaV)
+  // The frame reaching cruise contains the last impulse. Its final state,
+  // including a save taken on this exact boundary, already has closed valves.
+  const cruise=g.auto?.drive===1?g.auto.cruise?.peak/scale:speedLimit
+  if(g.thrust&&g.vel.length()>=cruise-1e-10&&g.vel.dot(accel)>0){
+   g.thrust=0;g.translation.z=0
+  }
+ }
  if(brake&&g.vel.length()<.00012)g.vel.set(0,0,0)
- g.fuel=Math.max(0,g.fuel-dt*(accel.length()*fuelPerDeltaV+hotelLoad))
 }
