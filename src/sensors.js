@@ -19,6 +19,8 @@ export function sensors(g){
  const {main,jets}=propulsion(g)
  return {crew,hatch,state,outside:crew==='Outside',hazard,controls:g.assisting?'TARS':s?.hold!=null?'Altitude hold':'Manual',fuel:g.carrier?g.endFuel:g.fuel,engine:ground?.flood&&ground.flood!=='ready'?ground.flood:g.engine,main,rcs:jets,lift:g.liftPower,gear:g.gearTravel<=0?'Up':g.gearTravel>=1?'Down':'Moving',sink:riding?-ground.heaveRate:s?.sink,altitude:riding?ground.heave:s?.alt??s?.h,water:ground?.water,pressure:ground?.charge}
 }
+// Lines TARS volunteers on his own; chatter.js decides when.
+export const AMBIENT=['idle','walkby','engineup','enginedown','boost','boostoff','boostfuel','turn','leave','faster','slower','near','aligned','spinok','soft','deep','isco','noreturn','recover','cruise']
 export function reportable(g,k){
  if(g.eva)return false
  const s=g.surface
@@ -28,7 +30,7 @@ export function reportable(g,k){
  if(k==='hotentry')return !!(s?.unsafe||g.entry?.band?.warning===k)
  if(['lowentry','steep','shallow'].includes(k))return g.entry?.band?.warning===k
  if(k==='icepath')return s?.id===3&&s.phase==='down'
- if(['fast','align','spin','fail','fuel','empty','stress','fall','warn'].includes(k))return true
+ if(['fast','align','spin','fail','fuel','empty','stress','fall','warn','dock','undock',...AMBIENT].includes(k))return true
  if(k==='wet'||k==='ground')return !!s?.guided&&!s.out&&s.phase==='landed'&&s.t-s.touch<4
  return g.assisting
 }

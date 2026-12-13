@@ -48,6 +48,8 @@ function migrate(g,v){
 // Flight is pure simulation state. Keep GPU resources, audio, DOM and input
 // devices outside the snapshot. Three.js objects require their prototypes back.
 function pack(k,v){
+ // TARS chatter state is runtime only.
+ if(k==='chat')return undefined
  const obj=this[k]
  if(obj?.isVector3)return {v3:obj.toArray()}
  if(obj?.isQuaternion)return {quat:obj.toArray()}
@@ -85,7 +87,7 @@ export function logbook(g,prefs={}){
   if(v?.version===2){
    const f=v.flight
    if(!f.pos?.isVector3||!f.q?.isQuaternion||!Number.isFinite(f.t)||!f.vel?.isVector3)throw Error('Invalid flight')
-   for(const [k,val] of Object.entries(f))if(!(k in Object.getPrototypeOf(g))&&k!=='say')g[k]=val
+   for(const [k,val] of Object.entries(f))if(!(k in Object.getPrototypeOf(g))&&k!=='say'&&k!=='chat')g[k]=val
    if(g.surface?.entry)g.surface.local=g.surface.entry
    if(v.prefs?.panel==='damage'&&!g.damage.length)v.prefs.panel=''
    // Saves from the earlier contact-only build had no section map.
