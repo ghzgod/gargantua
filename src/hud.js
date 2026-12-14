@@ -457,9 +457,14 @@ export function updateHud(g,camera,sound){
  if(g.assisting&&!g.seal&&!g.eva&&!g.dead&&!s?.impact&&!a.includes('data-do="autopilot"'))a+=ap()
  if(g.fall)a=''
  if(g.walk&&!g.eva&&!g.fall&&!g.dead&&!g.seatMove&&!g.surface?.impact){
-  if(seat)a+='<button id="seatPrompt" data-do="stand" aria-keyshortcuts="F">Sit in pilot seat '+key('F')+'</button>'
+  if(seat&&!g.ladderMove)a+='<button id="seatPrompt" data-do="stand" aria-keyshortcuts="F">Sit in pilot seat '+key('F')+'</button>'
   if((g.surface?.out||g.view===1)&&withinReach(g))
    a+='<button id="talkPrompt" data-do="tars" aria-keyshortcuts="E">Talk to TARS '+key('E')+'</button>'
+  const ladder=g.ladderDirection
+  if(ladder||g.ladderMove){
+   const action=g.ladderMove?'Stop climbing':ladder>0?'Descend to Command':'Climb to hub'
+   a+='<button data-do="ladder" aria-keyshortcuts="L">'+action+' '+key('L')+'</button>'
+  }
  }
  document.body.classList.toggle('walking',g.walk)
  if(a!==old){

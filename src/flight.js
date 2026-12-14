@@ -152,7 +152,7 @@ export class Flight{
   }
  }
  reset(){
-  this.boosting=false;this.departure=null;this.freeSpeed=0;this.cameraRate=0;this.fastCamera=false
+  this.ladderMove=null;this.boosting=false;this.departure=null;this.freeSpeed=0;this.cameraRate=0;this.fastCamera=false
   this.liftJet=null
   Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,solarFrame:null,solarBody:-1,gateZone:false,scope:-1,precision:false,liftAxis:null,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),tanks:{ranger:100,endurance:100},warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
   this.tars=atPost()
@@ -201,7 +201,7 @@ export class Flight{
  }
  message(text,n=3){this.notification=text;this.until=this.t+n}
  warn(id){if(!this.seen[id]){this.say(id);this.seen[id]=true}}
- resumeSeat(){this.inRanger=true;this.seatMove=null;this.aboardWalk=this.walk=false;this.pitch=this.yaw=0;this.walkPos.set(...rangerEye)}
+ resumeSeat(){this.ladderMove=null;this.inRanger=true;this.seatMove=null;this.aboardWalk=this.walk=false;this.pitch=this.yaw=0;this.walkPos.set(...rangerEye)}
  viewAs(i){
   if(this.fall&&(this.carrier||i>2))return
   this.freeSpeed=0;this.fastCamera=false
@@ -225,6 +225,7 @@ export class Flight{
  velocityHold(){this.stopAuto(true);this.vel.set(0,0,0);this.thrust=0}
  teleport(i){
   if(!this.carrier||this.fall)return
+  this.ladderMove=null
   this.inRanger=false;this.aboardWalk=this.walk=true;this.view=1;this.yaw=0;this.pitch=-.042;this.deck=i
   if(i===12){this.zone='float';this.walkPos.set(0,0,1);return}
   // Rooms face forward (-Z); in Command, stand under the spoke behind the chairs.
@@ -232,6 +233,7 @@ export class Flight{
  }
  helm(){
   if(!this.carrier||this.fall)return
+  this.ladderMove=null
   this.inRanger=false;this.aboardWalk=this.walk=false;this.view=1;this.pitch=this.yaw=0
   this.zone='ring';this.walkPos.set(...commandEye)
  }
@@ -338,12 +340,62 @@ export class Flight{
    }
   }
  }
+ get ladderDirection(){
+  if(!this.linked||!this.walk||this.inRanger||this.seatMove||this.dead||this.fall)return 0
+  const p=this.walkPos
+  if(this.zone==='ring')return this.deck===0&&p.z>=.4&&Math.abs(p.y)<2.4?-1:0
+  if(p.z>hub.front)return 0
+  return this.deck===13&&this.pitch>0?-1:1
+ }
+ ladderClear(down){
+  if(!this.vented(13)&&!this.vented(down?0:12))return true
+  this.message('Pressure loss · Ladder hatch closed',2)
+  return false
+ }
+ useLadder(){
+  if(this.ladderMove){this.ladderMove=null;return}
+  const direction=this.ladderDirection
+  if(!direction)return
+  const down=direction>0
+  if(!this.ladderClear(down))return
+  // Come back from the lockers to the hatch before descending. In the
+  // shaft itself, center on the rungs at the current height.
+  const p=this.walkPos
+  const x=this.zone==='ring'?spokeEnd:p.x>hub.radius?p.x:0
+  this.ladderMove={down,target:V(x,0,spokeZ),stage:'align'}
+ }
+ moveLadder(dt){
+  const m=this.ladderMove,p=this.walkPos
+  if(!this.ladderClear(m.down)){this.ladderMove=null;return}
+  const distance=p.distanceTo(m.target)
+  const step=dt*(m.stage==='shaft'?4.8:2.6)
+  const turn=Math.min(1,dt*6)
+  // Level out facing the ring corridor on descent and the Ranger on return.
+  const shaft=T.MathUtils.smoothstep(m.down?spokeEnd-p.x:p.x,0,5)
+  const heading=m.down?(shaft-1)*Math.PI/2:Math.PI
+  const angle=heading-this.yaw
+  this.yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*turn
+  this.pitch+=(shaft*(m.down?-1.42:1.42)-this.pitch)*turn
+  if(distance>step){p.lerp(m.target,step/distance);return}
+  p.copy(m.target)
+  if(m.stage==='align'){
+   this.zone='float';m.stage='shaft';m.target.x=m.down?spokeEnd:0
+  }else if(m.stage==='shaft'&&m.down){
+   // Step past the ladder into the clear aisle between the two side doors.
+   this.zone='ring';m.stage='aisle';m.target.z=.55
+  }else{
+   this.zone=m.down?'ring':'float'
+   this.ladderMove=null
+   this.yaw=heading;this.pitch=0
+  }
+ }
  // On the Endurance the eye is in station coordinates. The ring walks in its unrolled plan with
  // spin gravity toward the hull; the hub and spoke are zero g, and the spoke's ladder climbs
  // toward wherever the crew member looks.
  walkStation(v,dt,{drive=0,side=0,boost=false}){
   const p=this.walkPos
-  if(this.zone==='ring'){
+  if(this.ladderMove)this.moveLadder(dt)
+  else if(this.zone==='ring'){
    const plan=toPlan(p),q=V(plan.u,0,plan.w),k=dt*(boost?5.8:2.55)/Math.max(1,v.length()),from=roomAt(plan)
    if(this.deckMove)this.deckMove(q,k*v.x,k*v.z);else q.addScaledVector(v,k)
    if(q.x>=11.5*pitch)q.x-=12*pitch;else if(q.x<-.5*pitch)q.x+=12*pitch
@@ -351,12 +403,7 @@ export class Flight{
    if(to>=0&&to!==from&&this.vented(to))this.message(rooms[to]+' open to vacuum · Pressure door shut',2)
    else toStation(q.x,eyeHeight,q.z,p)
    const ladder=Math.hypot(q.x,q.z-spokeZ)<.62
-   if(ladder&&!this.ladderHint)this.message('Spoke ladder · Look up and walk forward to climb to the hub',4)
-   this.ladderHint=ladder
-   if(ladder&&this.pitch>.45&&drive>0){
-    if(this.vented(13)||this.vented(12))this.message('Spoke open to vacuum · Hatch stays shut',2)
-    else this.zone='float'
-   }
+   if(ladder&&this.pitch>.45&&drive>0&&this.ladderClear(false))this.zone='float'
   }else{
    const frame=frameAt(p,'float'),look=V(side,0,-drive).applyQuaternion(euler(this.pitch,this.yaw,0)).applyQuaternion(frame)
    const view=V(0,0,-1).applyQuaternion(euler(this.pitch,this.yaw,0)).applyQuaternion(frame)
@@ -369,7 +416,7 @@ export class Flight{
    view.applyQuaternion(frameAt(p,'float').invert())
    if(Math.hypot(view.x,view.z)>1e-4)this.yaw=Math.atan2(-view.x,-view.z)
    this.pitch=clamp(Math.asin(clamp(view.y,-1,1)),-1.55,1.55)
-   if(p.x>=spokeEnd-.005&&look.x>0){this.zone='ring';this.ladderHint=true}
+   if(p.x>=spokeEnd-.005&&look.x>0&&this.ladderClear(true))this.zone='ring'
    if(p.z>=receiver){this.crossPort();return}
   }
   this.deck=this.zone==='ring'?roomAt(toPlan(p)):p.x>hub.radius+.3?13:12
@@ -810,13 +857,14 @@ export class Flight{
   const target=Q().setFromUnitVectors(nose,dir).multiply(this.q)
   this.q.slerp(target,1-Math.exp(-dt*strength))
  }
+ get walkTilt(){return !this.inRanger&&this.zone==='float'?1.55:1.28}
  // Evaluate cabin input before all flight modes, including the capture
  // interlock and local terrain. The crew clock stays at walking speed in warp.
  cabinStep(dt,c){
   const {x=0,y=0,drive=0,side=0}=c
   if(!this.walk)return
   // Weightless, the crew can look straight along the spoke.
-  const tilt=!this.inRanger&&this.zone==='float'?1.55:1.28
+  const tilt=this.walkTilt
   this.yaw+=y*dt*1.5;this.pitch=clamp(this.pitch+x*dt*1.5,-tilt,tilt)
   const v=V(side,0,-drive).applyQuaternion(euler(0,this.yaw,0))
   if(this.seatMove)this.moveSeat(dt)
