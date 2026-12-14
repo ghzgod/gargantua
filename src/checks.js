@@ -850,6 +850,38 @@ import {burnCost} from './transfers'
  console.log('Station Chase, crew transfer, seat interlock and powered Ranger release passed.')
 }
 
+// A requested return holds at stand-off. A direct Auto Dock request
+// and a transfer with docking already agreed stay fully automatic.
+{
+ for(const choice of ['manual','accept','timeout']){
+  const reports=[],h=new Flight(id=>reports.push(id))
+  h.go(1,'return');h.warp=500
+  h.sleep(5000)
+  assert.equal(h.dockCountdown,10)
+  assert.equal(h.warp,1)
+  assert(reportable(h,'dockCountdown')&&h.auto.spinLocked)
+  h.sleep(5000);assert.equal(h.dockCountdown,10)
+  for(let i=0;i<599;i++)h.step(1/60,{...idle,drive:1,y:1})
+  assert(h.dockCountdown>0&&!h.docked&&!h.seal)
+  assert(Math.abs(h.range-contactRange-12)<.01&&Math.abs(h.closing)<.01)
+  assert.deepEqual(reports.filter(k=>k==='dockCountdown'),['dockCountdown'])
+  if(choice==='manual'){
+   h.viewAs(3);h.interrupt()
+   assert(!h.assisting&&!h.interrupted&&h.view===2&&h.warp===1)
+   for(let i=0;i<60;i++)h.step(1/60,{...idle,drive:-1,precision:true})
+   assert(h.closing>0&&!h.docked&&!h.seal)
+  }else{
+   if(choice==='accept')h.acceptDock()
+   else h.step(1/60,idle)
+   assert.equal(h.warp,500)
+   assert(!h.dockCountdown&&h.assisting)
+   h.sleep(5000);assert(h.docked)
+  }
+  assert(!reportable(h,'dockCountdown'))
+ }
+ console.log('Return to Endurance, ten-second hold, manual control, immediate and timed capture passed.')
+}
+
 // Regressions for the pilot, clocks, manual crossing and pressure model.
 {
  g.reset();g.viewAs(1);g.go(2);const plan=g.auto
@@ -1170,7 +1202,8 @@ import {timeFactors} from './flight'
  h.sleep(20);h.interrupt();h.resume();assert.equal(h.auto.destination,3)
  h.sleep();assert(h.fuel<initial&&h.endFuel===held&&h.solarBody===3)
  h.go(1);assert.equal(h.auto.destination,9);h.sleep()
- assert(h.auto.legs);h.sleep(h.auto.duration+.1);assert(h.docked)
+ assert(h.auto.legs);h.sleep(h.auto.duration+.1);assert.equal(h.dockCountdown,10)
+ h.acceptDock();h.sleep(5000);assert(h.docked)
  h.transit();if(h.auto.curve)h.sleep()
  for(let j=0;j<125*24&&h.auto;j++)h.step(1/24,{})
  assert(!h.sol&&!h.auto)

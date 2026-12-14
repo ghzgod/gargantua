@@ -129,9 +129,12 @@ In Flight settings, choose Hold or Toggle independently for W and Shift. With bo
 
 ## Rendezvous
 
-Press E and choose Fly to Endurance and dock, or use G, Endurance, Auto dock.
-Docking takes about 72 seconds from the default start through pressure equalization at 1×.
-Open the time control to choose a speed. At 16× the same maneuver takes about 4.5 seconds.
+Press E or select Endurance on the system map (G) and choose Return to Endurance.
+TARS matches the station's spin and holds about 12 meters from the port.
+The Auto Dock prompt gives you ten seconds at 1×, even during fast-forward.
+Choose Yes (Y) to start docking immediately or wait for the timer to expire.
+Choose No (N) or Take control (T) to dock manually. Automatic docking
+resumes your previous time speed.
 Use 1× to watch the initial burn. Press F or tap Leave seat while TARS flies.
 Walking and looking around leave the course active. Return to the pilot seat and use F to sit.
 

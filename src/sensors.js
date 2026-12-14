@@ -26,6 +26,7 @@ export function reportable(g,k){
  const s=g.surface
  if(['stay','exit','down','sample','seal','idle','walkby','boost','boostoff','turn','cruise'].includes(k))return false
  if(k==='seatFirst')return g.linked&&!g.rangerSeated
+ if(k==='dockCountdown')return g.dockCountdown>0
  if(k==='backnow'||k==='dustwarn')return crewLocation(g)==='Outside'&&s?.left<50
  if(k==='wave'||k==='missed')return s&&!s.impact&&s.h<45&&s.left<50
  if(k==='hotentry')return !!(s?.unsafe||g.entry?.band?.warning===k)
