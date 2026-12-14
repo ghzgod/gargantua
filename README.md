@@ -165,7 +165,9 @@ After docking, press F to stand. Hold W through the Ranger aisle and
 the hub. You follow the ladder down to Command automatically. Keep
 walking to explore the ring or press F at the pilot station to take the helm.
 Press L to stop or resume climbing. To return, press L by the ladder
-behind the Command seat and walk back into the Ranger to undock.
+behind the Command seat and walk back into the Ranger, or select
+Teleport to Ranger (U) to stand beside its pilot seat. Press F to sit,
+then select Undock Ranger (U).
 The aft adapter sits on the loading hatch. The ramp folds down on the
 surface and clears the passage after docking. The floor hatch is circular.
 Press 8 outside or look down while walking aft to see its two faces.
@@ -176,8 +178,12 @@ Talk to TARS prompt appears. Press E to talk. Farther away, he comes to you when
 Reloading restores your position and viewing direction aboard ship.
 
 The Ranger is attached ahead of the hub, with its aft hatch facing the ring.
-The ring and Ranger exhausts point in the same direction. 2 shows a rear
-quarter view. Use arrows to aim and A/D to trim the spin. The end of each
+The ring and Ranger exhausts point in the same direction. Press 2 for
+Chase. While docked, Chase follows Endurance from behind and seated
+flight controls steer Endurance. On release, Chase faces the Ranger
+head-on. Apply forward thrust with W. Once the Ranger clears the port
+by 42 meters, Chase swings behind it over three seconds.
+Use arrows to aim and A/D to trim the spin. The end of each
 roll input returns the spin rate to its nominal value. The chase camera
 follows pitch and yaw while leaving axial spin visible. Free camera controls
 move the camera alone. Use C to return to a piloting view.

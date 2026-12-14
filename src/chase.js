@@ -1,4 +1,32 @@
 import {Euler,MathUtils,Quaternion,Vector3} from 'three'
+import {aft} from './flight'
+
+// Track changes in the thrust axis without inheriting the ring's spin.
+export function followEndurance(camera,g,center,chase,tracking,scale,touch,height,focal){
+ const axis=g.carrier?g.q:g.mount.clone().multiply(aft)
+ if(!tracking)chase.copy(axis)
+ const old=new Vector3(0,0,-1).applyQuaternion(chase)
+ const now=new Vector3(0,0,-1).applyQuaternion(axis)
+ chase.premultiply(new Quaternion().setFromUnitVectors(old,now)).normalize()
+ camera.quaternion.copy(chase)
+ if(g.fall)camera.quaternion.multiply(new Quaternion().setFromEuler(new Euler(-.08*g.fall,.081*g.fall,0,'YXZ')))
+ let distance=(106+g.fall*6)*scale,tilt=0
+ if(touch){
+  const compact=height<=550,room=height-(compact?164:470)
+  distance=Math.max(distance,70*focal/Math.max(110,room))
+  tilt=Math.atan2(10*scale,distance)+Math.atan((compact?26:78)/focal)
+ }
+ camera.position.set(0,10*scale,distance).applyQuaternion(camera.quaternion).add(center)
+ return tilt
+}
+
+export function followRelease(camera,g,center,scale,y){
+ const u=MathUtils.smootherstep(g.departure.orbit,0,1)
+ camera.quaternion.copy(g.q)
+ camera.rotateY(Math.PI*(1-u))
+ camera.position.set(0,y*scale*u,MathUtils.lerp(26*scale,31.2,u)).applyQuaternion(camera.quaternion).add(center)
+ return u
+}
 
 // Keep the drag separate from steering and the saved free camera. Apply the
 // offset to each new chase frame so the return follows the moving craft.

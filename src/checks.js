@@ -197,7 +197,8 @@ g.reset();g.go(1);const dockTime=g.auto.duration
 console.log('Real-time rendezvous, final closing speed and capture passed in',Math.round(dockTime),'seconds.')
 import {deck} from './endurance'
 import {pitch as bay,toPlan,toStation,eyeHeight,hub,spokeZ,windowRooms,frameAt} from './layout'
-import {Scene} from 'three'
+import {Scene,PerspectiveCamera} from 'three'
+import {followEndurance,followRelease} from './chase'
 // Exercise the actual pre-batch wall, furniture and tunnel geometry in Node.
 // Only the text labels and screen textures are omitted.
 globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})}
@@ -797,6 +798,56 @@ import {burnCost} from './transfers'
  console.log('Build ordering, update flight and camera restore, normal cruise catch-up passed.')
  Date.now=now;delete globalThis.window;delete globalThis.localStorage
  console.log('Saved throttle, rendezvous reload, older schedule migration and departure passed.')
+}
+
+{
+ const messages=[],h=new Flight(id=>messages.push(id))
+ const advance=(ticks,drive=0)=>{for(let i=0;i<ticks;i++)h.step(1/60,{...idle,drive})}
+ h.go(1);h.sleep(5000);advance(125);assert(h.docked)
+ h.viewAs(2)
+ const cam=new PerspectiveCamera(),frame=cam.quaternion.clone(),center=V(3,-2,10)
+ const stationView=tracking=>followEndurance(cam,h,center,frame,tracking,1,false,800,600)
+ stationView(false)
+ const behind=cam.position.clone()
+ assert(behind.clone().sub(center).dot(h.dockAxis)<-100)
+ advance(180);stationView(true)
+ assert(cam.position.distanceTo(behind)<1e-6)
+ h.seatChange(false);advance(100);advance(390,1)
+ assert(h.walk&&!h.inRanger&&h.docked)
+ h.go(1);assert(h.docked&&!h.auto)
+ h.teleportToRanger()
+ assert(h.docked&&h.walk&&atPilotSeat(h)&&!h.rangerSeated)
+ h.viewAs(2);h.undock()
+ assert(h.linked&&messages.at(-1)==='seatFirst'&&reportable(h,'seatFirst'))
+ h.viewAs(1);h.seatChange(true);h.undock();assert(h.linked)
+ advance(100);assert(h.rangerSeated&&!reportable(h,'seatFirst'))
+ h.viewAs(2);advance(20,1);stationView(true)
+ assert(h.carrier&&h.thrust>0&&cam.position.distanceTo(behind)<1e-6)
+ h.helm()
+ const velocity=h.vel.clone()
+ h.teleportToRanger();assert(h.carrier&&h.walk&&h.inRanger&&h.vel.equals(velocity))
+ h.seatChange(true);advance(100);h.viewAs(2);h.undock()
+ assert(!h.linked&&h.view===2&&h.departure.orbit===0)
+ advance(120);assert(!h.departure.powered)
+ const relative=()=>{
+  followRelease(cam,h,center,1,5.57)
+  return cam.position.clone().sub(center).applyQuaternion(h.q.clone().invert())
+ }
+ assert(relative().distanceTo(V(0,0,-26))<1e-6)
+ advance(60,1)
+ assert(h.departure.powered&&h.departure.orbit===0)
+ for(let i=0;i<900&&h.departure.orbit===0;i++)advance(1,1)
+ assert(h.range-contactRange>=42&&h.departure.orbit>0)
+ advance(89);assert(Math.abs(relative().x)>26)
+ advance(92);assert(!h.departure)
+ for(const view of [1,3]){
+  h.reset();h.go(1);h.sleep(5000);h.viewAs(view);h.undock()
+  assert.equal(h.view,view===1?1:2)
+  advance(1600)
+  assert(h.range-contactRange>42&&!h.departure.powered&&h.departure.orbit===0)
+  h.viewAs(2);advance(3,1);assert(h.departure.orbit>0)
+ }
+ console.log('Station Chase, crew transfer, seat interlock and powered Ranger release passed.')
 }
 
 // Regressions for the pilot, clocks, manual crossing and pressure model.

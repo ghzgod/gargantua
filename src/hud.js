@@ -19,6 +19,7 @@ export function sectionName(id){
  return id[0]==='E'?(rooms[i]||'Access spine'):['Ranger cabin','Aft lock','Port engine','Starboard engine','Port wing','Starboard wing'][i]
 }
 export const $=s=>document.getElementById(s)
+export const rangerLabel=g=>g.inRanger?'Undock Ranger':'Teleport to Ranger'
 export const key=k=>'<kbd>'+k+'</kbd>'
 export const btn=(act,body,title='',klass='')=>`<button class="${klass}" data-do="${act}"${title?` title="${title}" aria-label="${title}"`:''}>${body}</button>`
 const tool=(a,i,t)=>btn(a,icon(i,20),t,'tool')
@@ -193,7 +194,7 @@ export function updateHud(g,camera,sound){
   put('speedUnit',relative&&!g.fall?'m/s':'km/s')
   put('speed',g.fall?'299,792':relative?(g.docked?0:g.vel.length()*U).toFixed(2):g.auto?.curve&&g.speed<10?g.speed.toFixed(3):Math.round(g.speed).toLocaleString('en-US'))
  }
- put('fuel',g.realisticFuel?Math.ceil(g.carrier?g.endFuel:g.fuel):'∞')
+ put('fuel',g.realisticFuel?Math.ceil(g.carrier||g.dockedChase?g.endFuel:g.fuel):'∞')
  put('fuelUnit',g.realisticFuel?'%':'')
  const {rcs,activity,label,percent}=propulsion(g)
  const drifting=g.auto?.legs&&activity<.0005&&g.vel.length()*U>.02
@@ -201,7 +202,10 @@ export function updateHud(g,camera,sound){
  put('propulsionLabel',free&&g.carrier&&liveLabel==='Thrust'?'Endurance':liveLabel)
  put('thrust',liveLabel==='Lift'?Math.round(100*g.liftPower)+'%':percent)
  $('burn').style.width=(liveLabel==='Lift'?g.liftPower:activity)*100+'%'
- put('shiptime',secs(g.local));put('earth',earthTime(g.far));put('dilation',(g.rate>=100?Math.round(g.rate).toLocaleString('en-US'):g.rate.toFixed(3))+'×')
+ put('shiptime',secs(g.local))
+ const elapsed=earthTime(g.far)
+ put('earth',elapsed);$('earth').classList.toggle('longTime',elapsed.length>10)
+ put('dilation',(g.rate>=100?Math.round(g.rate).toLocaleString('en-US'):g.rate.toFixed(3))+'×')
  put('localHour',localHour(g.rate))
  $('meters').classList.toggle('planetTime',!!(g.entry||g.surface))
  put('status',g.fall?'Signal fading':g.docked?'Docked':g.walk?'Cabin':g.view===3?'Free camera':g.auto?'Autopilot':g.vel.length()>.0001?'In flight':'Stable orbit')
@@ -230,12 +234,10 @@ export function updateHud(g,camera,sound){
  if(g.auto)a=ap()
  else if(g.canBail)a=btn('bail','Bail out')
  else if(g.walk&&!g.linked)a=''
- else if(g.docked&&g.inRanger&&!g.aboardWalk)a=btn('undock','Undock Ranger '+key('U'))
  else if(st&&!g.sol&&!g.scans.includes(st))a=btn('scan',g.scan?'Scanning '+Math.floor(g.scan/3*100)+'%':'Scan '+destinations[st][0]+' '+key(st===5?'X':'Q'))
  else if(st===5)a=btn('transit',(g.sol?'Return through passage':'Travel to Saturn')+' '+key('X'))
  else if(g.view===1&&!g.linked&&!g.entry&&!assistedSeat)a=btn('stand','Leave seat '+key('F'))
  if(g.linked){
-  if(!g.auto&&!a.includes('data-do="undock"'))a+=btn('undock','Undock Ranger '+key('U'))
   if(g.view===1){
    put('status',g.walk?'On foot':g.auto?'Autopilot':'Docked')
    put('name',g.inRanger?'Ranger':'Endurance')
@@ -414,7 +416,7 @@ export function updateHud(g,camera,sound){
  if(!offer.hidden){
   const seated=g.inRanger&&!g.aboardWalk
   put('arrivalPlace','In orbit · '+destinations[st][0])
-  put('entryQuestion',seated?'Undock the Ranger and enter the atmosphere?':g.inRanger?'Sit in the Ranger pilot seat to descend.':g.walk?'Walk through the hub to the Ranger pilot seat.':'Leave the helm and walk to the Ranger to descend.')
+  put('entryQuestion',seated?'Undock the Ranger and enter the atmosphere?':g.inRanger?'Sit in the Ranger pilot seat to descend.':'Select Teleport to Ranger, then sit in the pilot seat.')
   offer.classList.toggle('away',!seated)
  }
  if(g.aboardWalk&&g.view===1){
@@ -433,12 +435,11 @@ export function updateHud(g,camera,sound){
   a='<div class="guidance">'+(g.auto?'TARS · '+g.auto.stage:'Wormhole · '+d+' to surface')+'<br>'+(g.auto?d+' · ':'')+(g.vel.length()*U).toFixed(1)+' m/s</div>'
    +(g.auto?ap():btn('transit',(g.sol?'TARS · Fly back':'TARS · Fly through')+' '+key('X')))
   if(!g.sol&&!g.auto&&!g.scans.includes(5))a+=btn('scan',g.scan?'Scanning '+Math.floor(g.scan/3*100)+'%':'Scan wormhole '+key('Q'))
-  if(g.carrier&&!g.auto)a+=btn('undock','Undock Ranger '+key('U'))
   if(!g.auto&&g.view===1&&!g.aboardWalk)a+=btn('stand','Leave seat '+key('F'))
  }
  if(g.sol&&!g.auto&&!g.walk&&!g.docked&&!g.seal&&(g.solarBody>=0||g.arrival!==5)){
   put('name',solarNames[g.solarBody]||'Solar System');put('class',g.carrier?'Endurance':'Ranger')
-  if(g.carrier)a=btn('undock','Undock Ranger '+key('U'))
+  if(g.carrier)a=''
  }
  if(g.sol&&g.scope>=0){
   put('name',solarNames[g.scope]);put('class','Telescope · '+new Date().toISOString().slice(11,19)+' UTC')
@@ -466,6 +467,8 @@ export function updateHud(g,camera,sound){
    a+='<button data-do="ladder" aria-keyshortcuts="L">'+action+' '+key('L')+'</button>'
   }
  }
+ if(g.linked&&!g.fall&&!g.dead&&!g.eva)
+  a+=btn(g.inRanger?'undock':'toRanger',rangerLabel(g)+' '+key('U'),rangerLabel(g),'rangerAction')
  document.body.classList.toggle('walking',g.walk)
  if(a!==old){
   // Live telemetry can change between pointerdown and click. Keep the
