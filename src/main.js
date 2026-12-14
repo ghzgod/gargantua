@@ -106,8 +106,8 @@ function main(){
   if(locked()){e.preventDefault();e.stopPropagation();cueTakeControl()}
  },true)
  let pressed=k=>Number(keys.has(k)||pad.down(k))
- function resetInputs(){options.clearDrive();shiftTap=null;look.release();pad.reset();lastSpace=-Infinity;pendingLift=false;keys.clear();pointers.clear();dx=dy=pinch=0;document.querySelectorAll('.held').forEach(el=>el.classList.remove('held'))}
- let lastSpace=-Infinity,previousHold=false,pendingLift=false,shiftTap=null
+ function resetInputs(){options.clearDrive();shiftTap=null;look.release();pad.reset();lastSpace=-Infinity;pendingLift=pendingJump=false;keys.clear();pointers.clear();dx=dy=pinch=0;document.querySelectorAll('.held').forEach(el=>el.classList.remove('held'))}
+ let lastSpace=-Infinity,previousHold=false,pendingLift=false,pendingJump=false,shiftTap=null
  function tapLift(){
   if(!g.surface&&!g.entry)return false
   const now=performance.now()
@@ -165,6 +165,7 @@ function main(){
   if(e.repeat)return
   if(e.code.startsWith('Shift')&&g.freeCamera&&!ui.state.panel)shiftTap={code:e.code,at:e.timeStamp}
   if(dispatch(e.code))return
+  if(e.code==='Space'&&g.walk&&!g.inRanger&&!ui.state.panel)pendingJump=true
   if(!ui.state.panel&&!toggleDrive(e.code))keys.add(e.code)
  })
  addEventListener('keyup',e=>{
@@ -281,7 +282,7 @@ function main(){
   }
   dx=dy=0
   const localLift=(g.surface&&!g.surface.out||g.entry||g.liftAxis)&&!g.walk&&!g.aboardWalk
-  return {vtol:!!localLift&&!!pressed('Space'),precision:pressed('KeyZ')||axes?.precision,strafe:clamp(pressed('KeyK')-pressed('KeyJ')+(axes?.strafe||0),-1,1),lift:clamp(pressed('KeyU')-pressed('KeyN')+(axes?.lift||0),-1,1),x:clamp(x,-1,1)*steer,y:clamp(y,-1,1)*steer,z:g.view===3?0:-side,drive,boost:boosted||pressed('ShiftLeft')||pressed('ShiftRight'),brake:localLift?pressed('KeyB'):pressed('Space'),side}
+  return {vtol:!!localLift&&!!pressed('Space'),precision:pressed('KeyZ')||axes?.precision,strafe:clamp(pressed('KeyK')-pressed('KeyJ')+(axes?.strafe||0),-1,1),lift:clamp(pressed('KeyU')-pressed('KeyN')+(axes?.lift||0),-1,1),x:clamp(x,-1,1)*steer,y:clamp(y,-1,1)*steer,z:g.view===3?0:-side,drive,boost:boosted||pressed('ShiftLeft')||pressed('ShiftRight'),brake:localLift?pressed('KeyB'):pressed('Space')||pendingJump&&g.walk&&!g.inRanger,side}
  }
  const clouds=cloudDeck()
  let roll=-.058,ground,local=false
@@ -590,7 +591,7 @@ function main(){
     pendingLift=false
     if(walking&&!g.walk){walking=false;resetInputs();c={crewRate:c.crewRate}}
    }
-   if(count)pad.consume()
+   if(count){pad.consume();pendingJump=false}
    if(g.dead&&ui.state.panel!=='end')ui.show('end')
  }
  // Browsers stop animation frames in a hidden tab, so a timer carries the flight until the tab is back.
