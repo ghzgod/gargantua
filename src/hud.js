@@ -11,7 +11,7 @@ import {eta} from './transfers'
 import {rooms,placeName} from './layout'
 import {icon} from './icons'
 import {build,buildDate} from './version'
-import {solarNames,destinations,secs,earthTime,localHour,U,lostHold,timeFactors} from './flight'
+import {solarNames,destinations,secs,earthTime,localHour,U,lostHold,timeFactors,dockDecisionSeconds} from './flight'
 import {horizon,clamp,V} from './render'
 import * as T from 'three'
 export function sectionName(id){
@@ -131,6 +131,12 @@ function ball(g){
  arc(2,0,Math.PI*2,gold,1.5)
  c.beginPath();c.moveTo(0,-47);c.lineTo(-4,-56);c.lineTo(4,-56);c.closePath();c.fillStyle=gold;c.fill()
 }
+function dockDecision(){
+ return '<div class="guidance docking dockDecision" role="group" aria-label="Auto Dock">'+
+  '<strong>Auto Dock</strong><span id="dockSeconds" role="timer"></span>'+
+  btn('dockYes','Yes '+key('Y'),'Start automatic docking')+
+  btn('dockNo','No '+key('N'),'Dock manually')+'</div>'
+}
 let old='',lastReq,estimateAt=0
 export function cueTakeControl(){
  const button=$('actions').querySelector('[data-do="autopilot"]')
@@ -246,7 +252,7 @@ export function updateHud(g,camera,sound){
   if(!g.aboardWalk&&!assistedSeat)a+=btn('stand','Leave seat '+key('F'))
  }
  if(!g.surface&&g.range<125&&!g.docked&&g.sol===g.stationSol&&!g.fall){
-  a='<div class="guidance">Port '+distance+' · Offset '+g.offset.toFixed(1)+' m<br>Closing '+g.closing.toFixed(1)+' m/s · Aim '+g.alignment.toFixed(0)+'°<br>Roll Δ '+g.phase.toFixed(0)+'° · Spin Δ '+g.spinError.toFixed(1)+'°/s</div>'+(g.auto?a:btn('dock','Auto dock '+key('X')))
+  a='<div class="guidance">Port '+distance+' · Offset '+g.offset.toFixed(1)+' m<br>Closing '+g.closing.toFixed(1)+' m/s · Aim '+g.alignment.toFixed(0)+'°<br>Roll Δ '+g.phase.toFixed(0)+'° · Spin Δ '+g.spinError.toFixed(1)+'°/s</div>'+(g.auto?a:btn('dock','Auto Dock '+key('X')))
  }
  if(st>=2&&st<=4&&!g.auto&&(!g.walk||g.entry)&&!g.sol&&!g.surface&&!g.fall&&!g.seal){
   const e=g.entry,aboard=g.docked||g.carrier
@@ -278,8 +284,9 @@ export function updateHud(g,camera,sound){
   const detail=d.spinLocked||d.stage==='Matching spin'?['Roll Δ '+g.phase.toFixed(1)+'°','Spin Δ '+g.spinError.toFixed(1)+'°/s']:
    coast&&brakeLeg?['Thrust 0%','Brake in '+eta(brakeLeg.time-d.elapsed)]:
    ['Offset '+g.offset.toFixed(1)+' m','Aim '+g.alignment.toFixed(1)+'°']
-  const rows=[['TARS · '+(d.stage||'Rendezvous'),power],[distance+' to port',velocity],detail,['Remaining',eta(d.duration-d.elapsed)]]
-  a='<div class="guidance docking">'+rows.map(([left,right])=>'<div><span>'+left+'</span><span>'+right+'</span></div>').join('')+'</div>'+ap()
+  const delay=d.type==='return'&&d.dockCountdown==null?dockDecisionSeconds:0
+  const rows=[['TARS · '+(d.stage||'Rendezvous'),power],[distance+' to port',velocity],detail,['Remaining',eta(d.duration-d.elapsed+delay)]]
+  a=(g.dockCountdown?dockDecision():'<div class="guidance docking">'+rows.map(([left,right])=>'<div><span>'+left+'</span><span>'+right+'</span></div>').join('')+'</div>')+ap()
  }
  if(g.auto?.curve){
   let trip=g.auto
@@ -294,7 +301,9 @@ export function updateHud(g,camera,sound){
  $('timeToggle').hidden=free
  $('cameraRate').hidden=!free
  if(free)put('rateValue',g.travelSpeed>=1000?g.travelSpeed/1000+' km/s':g.travelSpeed+' m/s')
- if(free||$('warp').hidden){
+ $('timeToggle').disabled=!!g.dockCountdown
+ if(g.dockCountdown)put('timeValue','1×')
+ if(free||$('warp').hidden||g.dockCountdown){
   if(!$('timeChoices').hidden){$('timeChoices').hidden=true;$('timeToggle').setAttribute('aria-expanded','false')}
  }else{
   put('timeValue',g.warp+'×')
@@ -491,6 +500,7 @@ export function updateHud(g,camera,sound){
   }else box.replaceChildren(cache.content)
   old=a
  }
+ if($('dockSeconds'))put('dockSeconds',Math.ceil(g.dockCountdown)+' s')
  document.body.classList.toggle('interior',g.view===1)
  $('subtitle').innerHTML=sound.caption?'<b>TARS</b> '+sound.caption:''
  $('hud').classList.toggle('talking',!!sound.caption)

@@ -12,7 +12,7 @@ export function audio(){
  let latch=0
  let meter=new Uint8Array(256)
  // Voice clips: one small file per line, decoded on demand into a small LRU. Warnings are fetched at audio start.
- const URGENT=['warn','deep','isco','noreturn','fall','stress','fast','fail','backnow','wave','missed','hotentry']
+ const URGENT=['warn','deep','isco','noreturn','fall','stress','fast','fail','backnow','wave','missed','hotentry','dockCountdown']
  const CACHE=40
  let voiceTone=toneOf(),ext=globalThis.gargantuaFiles?['m4a','webm']:['webm','m4a'],clips=new Map(),inflight=new Map(),pinned=new Set()
  const report=(k,id)=>pickLine(lines[k],voiceTone,id)

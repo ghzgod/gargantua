@@ -127,6 +127,7 @@ function main(){
    if(({KeyG:'map',KeyE:'tars',KeyP:'pause',Slash:'help'})[k]===ui.state.panel)ui.close()
    return
   }
+  if(g.dockCountdown&&(k==='KeyY'||k==='KeyN')){ui.act(k==='KeyY'?'dockYes':'dockNo');return true}
   if(k==='KeyU'&&g.linked){$('actions').querySelector('.rangerAction')?.click();return true}
   if(k==='KeyL'&&g.walk&&!g.inRanger){ui.act('ladder');return true}
   if(g.assisting&&(k==='KeyX'||k==='KeyI'||k==='KeyL'||locked()&&flightKeys.has(k))){
@@ -566,9 +567,13 @@ function main(){
     if(c.x||c.y||c.z||c.drive||c.brake||c.lift||c.strafe||c.vtol)cueTakeControl()
     c={};pendingLift=false
    }
+   const counting=g.dockCountdown
    if(g.auto){
     const scale=g.auto.type==='dive'?1:g.warp
-    if((g.auto.curve||g.auto.legs||g.auto.type==='tour')&&lastGap>dt)g.sleep((lastGap-dt)*scale)
+    if((g.auto.curve||g.auto.legs||g.auto.type==='tour')&&lastGap>dt){
+     g.sleep((lastGap-dt)*scale)
+     if(!counting&&g.dockCountdown)return
+    }
     c.crewRate=1/scale
     dt*=scale
    }
@@ -580,7 +585,7 @@ function main(){
    for(let i=0;i<count;i++){
     if(pendingLift&&!c.vtol&&(g.surface||g.entry))g.step(dt/count,{...c,vtol:true})
     else g.step(dt/count,c)
-    if(c.crewRate<1&&(!g.auto||g.warp===1))break
+    if(!counting&&g.dockCountdown||c.crewRate<1&&(!g.auto||g.warp===1))break
     pendingLift=false
     if(walking&&!g.walk){walking=false;resetInputs();c={crewRate:c.crewRate}}
    }
@@ -590,8 +595,9 @@ function main(){
  // Browsers stop animation frames in a hidden tab, so a timer carries the flight until the tab is back.
  setInterval(()=>{
   if(!document.hidden||!last||$('boot')||ui.state.panel&&ui.state.panel!=='location')return
+  if(g.dockCountdown){last=performance.now();return}
   const now=performance.now();let gap=Math.min(120,(now-last)/1000);last=now
-  while(gap>0){const d=Math.min(.4,gap);gap-=d;simulate(d,d)}
+  while(gap>0&&!g.dockCountdown){const d=Math.min(.4,gap);gap-=d;simulate(d,d)}
   save();sound.update(g,0)
  },250)
  document.addEventListener('click',()=>options.refresh=true)

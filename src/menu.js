@@ -13,7 +13,7 @@ import {icon} from './icons'
 import {talkOrder} from './lines'
 import lines from './dialogue.json'
 import {sectionName,rangerLabel,btn,key,cueTakeControl,$} from './hud'
-import {solarNames,destinations,orbital,timeFactors} from './flight'
+import {solarNames,destinations,orbital,timeFactors,dockDecisionSeconds} from './flight'
 import {horizon,isco,clamp} from './render'
 import {build,buildDate} from './version'
 // Version and last update, with a live "how long ago" in the player's own clock.
@@ -108,7 +108,7 @@ export function menus(g,sound,options){
    content+=row(A('scope'+target,'Telescope'),plan?A('solar'+target,'TARS · Fly to '+name,true):A('scopeOff','Flight view'))
    if(!g.auto){
     content+=row(A('transit','Return through wormhole'))
-    if(!g.linked&&g.stationSol)content+=row(A('go1','Dock to Endurance'))
+    if(!g.linked&&g.stationSol)content+=row(A('go1','Return to Endurance'))
    }
   }else if(panel==='map'&&g.surface){
    title='Surface operations';layout='surface'
@@ -176,10 +176,10 @@ export function menus(g,sound,options){
    <div class="course"><small>Survey mission · ${g.scans.length} / 4 complete</small>
    <div class="grid">${controls}</div>
    <h3>${info[0]}</h3><small>${info[1]}</small><p>${info[2]}</p>
-   <div class="trip" aria-live="polite">${dock?'Docking · '+eta(dock.duration)+' · '+(g.realisticFuel?dockCost(dock).toFixed(2)+'% fuel':'Fuel ∞'):''}
+   <div class="trip" aria-live="polite">${dock?'Docking · '+eta(dock.duration+dockDecisionSeconds)+' · '+(g.realisticFuel?dockCost(dock).toFixed(2)+'% fuel':'Fuel ∞'):''}
    ${plan&&!land&&!(g.carrier&&i===1)?'2g transfer · '+eta(plan.duration+plan.dockingTime)+' · '+(g.realisticFuel?(plan.cost+.04*plan.rangerCost).toFixed(2)+' t direct':'Fuel ∞'):''}</div>
    <div class="courseActions">
-   ${i===5&&g.arrival===5&&!g.auto?row(A('transit','TARS · Cross wormhole',true)):land?row(A('landing','Plan descent to '+info[0],true)):row(A('go'+i,(i===1?(g.linked?rangerLabel(g):'Auto dock'):i===0?'Return to orbit':'Plan flight to '+info[0])+' '+icon('arrow',17),true))}
+   ${i===5&&g.arrival===5&&!g.auto?row(A('transit','TARS · Cross wormhole',true)):land?row(A('landing','Plan descent to '+info[0],true)):row(A('go'+i,(i===1?(g.linked?rangerLabel(g):'Return to Endurance'):i===0?'Return to orbit':'Plan flight to '+info[0])+' '+icon('arrow',17),true))}
    ${row(A('tour',icon('orbit')+'Scenic tour'))}
    ${i===1&&!g.carrier&&!g.docked?row(A('approach','Start manual approach')):''}
    ${i===0?row(A('location','Spin controls'),A('dive','Cross horizon')):''}
@@ -209,7 +209,7 @@ export function menus(g,sound,options){
   }else if(panel==='tars'){
    title='TARS'
    const crew=g.view===1?row(A('call','Call TARS'),g.called?A('post','Return to post'):''):''
-   content='<div class="voiceStatus"><small id="link">Co-pilot · '+(sound.ready?'Online':sound.failed?'Audio error':'Loading voice')+'</small>'+A('retry','Retry')+'</div><p id="reply" role="status" tabindex="0">'+(sound.caption||'Select a command or enter a destination, humor setting or honesty percentage.')+'</p><form id="command"><input aria-label="Command TARS" placeholder="Fly to Mann’s Planet" autocomplete="off" maxlength="80"><button class="action" aria-label="Send">'+icon('arrow')+'</button></form>'+row(A('talk','Talk'),A('hint','Mission brief'),A('tour','Scenic tour'))+row(A('map','Set course'),g.linked?A(g.inRanger?'undock':'toRanger',rangerLabel(g)):A('dock','Fly to Endurance and dock'))+crew+'<hr>'+slider('Humor %','humor',state.humor)+slider('Honesty %','honesty',state.honesty)+row(A('close','Back to flight',true))
+   content='<div class="voiceStatus"><small id="link">Co-pilot · '+(sound.ready?'Online':sound.failed?'Audio error':'Loading voice')+'</small>'+A('retry','Retry')+'</div><p id="reply" role="status" tabindex="0">'+(sound.caption||'Select a command or enter a destination, humor setting or honesty percentage.')+'</p><form id="command"><input aria-label="Command TARS" placeholder="Fly to Mann’s Planet" autocomplete="off" maxlength="80"><button class="action" aria-label="Send">'+icon('arrow')+'</button></form>'+row(A('talk','Talk'),A('hint','Mission brief'),A('tour','Scenic tour'))+row(A('map','Set course'),g.linked?A(g.inRanger?'undock':'toRanger',rangerLabel(g)):A('go1','Return to Endurance'))+crew+'<hr>'+slider('Humor %','humor',state.humor)+slider('Honesty %','honesty',state.honesty)+row(A('close','Back to flight',true))
    if(g.surface?.out){
     const s=g.surface
     content='<small>Surface team · '+(s.botActivity||'Standing by')+'</small><p>Local readings collected · '+s.readings+'</p>'
@@ -271,7 +271,7 @@ export function menus(g,sound,options){
   if(/miller|water|ocean/.test(s))i=2
   if(/mann|frozen|ice planet/.test(s))i=3
   if(/edmund/.test(s))i=4
-  if(/dock|station|our ship|mother ship|big ship/.test(s))i=1
+  if(/dock|endurance|station|our ship|mother ship|big ship/.test(s))i=1
   if(/worm\s*hole|saturn|solar system|passage/.test(s))i=5
   if(i<0&&/home|black hole/.test(s))i=0
   if(/land|touch down/.test(s)&&g.arrival>=2&&g.arrival<=4&&(i<0||i===g.arrival)&&!g.auto)act('land')
@@ -315,7 +315,13 @@ export function menus(g,sound,options){
   if(k==='call'||k==='bot-call'){g.chat.mark();respond(callTars(g));close();return}
   if(k.startsWith('bot-')&&g.surface?.out){order(g.surface,k.slice(4));close();return}
   if(k==='cameraRate'){if(g.freeCamera)g.cycleSpeed();return}
-  if(k.startsWith('warp')){if(!g.freeCamera&&g.auto&&timeFactors.includes(+k.slice(4)))g.warp=+k.slice(4);return}
+  if(k==='dockYes'||k==='dockNo'){
+   if(!g.dockCountdown)return
+   if(k==='dockYes')g.acceptDock()
+   else act('autopilot')
+   return
+  }
+  if(k.startsWith('warp')){if(!g.dockCountdown&&!g.freeCamera&&g.auto&&timeFactors.includes(+k.slice(4)))g.warp=+k.slice(4);return}
   if(k==='foldCourse'||k==='unfoldCourse'){if(g.interrupted)g.interrupted.folded=k==='foldCourse';return}
   if(k==='resumeCourse'){close();g.resume();return}
   if(k==='dropCourse'){g.interrupted=null;close();g.message('Course cancelled');return}
@@ -416,7 +422,7 @@ export function menus(g,sound,options){
    const id=+k.slice(-1)
    if(id===5&&(g.arrival===5||g.sol||g.gateZone))act('transit')
    else if(id!==1){state.id=id;show('itinerary')}
-   else{close();g.go(1)}
+   else{close();g.go(1,'return')}
   }
 
   else if(k==='tour'||k==='fall'||k==='dock'||k==='approach'){
