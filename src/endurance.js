@@ -316,12 +316,15 @@ function hubAndSpoke(root){
   rod(metal,[c*1.92,s*1.92,hub.back+.45],[c*1.92,s*1.92,hub.front-.45],.026,8)
   for(const z of [hub.back+.6,mid,hub.front-.6])rod(gray,[c*1.92,s*1.92,z],[c*(R+.02),s*(R+.02),z],.02,6)
  }
- // Back bulkhead with lockers; front bulkhead ringed around the throat. Up in the hub is -X.
+ // Up in the hub is -X. Point down the spoke from the Ranger's sightline.
  cyl(soft,0,0,hub.back-.04,R+.28,.08,Math.PI/2,0,0,24)
- for(let x=-1;x<=1;x++)for(let y=-1;y<=0;y++){
-  box(bone,-(y*.9+.45),x*.82,hub.back+.13,.82,.74,.18,0,0,0,.05)
-  box(dark,-(y*.9+.45),x*.82+.25,hub.back+.23,.2,.05,.02)
- }
+ const guide=group(grp,0,0,hub.back+.1),panel=batch(guide)
+ panel.box(dark,0,0,-.06,2.32,2.02,.1,0,0,0,.06)
+ for(const x of [.08,.43,.78])for(const s of [-1,1])
+  panel.box(0xffb660,x,s*.31,0,.74,.08,.018,0,0,-s*1.02,0,1)
+ panel.finish()
+ sign(guide,'Endurance / Hub',-.87,0,0,1.84,.31,'#99ffe6',0,Math.PI/2)
+ sign(guide,'01 Command',-.44,0,0,1.84,.46,'#ffb660',0,Math.PI/2)
  // Fit the round passage through the bulkhead. Its liner overlaps the
  // narrower Ranger sleeve under the gasket so the joint stays light-tight.
  const t=hub.throat+.011,start=hub.front-.07,end=receiver+.039,depth=end-start,midZ=(start+end)/2
@@ -365,9 +368,7 @@ function hubAndSpoke(root){
  for(const x of [x0+.6,x1-.6])box(amber,x,0,ladder+.08,.4,.5,.02)
  finish()
  sign(grp,'Ranger   /   Aft',-1.68,0,hub.front-.1,1.6,.27,'#ffcb89',Math.PI,-Math.PI/2)
- sign(grp,'Endurance   /   Hub',-1.05,0,hub.back+.26,1.7,.27,'#99ffe6',0,Math.PI/2)
- sign(grp,'Spoke   ↓   01 Command',1.15,0,hub.back+.26,1.9,.28,'#ffb660',0,Math.PI/2)
- return grp
+ return guide
 }
 const f3=x=>x.toFixed(3)
 // Breaches knock holes through the same walls the hull lost; vented sections run red.
@@ -391,7 +392,7 @@ export function deck(scene,av){
   // The unrolled ring's seam sits mid-corridor; a copy of that corridor's walls guards the far side.
   const ghost=tube(new T.Group(),-.5*pitch,solids,[])
   ghost.traverse(o=>o.geometry?.dispose())
-  hubAndSpoke(root)
+  update.guide=hubAndSpoke(root)
   cutMaterials(root,{frame:root,uniforms,key:'deck',test:deckCut,after:alarmTint,
    declare:'uniform vec4 holes[8];uniform float vented[14];float cutAlarm;'})
   g.deckMove=solids.move
@@ -413,7 +414,7 @@ export function deck(scene,av){
    o.geometry?.dispose()
    if(o.userData.sign){o.material.map.dispose();o.material.dispose()}
   })
-  root.clear();doors=[];built=false;g.deckMove=null
+  root.clear();doors=[];built=false;g.deckMove=null;update.guide=null
  }
  return update
 }

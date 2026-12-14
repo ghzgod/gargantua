@@ -235,9 +235,13 @@ function main(){
  canvas.onpointerup=e=>{
   look.release(e.pointerId)
   let p=pointers.get(e.pointerId)
-  if(!p||!g.inRanger||g.view!==1||!g.walk||performance.now()-p.t>290)return
+  if(!p||g.view!==1||!g.walk||performance.now()-p.t>290||pointers.size!==1||Math.hypot(p.x-p.origin[0],p.y-p.origin[1])>8)return
   let ray=new T.Raycaster();ray.setFromCamera(new T.Vector2(p.x/innerWidth*2-1,-p.y/innerHeight*2+1),camera)
-  if(ray.intersectObject(interior.bot,true).length)ui.act('tars')
+  if(g.inRanger){
+   if(ray.intersectObject(interior.bot,true).length)ui.act('tars')
+  }else if(g.deck===12&&!g.ladderMove&&g.ladderDirection===1&&updateDeck.guide){
+   if(ray.intersectObject(updateDeck.guide,true).length)ui.act('ladder')
+  }
  }
  canvas.onpointercancel=canvas.onlostpointercapture=e=>{look.release(e.pointerId);pointers.delete(e.pointerId);if(pointers.size<2)pinch=0}
  function controls(dt){

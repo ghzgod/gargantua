@@ -152,7 +152,7 @@ export class Flight{
   }
  }
  reset(){
-  this.ladderMove=null;this.boosting=false;this.departure=null;this.freeSpeed=0;this.cameraRate=0;this.fastCamera=false
+  this.ladderMove=null;this.ladderStopped=false;this.boosting=false;this.departure=null;this.freeSpeed=0;this.cameraRate=0;this.fastCamera=false
   this.liftJet=null
   Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,solarFrame:null,solarBody:-1,gateZone:false,scope:-1,precision:false,liftAxis:null,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),tanks:{ranger:100,endurance:100},warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
   this.tars=atPost()
@@ -301,9 +301,13 @@ export class Flight{
   // Docked on the spin axis the cabin is weightless: look up or down to float.
   if(this.linked)p.y=clamp(p.y+drive*Math.sin(this.pitch)*dt*1.2,.98,1.72)
   const forward=p.z+v.z*dt*1.56,open=this.openPort>.99
-  const width=z=>z<2.34?.28:z<2.84?.53:z<7.56?.451:.32
-  p.x=clamp(p.x+v.x*dt*1.56,-width(p.z),width(p.z))
-  if(Math.abs(p.x)<=width(forward))p.z=clamp(forward,.88,open?rangerFace+.2:transom-.67)
+  // Guide off-center walkers through the narrowing aisle in either direction.
+  // Checking the next width against the old position can trap them at the lip.
+  p.z=clamp(forward,.88,open?rangerFace+.2:transom-.67)
+  const width=p.z<2.62 ? T.MathUtils.lerp(.28,.53,T.MathUtils.smoothstep(p.z,2.34,2.62))
+   :p.z<2.84 ? T.MathUtils.lerp(.53,.451,T.MathUtils.smoothstep(p.z,2.62,2.84))
+   :T.MathUtils.lerp(.451,.32,T.MathUtils.smoothstep(p.z,7.12,7.56))
+  p.x=clamp(p.x+v.x*dt*1.56,-width,width)
   if(p.z>=rangerFace)this.crossPort()
   if(this.linked&&!open&&p.z>2.7&&hubVented(this))this.message('Endurance hub open to vacuum · Hatch stays shut',2)
  }
@@ -353,15 +357,16 @@ export class Flight{
   return false
  }
  useLadder(){
-  if(this.ladderMove){this.ladderMove=null;return}
+  if(this.ladderMove){this.ladderMove=null;this.ladderStopped=true;return}
   const direction=this.ladderDirection
   if(!direction)return
   const down=direction>0
   if(!this.ladderClear(down))return
-  // Come back from the lockers to the hatch before descending. In the
+  // Center over the hatch even from a save against the far wall. In the
   // shaft itself, center on the rungs at the current height.
   const p=this.walkPos
   const x=this.zone==='ring'?spokeEnd:p.x>hub.radius?p.x:0
+  this.ladderStopped=false
   this.ladderMove={down,target:V(x,0,spokeZ),stage:'align'}
  }
  moveLadder(dt){
@@ -394,7 +399,9 @@ export class Flight{
  // toward wherever the crew member looks.
  walkStation(v,dt,{drive=0,side=0,boost=false}){
   const p=this.walkPos
+  if(drive<=0)this.ladderStopped=false
   if(this.ladderMove)this.moveLadder(dt)
+  else if(this.ladderStopped&&drive>0)return
   else if(this.zone==='ring'){
    const plan=toPlan(p),q=V(plan.u,0,plan.w),k=dt*(boost?5.8:2.55)/Math.max(1,v.length()),from=roomAt(plan)
    if(this.deckMove)this.deckMove(q,k*v.x,k*v.z);else q.addScaledVector(v,k)
@@ -418,6 +425,9 @@ export class Flight{
    this.pitch=clamp(Math.asin(clamp(view.y,-1,1)),-1.55,1.55)
    if(p.x>=spokeEnd-.005&&look.x>0&&this.ladderClear(true))this.zone='ring'
    if(p.z>=receiver){this.crossPort();return}
+   // Follow the aisle down the spoke before walking past the floor opening.
+   // Leave strafing, looking down the shaft and returning to the port manual.
+   if(p.x<=hub.radius&&p.z<=spokeZ+.15&&drive>.2&&Math.abs(side)<drive&&view.z<-.5)this.useLadder()
   }
   this.deck=this.zone==='ring'?roomAt(toPlan(p)):p.x>hub.radius+.3?13:12
  }
