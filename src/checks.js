@@ -70,7 +70,7 @@ g.reset();g.go(1);g.sleep();g.sleep(5000);t(.1)
 g.seatChange(false);t(1.5);assert(g.docked&&g.walk&&g.inRanger)
 t(6.2,{drive:1});assert(!g.inRanger&&g.docked&&g.zone==='float'&&g.deck===12)
 // Float to the spoke hatch in the hub floor, look down through it and go down the ladder.
-t(1,{drive:1});assert(Math.abs(g.walkPos.z-spokeZ)<.5)
+t(.7,{drive:1});assert(Math.abs(g.walkPos.z-spokeZ)<.5&&!g.ladderMove)
 g.walkPos.z=spokeZ;g.yaw=0;g.pitch=-1.5
 for(let n=0;n<300&&g.zone!=='ring';n++)t(.05,{drive:1,boost:true})
 assert(g.zone==='ring'&&g.deck===0&&g.pitch<-1)
@@ -196,7 +196,7 @@ g.reset();g.go(1);const dockTime=g.auto.duration
 }
 console.log('Real-time rendezvous, final closing speed and capture passed in',Math.round(dockTime),'seconds.')
 import {deck} from './endurance'
-import {pitch as bay,toPlan,toStation,eyeHeight,hub,spokeZ,windowRooms} from './layout'
+import {pitch as bay,toPlan,toStation,eyeHeight,hub,spokeZ,windowRooms,frameAt} from './layout'
 import {Scene} from 'three'
 // Exercise the actual pre-batch wall, furniture and tunnel geometry in Node.
 // Only the text labels and screen textures are omitted.
@@ -218,14 +218,17 @@ g.walkPos.set(0,0,1);g.yaw=Math.PI;g.pitch=0;t(4,{drive:1});assert(g.inRanger)
 t(4.5,{drive:1});assert(g.walkPos.z<2)
 g.seatChange(true);t(1.5);assert(!g.walk&&g.inRanger&&g.docked)
 console.log('Ranger to Command down the spoke and back through the hub passed.')
-// Follow the same path a player takes from the seat to the lockers. Keep
-// collisions active for the whole loop, including the step off the ladder.
-g.seatChange(false);t(1.5);t(11,{drive:1})
-assert(g.deck===12&&g.walkPos.z<hub.back+.5&&g.ladderDirection===1)
-g.sections.E13={area:1,pressure:0};g.useLadder();assert(!g.ladderMove);delete g.sections.E13
-g.useLadder();t(3);assert(g.deck===13&&g.ladderMove)
-g.useLadder();const stopped=g.walkPos.clone();t(.3);assert(g.walkPos.equals(stopped))
-g.useLadder();t(6)
+// Hold forward from the seat with collisions active. No aiming or ladder key.
+g.seatChange(false);t(1.5);t(6.5,{drive:1})
+assert(g.deck===12&&g.ladderDirection===1&&!g.ladderMove)
+drawDeck(g)
+drawDeck.guide.updateWorldMatrix(true,true)
+const eye=g.walkPos.clone().applyQuaternion(g.stationQ).addScaledVector(g.body[1],U)
+const ahead=V(0,0,-1).applyQuaternion(euler(g.pitch,g.yaw,0)).applyQuaternion(frameAt(g.walkPos,g.zone)).applyQuaternion(g.stationQ)
+assert(new Raycaster(eye,ahead).intersectObject(drawDeck.guide,true).length,'Command sign in the forward sightline')
+t(4.5,{drive:1})
+assert(g.deck===13&&g.ladderMove?.down)
+t(1.7,{drive:1})
 assert(g.deck===0&&g.zone==='ring'&&g.ladderDirection===-1&&!g.ladderMove)
 for(let i=1;i<=12;i++){
  t(bay/5.8,{drive:1,boost:true})
@@ -233,9 +236,24 @@ for(let i=1;i<=12;i++){
 }
 assert.equal(g.ladderDirection,-1)
 g.useLadder();t(6);assert(g.deck===12&&g.zone==='float'&&!g.ladderMove)
+// Recreate an old save at the bulkhead. A closed hatch must still block
+// both forward and the manual action. Opening it should recover the route.
+g.walkPos.set(.6,0,hub.back+.42);g.yaw=0
+g.sections.E13={area:1,pressure:0};t(.3,{drive:1});g.useLadder();assert(!g.ladderMove);delete g.sections.E13
+t(3,{drive:1});assert(g.deck===13&&g.ladderMove)
+g.useLadder();const stopped=g.walkPos.clone();t(.3,{drive:1});assert(g.walkPos.equals(stopped))
+g.useLadder();t(6)
+assert(g.deck===0&&g.zone==='ring'&&!g.ladderMove)
+g.useLadder();t(6);assert(g.deck===12&&!g.ladderMove)
 t(9,{drive:1});assert(g.inRanger&&g.walkPos.z<2)
 g.seatChange(true);t(1.5);assert(!g.walk&&g.docked)
-console.log('Hub lockers, ladder stop and resume, all 12 modules on foot and return to the Ranger passed.')
+// A slightly diagonal touch stick used to catch on the narrower aft port.
+g.seatChange(false);t(1.5);t(11,{drive:.68,side:.08});t(6)
+assert(g.deck===0&&g.zone==='ring'&&!g.ladderMove)
+g.useLadder();t(6);t(12,{drive:.8,side:-.12})
+assert(g.inRanger&&g.walkPos.z<2)
+g.seatChange(true);t(1.5);assert(!g.walk&&g.docked)
+console.log('Forward and analog boarding, all 12 modules, hub recovery, ladder stop and resume and Ranger return passed.')
 g.board()
 // Forward window walls stop a walker in the four windowed bays.
 for(let i of windowRooms.slice(1)){

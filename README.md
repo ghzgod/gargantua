@@ -161,11 +161,11 @@ Aim for less than 0.15 m/s closing speed, 22 cm lateral offset, 4 degrees
 of aim error, 6 degrees of roll error and 2 degrees per second of spin error.
 A missed latch keeps the hatch closed and pushes the Ranger away.
 
-After docking you remain in the Ranger. Press F to stand and walk down
-the aisle with W. Continue through the square passage into the hub.
-Look down and move forward to take the ladder to Command. B displays
-a diagram. F at the pilot station
-takes the helm. Retrace the passage and sit in the Ranger to undock.
+After docking, press F to stand. Hold W through the Ranger aisle and
+the hub. You follow the ladder down to Command automatically. Keep
+walking to explore the ring or press F at the pilot station to take the helm.
+Press L to stop or resume climbing. To return, press L by the ladder
+behind the Command seat and walk back into the Ranger to undock.
 The aft adapter sits on the loading hatch. The ramp folds down on the
 surface and clears the passage after docking. The floor hatch is circular.
 Press 8 outside or look down while walking aft to see its two faces.
