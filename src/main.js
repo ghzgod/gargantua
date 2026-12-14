@@ -375,7 +375,7 @@ function main(){
      // Keep the gasket and the locking fingers in profile through capture.
      if(closeup){
       const z=camera.position.clone().sub(station.position).dot(g.dockAxis)
-      camera.position.addScaledVector(g.dockAxis,(receiver+.31-z)*T.MathUtils.smoothstep(19-distance,0,10))
+      camera.position.addScaledVector(g.dockAxis,(receiver-.1-z)*T.MathUtils.smoothstep(19-distance,0,10))
      }
     }
    }
@@ -500,7 +500,7 @@ function main(){
   const drift=g.docked||g.carrier?0:T.MathUtils.smoothstep(g.range,50,100)
   if(g.view>=4||g.view===1)model.body.rotation.set(0,0,0)
   else model.body.rotation.set(drift*(-.023+g.omega.x*.22),0,drift*roll)
-  model.update(g.t,exhaust(g),g.carrier||g.docked||g.seal||g.fall||g.eva?null:g.omega,1,null,null,g.translation,g.carrier||g.docked||g.seal?0:g.range-contactRange,g.liftPower,g.precision,g.openPort)
+  model.update(g.t,exhaust(g),g.carrier||g.docked||g.seal||g.fall||g.eva?null:g.omega,1,null,g.translation,g.liftPower,g.precision,g.openPort)
   interior.follow(model.body)
   if(cockpit)av.update(g)
   updateDeck(g,!telescope&&station.visible&&camera.position.distanceTo(station.position)<140)

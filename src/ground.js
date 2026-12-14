@@ -333,7 +333,7 @@ export function groundRenderer(view,model,interior,clouds){
   ship.quaternion.copy(s.attitude)
   if(g.view===1||g.view>=4)model.body.rotation.set(0,0,0)
   else model.body.rotation.set(-.023*envelope,0,-.057*envelope)
-  model.update(g.t,Math.max(exhaust(g),s.spark||0),0,1,s,g.pos,null,Infinity,g.liftPower)
+  model.update(g.t,Math.max(exhaust(g),s.spark||0),0,1,s,null,g.liftPower)
   const sprayU=spray.material.uniforms
   // Keep the spray in world scale at low resolution so it clears the hull.
   sprayU.pixels.value=.33*renderer.domElement.height*camera.projectionMatrix.elements[5]

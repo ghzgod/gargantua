@@ -70,8 +70,9 @@ g.reset();g.go(1);g.sleep();g.sleep(5000);t(.1)
 g.seatChange(false);t(1.5);assert(g.docked&&g.walk&&g.inRanger)
 t(6.2,{drive:1});assert(!g.inRanger&&g.docked&&g.zone==='float'&&g.deck===12)
 // Float to the spoke hatch in the hub floor, look down through it and go down the ladder.
-t(.7,{drive:1});assert(Math.abs(g.walkPos.z-spokeZ)<.5&&!g.ladderMove)
-g.walkPos.z=spokeZ;g.yaw=0;g.pitch=-1.5
+for(let n=0;n<30&&g.walkPos.z>spokeZ+.32;n++)t(.05,{drive:1})
+assert(Math.abs(g.walkPos.z-spokeZ)<.5&&!g.ladderMove)
+g.yaw=0;g.pitch=-1.5
 for(let n=0;n<300&&g.zone!=='ring';n++)t(.05,{drive:1,boost:true})
 assert(g.zone==='ring'&&g.deck===0&&g.pitch<-1)
 g.seatChange(true);t(1.4);assert(g.carrier&&!g.walk&&!g.inRanger)
@@ -201,7 +202,7 @@ import {Scene,PerspectiveCamera} from 'three'
 import {followEndurance,followRelease} from './chase'
 // Exercise the actual pre-batch wall, furniture and tunnel geometry in Node.
 // Only the text labels and screen textures are omitted.
-globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})}
+globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){},createRadialGradient:()=>({addColorStop(){}})})})}
 const events=[]
 g.say=id=>events.push(id)
 g.viewAs(1)
@@ -229,7 +230,7 @@ const ahead=V(0,0,-1).applyQuaternion(euler(g.pitch,g.yaw,0)).applyQuaternion(fr
 assert(new Raycaster(eye,ahead).intersectObject(drawDeck.guide,true).length,'Command sign in the forward sightline')
 t(4.5,{drive:1})
 assert(g.deck===13&&g.ladderMove?.down)
-t(1.7,{drive:1})
+for(let n=0;n<45&&g.ladderMove;n++)t(.05,{drive:1})
 assert(g.deck===0&&g.zone==='ring'&&g.ladderDirection===-1&&!g.ladderMove)
 for(let i=1;i<=12;i++){
  t(bay/5.8,{drive:1,boost:true})
@@ -593,7 +594,7 @@ console.log('Flume comparison passed. Crest-aligned t=20 RMS error (% of peak)',
 
 import {readFileSync} from 'node:fs'
 import {Box3,Ray,Raycaster} from 'three'
-import {floorInterface,group,makeLander,shapeProw} from './model'
+import {aftHatch,floorInterface,group,makeLander,makeStation,shapeProw} from './model'
 import {deckY,shellScale,floorPort,rangerEye,seatX,seatZ,transom} from './airframe'
 import {contactRange,receiver,rangerFace} from './rendezvous'
 import {logbook} from './logbook'
@@ -604,6 +605,8 @@ import {attitudeJets} from './jets'
  const extent=new Box3(),v=V()
  for(let i=0;i<stl.length;i+=32)extent.expandByPoint(v.set(stl.readFloatLE(i),stl.readFloatLE(i+4),stl.readFloatLE(i+8)))
  const size=extent.getSize(v).multiplyScalar(shellScale)
+ const nose=extent.max.y*shellScale-(8.212+39.69*shellScale)
+ assert(Math.abs(contactRange+nose-24.0)<.03,'Docked nose position in station frame')
  assert(Math.abs(size.y-18.5)<.001&&Math.abs(size.x-9.796)<.001)
  const lander=new Box3().setFromObject(makeLander(new Scene())).getSize(V())
  assert(Math.abs(lander.x-15)<.2&&Math.abs(lander.z-20)<.25)
@@ -640,9 +643,31 @@ import {attitudeJets} from './jets'
    assert(ray.intersectObject(f,true).length)
   }
  }
+}
+{
+ const tail=new Scene(),move=aftHatch(tail),station=makeStation(new Scene())
+ const socket=station.getObjectByName('Endurance receiver')
+ const hit=(x,y=0)=>new Raycaster(V(x,y,transom+2),V(0,0,-1)).intersectObject(tail,true).find(h=>h.object.parent.visible)
+ move(0,.48,0);tail.updateMatrixWorld(true)
+ assert(new Box3().setFromObject(tail).max.z<=transom+.141)
+ assert(hit(.23).point.z<transom&&Math.abs(hit(.793).point.z-rangerFace)<.001)
+ for(const docked of [false,true]){
+  station.userData.actuate({t:0,seal:0,docked,openPort:0})
+  station.updateMatrixWorld(true)
+  for(let i=0;i<6;i++){
+   const a=i*Math.PI/3,x=.82*Math.cos(a),y=.82*Math.sin(a)
+   const pad=new Raycaster(V(x,y,receiver),V(0,0,1)).intersectObject(socket,true)[0]
+   if(!docked){assert(!pad);continue}
+   const shoulder=new Raycaster(V(x,y,transom+.07),V(0,0,1)).intersectObject(tail,true)[0]
+   assert(Math.abs(pad.point.z+shoulder.point.z-contactRange)<.001,'Jaw meets the back of the rim')
+  }
+ }
+ move(0,.48,1)
+ assert(!hit(0)&&!hit(.67)&&hit(.793),'Open bore with intact seal')
+ move(1,.48,0);tail.updateMatrixWorld(true)
+ assert(V(0,0,1).transformDirection(tail.getObjectByName('Ranger aft hatch').matrixWorld).y<-.95)
+ console.log('Recessed Ranger door, six capture jaws, open bore and lowered ramp passed.')
  assert(Math.abs(contactRange-rangerFace-receiver)<1e-6)
- const nose=extent.max.y*shellScale-(8.212+39.69*shellScale)
- assert(Math.abs(contactRange+nose-24.0)<.03,'Docked nose position in station frame')
  assert(Math.abs(rangerEye[0]+seatX)<.01&&Math.abs(rangerEye[2]-seatZ)<.04)
  g.reset();g.viewAs(1);g.seatChange(false);t(1.6);t(7,{drive:1})
  assert(g.inRanger&&g.walkPos.z<transom&&g.walkPos.z>floorPort.z)

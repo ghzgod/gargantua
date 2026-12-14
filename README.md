@@ -171,8 +171,9 @@ Press L to stop or resume climbing. To return, press L by the ladder
 behind the Command seat and walk back into the Ranger, or select
 Teleport to Ranger (U) to stand beside its pilot seat. Press F to sit,
 then select Undock Ranger (U).
-The aft adapter sits on the loading hatch. The ramp folds down on the
-surface and clears the passage after docking. The floor hatch is circular.
+The aft pressure door sits in a recess in the loading ramp. The ramp folds
+down on the surface. After docking, the center opens into Endurance while
+the rim stays locked to the station. The floor hatch is circular.
 Press 8 outside or look down while walking aft to see its two faces.
 It stays sealed. Use the aft port to transfer to Endurance.
 
@@ -440,7 +441,8 @@ The uploaded Ranger mesh has 25,846 triangles. Scaling its length to
 18.50 m gives a mesh width of 9.796 m. Both floor hatch faces sit 5.56 m
 aft of the model origin, 0.251 m apart. The opposing aft seal planes
 meet at a 13.795 m center separation, putting the nose 24.0 m ahead of
-the station center. The 1.8 m transfer collar carries the locking loads.
+the station center. The Ranger seal sits 14 cm above the ramp. Six jaws on
+the Endurance receiver slide behind the rim and draw the seals together.
 These are measurements of the game.
 The visual review used stills 19–23, 26–27, 32, 40–41, 45 and 47 for cabin,
 silhouette, seating and hatch details. Exact production dimensions, hidden

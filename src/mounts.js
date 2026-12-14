@@ -29,12 +29,12 @@ export function mounted(camera,g,ship){
 
 export function dockCam(camera,g,station,ship){
  // A receiver-mounted lens looks across the mating plane. When the station
- // is out of this system, inspect the stowed adapter from the Ranger instead.
+ // is out of this system, inspect the recessed hatch from the Ranger.
  const onHub=station.visible&&(g.carrier||g.docked||g.range<125)
  const gap=g.carrier||g.docked?0:Math.max(0,g.range-contactRange)
  const host=onHub?station:ship
- const eye=onHub?V(2.76,.64,receiver+1.12):V(-3.74,1.42,12.12)
- const aim=onHub?V(.46,.13,receiver+.53+Math.min(3,gap*.46)):V(0,0,8.52)
+ const eye=onHub?V(2.76,.64,receiver-.1):V(-3.74,1.42,12.12)
+ const aim=onHub?V(.46,.13,receiver+.01+Math.min(3,gap*.46)):V(0,0,rangerFace)
  camera.position.copy(eye).applyQuaternion(host.quaternion).add(host.position)
  camera.quaternion.setFromRotationMatrix(new Matrix4().lookAt(eye,aim,V(0,1,0))).premultiply(host.quaternion)
 }
