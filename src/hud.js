@@ -472,7 +472,7 @@ export function updateHud(g,camera,sound){
    a+='<button id="talkPrompt" data-do="tars" aria-keyshortcuts="E">Talk to TARS '+key('E')+'</button>'
   const ladder=g.ladderDirection
   if(ladder||g.ladderMove){
-   const action=g.ladderMove?'Stop climbing':ladder>0?'Descend to Command':'Climb to hub'
+   const action=g.ladderMove?'Stop climbing':g.ladderStopped?'Resume climb':ladder>0?'Ladder down':'Ladder up'
    a+='<button data-do="ladder" aria-keyshortcuts="L">'+action+' '+key('L')+'</button>'
   }
  }
