@@ -268,7 +268,7 @@ export function cabin(scene,av){
  lit(0,1.84,8.117,.612,.048,.095)
  finish()
  // The scan stops short of the transom. Bridge it to the outer sill on
- // every flight, including when the ramp is shut and the port is stowed.
+ // every flight, stopping just inside the hinged hatch.
  const liner=group(room,0,-deckY,0),seal=batch(liner)
  // Back the overhead panels all the way to the aisle. The outer roof
  // slopes down over the last bay, below the top of the cabin panels.
@@ -285,15 +285,15 @@ export function cabin(scene,av){
    seal.box(0x33363a,s*.458,1.004,z+.29,.115,.057,.534)
    seal.box(0xffebce,s*.458,.973,z+.29,.081,.017,.475,0,0,0,0,1)
   }
-  seal.box(0x918e85,s*.802,.08,7.63,.127,1.91,1.43)
-  seal.box(0x6a6964,0,s*.792,7.63,1.62,.105,1.43)
+  seal.box(0x918e85,s*.802,.08,7.53,.127,1.91,1.23)
+  seal.box(0x6a6964,0,s*.792,7.53,1.62,.105,1.23)
   for(let j=0;j<4;j++){
    const z=7.03+j*.35
    seal.box(metal,s*.739,0,z,.038,1.49,.045)
    seal.box(metal,0,s*.739,z,1.48,.038,.045)
   }
-  seal.box(0xffefd6,s*.53,.726,7.61,.062,.025,1.29,0,0,0,0,1)
-  seal.rod(amber,[s*.7,.093,6.94],[s*.7,.093,8.33],.023)
+  seal.box(0xffefd6,s*.53,.726,7.53,.062,.025,1.13,0,0,0,0,1)
+  seal.rod(amber,[s*.7,.093,6.94],[s*.7,.093,8.1],.023)
   seal.box(0x777771,0,s*.94,6.97,1.8,.4,.12)
  }
  seal.finish()

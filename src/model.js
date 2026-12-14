@@ -84,9 +84,69 @@ export function shapeProw(values){
  }
 }
 // The collar shoulder is measured back from the common sealing plane.
-const captureDepth=.314
-function gasket(batch,z){
- batch.add(new T.TorusGeometry(.793,.05,12,64),black,0,0,z-.05)
+const captureDepth=.043
+function gasket(batch,z,radius=.05){
+ batch.add(new T.TorusGeometry(.793,radius,12,64),black,0,0,z-radius)
+}
+export function aftHatch(body){
+ const hinge=group(body,0,-.87,transom),leaf=group(hinge,0,.87,0)
+ leaf.name='Ranger aft hatch'
+ const port=batch(leaf),rim=rangerFace-transom,shoulder=rim-captureDepth
+ const plate=new T.Shape(),hole=new T.Path()
+ plate.moveTo(-.865,-.865)
+ plate.lineTo(.865,-.865);plate.lineTo(.865,.96)
+ plate.quadraticCurveTo(.865,1.04,.785,1.04);plate.lineTo(-.785,1.04)
+ plate.quadraticCurveTo(-.865,1.04,-.865,.96);plate.closePath()
+ hole.absarc(0,0,hub.throat+.012,0,Math.PI*2,true)
+ plate.holes.push(hole)
+ port.add(new T.ExtrudeGeometry(plate,{depth:.085,bevelSize:.01,bevelThickness:.008,bevelSegments:2,curveSegments:32}),white,0,0,-.07)
+ // A shallow lip leaves a slot for the six radial jaws behind the seal.
+ const bore=hub.throat
+ const profile=[[.753,.015],[.753,shoulder],[.87,shoulder],[.87,rim-.035],
+  [.85,rim-.022],[.73,rim-.022],[bore,rim-.038],[bore,-.075],[.726,-.075]]
+ port.add(new T.LatheGeometry(profile.map(([r,z])=>new T.Vector2(r,z)),64),0xb6ada0,0,0,0,Math.PI/2)
+ gasket(port,rim,.018)
+ for(let i=0;i<24;i++){
+  const a=i*Math.PI/12,x=Math.cos(a),y=Math.sin(a)
+  port.cyl(dark,.84*x,.84*y,rim-.021,.017,.009,Math.PI/2,0,0,6)
+  if(i%2===0)port.box(metal,.737*x,.737*y,rim-.021,.056,.094,.019,0,0,a,.004)
+ }
+ for(const x of [-.705,.705])for(const y of [-.677,.775]){
+  port.cyl(dark,x,y,.024,.084,.009)
+  port.tor(0xb1ac9d,x,y,.03,.081,.012)
+  port.box(0xc99757,x,y,.042,.152,.031,.024,0,0,0,.007)
+ }
+ port.finish()
+ // The spoked pressure door sits below the skin. Only the center and
+ // folded treads clear the passage while the outer seal remains engaged.
+ const plug=group(leaf,0,0,-.032),door=batch(plug)
+ door.cyl(0x494647,0,0,-.043,bore+.004,.008,Math.PI/2,0,0,64)
+ for(const r of [.16,.48,.62,.68])door.tor(r===.68?black:0xaaa394,0,0,-.023,r,.016)
+ for(let i=0;i<12;i++){
+  const a=i*Math.PI/6,x=Math.cos(a),y=Math.sin(a)
+  door.box(0xbdb6a8,.39*x,.39*y,-.013,.542,.032,.041,0,0,a,.006)
+  door.rod(0x908a80,[.31*x,.31*y,-.018],[.54*x-.312*y,.54*y+.312*x,-.018],.012)
+  door.box(metal,.625*x,.625*y,-.008,.067,.097,.041,0,0,a,.008)
+  door.cyl(0xd2cabc,.625*x,.625*y,.013,.016,.012,Math.PI/2,0,0,6)
+ }
+ door.cyl(metal,0,0,-.008,.148,.047)
+ door.cyl(0xbcb5a5,0,0,.019,.095,.018,Math.PI/2,0,0,8)
+ door.finish()
+ const ramp=group(hinge),step=batch(ramp)
+ step.box(dark,0,.88,-.124,1.62,1.78,.086)
+ for(let j=0;j<13;j++)step.box(metal,0,.078+j*.133,-.172,1.43,.088,.024)
+ for(const side of [-1,1]){
+  step.box(0xbdb9ae,side*.786,.89,-.18,.064,1.77,.093)
+  for(let j=0;j<5;j++)step.box(amber,side*.734,.126+j*.36,-.201,.037,.162,.024,0,0,0,0,1)
+ }
+ step.finish()
+ return (hatch,drop,openPort)=>{
+  const k=T.MathUtils.smootherstep(hatch,0,1)
+  plug.visible=ramp.visible=openPort<.01
+  hinge.rotation.x=k*(Math.PI/2+Math.atan2(drop,3.53))
+  ramp.position.z=leaf.position.z=.121*k
+  ramp.scale.y=1+k*(Math.hypot(3.53,drop)/1.77-1)
+ }
 }
 export function makeShip(scene){
  let ship=group(scene),body=group(ship),scale=shellScale,ready=false,out={}
@@ -288,63 +348,7 @@ export function makeShip(scene){
  const sleeve=batch(body)
  sleeve.cyl(0x242830,0,-.94,floorPort.z,floorPort.rim,.236,0,0,0,64)
  sleeve.finish()
- const hinge=group(body,0,-.87,transom),leaf=group(hinge,0,.87,-transom)
- const plate=group(leaf)
- plate.scale.setScalar(scale);plate.position.copy(parts.position)
- const door=batch(plate)
- door.box(0xd0cdc4,0,10.68,-40.38,16.75,18.48,.96,0,0,0,.36)
- door.tor(0xa6a59e,0,9.71,-39.9,8.17,.54,0,0,0,48)
- for(let j=0;j<12;j++){
-  const a=j*Math.PI/6
-  door.box(metal,7.6*Math.cos(a),9.71+7.6*Math.sin(a),-39.8,1.8,1.38,.54,0,0,a)
- }
- door.cyl(black,0,9.71,-39.99,6.5,.4,Math.PI/2,0,0,32)
- for(let [r,c] of [[7.52,metal],[6.88,0x998e7c],[4.82,metal],[4.14,dark]])door.tor(c,0,9.71,-39.69,r,.32,0,0,0,32)
- for(let i=0;i<12;i++){
-  let a=i*Math.PI/6
-  door.box(metal,5.78*Math.cos(a),9.71+5.78*Math.sin(a),-39.7,.76,1.43,.41,0,0,a)
- }
- door.finish()
- // The pressure leaf can open without removing the transfer collar. The
- // tube, shoulder and seal are annular all the way through to the hub.
- const socket=group(body,0,0,transom),port=batch(socket)
- socket.name='Ranger transfer collar'
- const steel=0x9ca4a7,alloy=0xcac6b9,length=rangerFace-transom,shoulder=length-captureDepth
- const bore=hub.throat
- function shell(color,points){
-  port.add(new T.LatheGeometry(points.map(([r,z])=>new T.Vector2(r,z)),64),color,0,0,0,Math.PI/2)
- }
- // Close the four corners between the square sill and the circular bore.
- const sill=new T.RingGeometry(bore,1.2,64),v=sill.attributes.position
- for(let i=0;i<v.count;i++){
-  const m=Math.max(Math.abs(v.getX(i)),Math.abs(v.getY(i)))
-  if(m>.82)v.setXY(i,.82*v.getX(i)/m,.82*v.getY(i)/m)
- }
- port.add(sill,metal,0,0,.113)
- shell(alloy,[[.801,.113],[.89,.153],[.918,.194],[.918,.31],[.82,.398],[.782,.415]])
- shell(steel,[[.782,.415],[.782,.991],[.754,1.043],[.754,shoulder]])
- shell(0xbab9af,[[bore,length-.015],[bore,.113]])
- shell(alloy,[[.754,shoulder],[.94,shoulder],[.968,shoulder+.025],[.968,length-.132],[.9,length-.066],[.729,length-.066],[bore,length-.015]])
- for(const [z,r,w,c] of [[.205,.918,.019,metal],[.301,.918,.018,dark],[.451,.78,.018,metal],[.963,.78,.024,dark],[1.005,.767,.021,alloy],[shoulder+.054,.967,.013,dark],[length-.153,.967,.016,metal]])
-  port.tor(c,0,0,z,r,w)
- for(let i=0;i<6;i++)port.tor(i%2?metal:steel,0,0,1.078+i*.058,.755,.021)
- for(let i=0;i<3;i++)port.tor(i===1?0xffefda:metal,0,0,.357+i*.594,bore,.017,0,0,0,64,i===1?1:0)
- for(let i=0;i<24;i++){
-  const a=i*Math.PI/12,x=Math.cos(a),y=Math.sin(a)
-  port.cyl(metal,.876*x,.876*y,length-.064,.019,.016,Math.PI/2,0,0,6)
-  if(i%2===0)port.box(metal,.784*x,.784*y,.701,.033,.052,.455,0,0,a,.008)
-  if(i%4===0)port.box(amber,.966*x,.966*y,shoulder+.107,.018,.112,.059,0,0,a)
- }
- gasket(port,length)
- port.finish()
- const ramp=group(hinge),step=batch(ramp)
- step.box(dark,0,.88,-.124,1.62,1.78,.086)
- for(let j=0;j<13;j++)step.box(metal,0,.078+j*.133,-.172,1.43,.088,.024)
- for(const side of [-1,1]){
-  step.box(0xbdb9ae,side*.786,.89,-.18,.064,1.77,.093)
-  for(let j=0;j<5;j++)step.box(amber,side*.734,.126+j*.36,-.201,.037,.162,.024,0,0,0,0,1)
- }
- step.finish()
+ const moveHatch=aftHatch(body)
  const liftPlumes=[]
  for(let side of [-1,1])for(let pos of [78,136]){
   let x=side*(pos===78?24:18)
@@ -367,7 +371,7 @@ export function makeShip(scene){
   cyl(black,x,-1.8,-pos,.84,.12,0,0,0,16)
  }
  finish()
- return Object.assign(out,{ship,body,loaded,lighting,ready:()=>ready,update(t,thrust,turn,stretch,surface,position,translation,gap=Infinity,vertical=0,precision=false,openPort=0){
+ return Object.assign(out,{ship,body,loaded,lighting,ready:()=>ready,update(t,thrust,turn,stretch,surface,translation,vertical=0,precision=false,openPort=0){
   const lift=Math.sqrt(vertical)
   for(const column of liftPlumes){
    column.visible=lift>.001
@@ -380,14 +384,7 @@ export function makeShip(scene){
   coreMat.color.setScalar(thrust*thrust*1.35)
   cores.visible=powered
   const drop=surface?.id===2?.48:.42+(surface?.gearHeight||0)
-  const k=T.MathUtils.smootherstep(surface?.hatch||0,0,1)
-  hinge.visible=openPort<.01
-  socket.scale.z=1-T.MathUtils.smootherstep(gap,5,45)
-  socket.visible=socket.scale.z>.001
-  hinge.rotation.x=k*(Math.PI/2+Math.atan2(drop,3.53))
-  ramp.position.z=.121*k
-  leaf.position.z=-transom+.121*k
-  ramp.scale.y=1+k*(Math.hypot(3.53,drop)/1.77-1)
+  moveHatch(surface?.hatch||0,drop,openPort)
   body.scale.z=stretch
   const sunlight=lighting.dir.clone()
   if(surface){
@@ -639,35 +636,40 @@ export function makeStation(scene){
  // Receiver coordinates start at the outermost surface of its gasket.
  const socket=group(station,0,0,receiver),face=batch(socket)
  socket.name='Endurance receiver'
+ // The station carries the transfer passage from the hub to the ramp.
+ const reach=receiver-3.79
+ face.cyl(gray,0,0,-(reach+.55)/2,1.02,reach+.15,Math.PI/2,0,0,64,1.37)
+ for(let i=1;i<7;i++){
+  const t=i/7
+  face.tor(i%3?metal:pale,0,0,-.2-(reach+.15)*t,1.02+.35*t,.032)
+ }
  for(let [r,z,c,w] of [[1.94,-.69,gray,.087],[1.68,-.3,metal,.095],[1.55,-.23,pale,.057],[1.32,-.26,dim,.095],[1.16,-.24,gray,.096],[.91,-.2,pale,.06]]){
-  face.tor(c,0,0,z,r,w,0,0,0,56)
+  face.tor(c,0,0,z-reach,r,w,0,0,0,56)
  }
  face.cyl(dim,0,0,-.19,1.18,.18)
  face.cyl(metal,0,0,-.096,.932,.066,Math.PI/2,0,0,64)
  gasket(face,0)
- const hooks=[],pivot=-.22,draw=.07,padDepth=.084
+ const hooks=[],pivot=-.15,draw=.005,padDepth=.012
+ const pad=captureDepth-pivot+draw
  for(let j=0;j<36;j++){
   const a=j*Math.PI/18,x=Math.cos(a),y=Math.sin(a)
-  face.cyl(metal,x*1.43,y*1.43,-.23,.056,.15,Math.PI/2,0,0,8)
+  face.cyl(metal,x*1.43,y*1.43,-reach-.23,.056,.15,Math.PI/2,0,0,8)
   if(j%3===0){
-   face.box(j%6?gray:pale,x*1.85,y*1.85,-.42,.51,.5,.32,0,0,a,.04)
-   face.box(j%6?0xffbe5b:0xc2ecfc,x*1.85,y*1.85,-.25,.063,.24,.048,0,0,a,0,1)
+   face.box(j%6?gray:pale,x*1.85,y*1.85,-reach-.42,.51,.5,.32,0,0,a,.04)
+   face.box(j%6?0xffbe5b:0xc2ecfc,x*1.85,y*1.85,-reach-.25,.063,.24,.048,0,0,a,0,1)
   }
   if(j%6!==0)continue
-  const mount=group(socket,1.14*x,1.14*y,pivot)
+  const mount=group(socket,1.02*x,1.02*y,pivot)
   mount.rotation.z=a
   const arm=group(mount),b=batch(arm)
-  face.box(dim,1.18*x,1.18*y,-.21,.47,.42,.2,0,0,a,.026)
-  b.cyl(gray,0,0,0,.137,.41,Math.PI/2,Math.PI/2,Math.PI/2,16)
+  face.box(dim,1.1*x,1.1*y,-.21,.47,.32,.2,0,0,a,.026)
+  b.box(gray,0,0,0,.121,.24,.14,0,0,0,.011)
   for(let side of [-1,1]){
-   b.box(0xbab9af,0,side*.126,.321,.146,.094,.706,0,0,0,.022)
-   b.box(0x4d5358,-.137,side*.126,.716,.376,.11,.162,0,.14,0,.025)
-   b.cyl(dim,.002,side*.182,.653,.062,.025,0,0,0,10)
+   b.box(0xbab9af,0,side*.066,pad/2,.075,.054,pad+.028,0,0,0,.007)
+   b.box(metal,-.112,side*.066,pad+.014,.243,.057,.012,0,0,0,.003)
   }
-  b.box(amber,-.26,0,.73,.14,.369,.171,0,0,0,.02)
-  // After draw-in the pad lands on the back of the shoulder at radius
-  // .88, clear of the narrower pressure tube throughout the swing.
-  b.box(black,-.26,0,captureDepth-pivot+draw+padDepth/2,.12,.31,padDepth)
+  b.box(amber,0,0,pad-.018,.081,.174,.046,0,0,0,.006)
+  b.box(black,-.2,0,pad+padDepth/2,.074,.17,padDepth)
   b.finish();hooks.push(arm)
  }
  face.finish()
@@ -676,7 +678,8 @@ export function makeStation(scene){
   const sec=g.docked||g.carrier?12:g.seal
   for(let i=0;i<6;i++){
    const arm=hooks[i],t=T.MathUtils.smoothstep(sec,.5*i,.5*i+.62)
-   arm.rotation.y=1.1*(1-t)
+   // Slide under the lip before pulling the pad against its back face.
+   arm.position.x=.21*(1-t)
    arm.position.z=-draw*T.MathUtils.smoothstep(sec,3.4,6.6)
   }
   for(const light of drives)light.material.opacity=g.carrier?Math.abs(g.thrust)*.99:0
