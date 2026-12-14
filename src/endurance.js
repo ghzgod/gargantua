@@ -2,7 +2,7 @@ import * as T from 'three'
 import {receiver} from './rendezvous'
 import {deckCollisions} from './collision'
 import {chair,knobs,breakers,dial,moveParts} from './panels'
-import {rooms,floorR,roomScale,pitch,spokeZ,spokeRadius,hub,bend,bendAngle,pieceFrame,windowRooms,windows,hull} from './layout'
+import {rooms,floorR,roomScale,pitch,spokeZ,spokeRadius,hub,hubFloor,opening,bend,bendAngle,pieceFrame,windowRooms,windows,hull} from './layout'
 import {group,batch,dark,metal,white,black,amber} from './model'
 import {cutMaterials} from './hullfit'
 import {fractureReach} from './impacts'
@@ -293,7 +293,7 @@ function place(piece,u0){
  moveParts(piece,it=>{tmp.set(it.x,it.y,it.z).applyMatrix4(A);bend(tmp).applyMatrix4(Ai);it.x=tmp.x;it.y=tmp.y;it.z=tmp.z})
  pieceFrame(u0,piece);piece.quaternion.multiply(qa)
 }
-// The zero-g hub drum on the spin axis, the docking throat and the spoke shaft down to Command,
+ // The hub drum on the spin axis, the docking throat and the spoke shaft down to Command,
 // built directly in the station frame.
 function hubAndSpoke(root){
  const grp=group(root),{box,cyl,rod,tor,add,finish}=batch(grp)
@@ -310,7 +310,18 @@ function hubAndSpoke(root){
   if(k%3===0&&!hatch)box(gray,c*(R-.03),s*(R-.03),mid,.06,.08,len,0,0,a)
   if(k%6===3)emits(k===9?glow:0xfff2dc,c*(R-.04),s*(R-.04),mid,.02,.09,len*.86,0,0,a)
  }
- // Handholds run fore and aft so the crew can pull themselves along in zero g.
+ // A flat deck bridges the curved drum around the open ladder well.
+ const lip=spokeZ+.7,far=spokeZ-.7
+ for(const [from,to] of [[hub.back,far],[lip,hub.front]]){
+  box(pad,hubFloor+.04,0,(from+to)/2,.08,2.42,to-from)
+  for(let z=from+.12;z<to-.06;z+=.18)box(metal,hubFloor-.005,0,z,.012,2.31,.026)
+ }
+ for(const s of [-1,1]){
+  box(pad,hubFloor+.04,s*(1.21+opening)/2,spokeZ,.08,1.21-opening,lip-far)
+  box(amber,hubFloor-.012,s*(opening+.031),spokeZ,.025,.062,lip-far)
+  box(amber,hubFloor-.012,0,spokeZ+s*.732,.025,1.36,.064)
+ }
+ // Handholds run fore and aft along the hub walls.
  for(let k=0;k<4;k++){
   const a=(k+.5)*Math.PI/2,c=Math.cos(a),s=Math.sin(a)
   rod(metal,[c*1.92,s*1.92,hub.back+.45],[c*1.92,s*1.92,hub.front-.45],.026,8)
@@ -350,7 +361,7 @@ function hubAndSpoke(root){
   }
  }
  // Spoke shaft along +X: quilted staves, light rings and a ladder that carries on to the Command floor.
- const x0=R+.12,x1=floorR-2.78,ladder=spokeZ+spokeRadius-.14
+ const x0=R+.12,x1=floorR-2.78,ladder=lip-.1
  for(let k=0;k<12;k++){
   const a=k*Math.PI/6,cy=Math.cos(a),cz=Math.sin(a)
   for(let x=x0;x<x1-.01;x+=2){
@@ -363,7 +374,14 @@ function hubAndSpoke(root){
   tor(gray,x+.12,0,spokeZ,spokeRadius-.01,.035,0,Math.PI/2,0,32)
  }
  for(const x of [x0-.05,x1])tor(metal,x,0,spokeZ,spokeRadius+.05,.07,0,Math.PI/2,0,32)
- for(const s of [-1,1])rod(metal,[x0-.3,s*.23,ladder],[floorR,s*.23,ladder],.022,8)
+ for(const s of [-1,1]){
+  const y=s*.23
+  rod(metal,[hubFloor,y,ladder],[floorR,y,ladder],.022,8)
+  rod(amber,[hubFloor,y,ladder],[hubFloor-.38,s*.43,ladder],.024,10)
+  rod(amber,[hubFloor-.38,s*.43,ladder],[hubFloor-.38,s*.43,lip+.22],.024,10)
+  rod(metal,[hubFloor-.38,s*.43,lip+.22],[hubFloor,s*.43,lip+.22],.024,10)
+  for(let x=x0+.6;x<x1;x+=2.56)rod(metal,[x,y,ladder],[x,y,spokeZ+spokeRadius],.018)
+ }
  for(let x=x0;x<floorR-.15;x+=.32)rod(gray,[x,-.23,ladder],[x,.23,ladder],.017,6)
  for(const x of [x0+.6,x1-.6])box(amber,x,0,ladder+.08,.4,.5,.02)
  finish()

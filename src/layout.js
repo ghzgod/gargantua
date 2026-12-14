@@ -47,17 +47,23 @@ export function frameAt(p,zone,out=new T.Quaternion()){
  if(zone==='ring')return out.setFromAxisAngle(zAxis,Math.atan2(p.y,p.x)+Math.PI/2)
  return out.copy(floatQ)
 }
-// Zero-g volumes, for the eye: the hub drum, the docking throat and the spoke shaft
-// down to standing height on the Command floor.
-const spokeEnd=floorR-eyeHeight,inset=.42
-const shapes=[
- p=>V(p.x,p.y,p.z).setZ(T.MathUtils.clamp(p.z,hub.back+inset,hub.front-.2)).setX(0).setY(0).add(V(p.x,p.y,0).clampLength(0,hub.radius-inset)),
- p=>V(p.x,p.y,0).clampLength(0,hub.throat-.25).setZ(T.MathUtils.clamp(p.z,hub.front-.3,receiver)),
- p=>{const d=V(0,p.y,p.z-spokeZ).clampLength(0,spokeRadius-.5);return V(T.MathUtils.clamp(p.x,0,spokeEnd),d.y,spokeZ+d.z)}
-]
-export function floatClamp(p){
- let best=null,d=Infinity
- for(const s of shapes){const q=s(p),e=q.distanceToSquared(p);if(e<d){d=e;best=q}}
- return p.copy(best)
+export const spokeEnd=floorR-eyeHeight,hubFloor=1.91,hubEye=hubFloor-eyeHeight
+export const landing=spokeZ+.92,opening=.61
+// The aisle runs along Z. Duck through the transfer sleeve, then stand
+// on the hub floor with local +X underfoot. Pitch only changes the view.
+export function walkHub(p,across,along,open){
+ const z=p.z,previous=p.y
+ p.z=T.MathUtils.clamp(p.z+along,hub.back+.42,open?receiver:hub.front+.6)
+ const sleeve=T.MathUtils.smootherstep(p.z,landing,hub.front-.08)
+ const width=T.MathUtils.lerp(1.05,hub.throat-.25,sleeve)
+ // Ignore small lateral stick drift when pushing into the landing.
+ if(along<0&&z>=landing&&Math.abs(across)<-along*.18)across=0
+ p.y=T.MathUtils.clamp(p.y+across,-width,width)
+ // Walk around the shaft on either side, never across the opening.
+ const side=opening+.19,lip=landing-spokeZ
+ if(Math.abs(p.z-spokeZ)<lip&&Math.abs(p.y)<side){
+  if(Math.abs(previous)>=side)p.y=Math.sign(previous)*side
+  else p.z=spokeZ+(z>=spokeZ?lip:-lip)
+ }
+ p.x=hubEye*(1-sleeve)
 }
-export {spokeEnd}

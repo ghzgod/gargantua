@@ -55,6 +55,11 @@ export function actuate(g,dt,c,near){
  const {x=0,y=0,z=0,brake=false,precision=false}=c
  const rates=V(clamp(x,-1,1),clamp(y,-1,1),clamp(z,-1,1)).multiply(limit(g))
  const a=alpha(g)
+ if(c.rollRate!=null){
+  // A spin inherited from the port can exceed the manual roll limit.
+  rates.z=c.rollRate
+  a.z=.32
+ }
  g.omega.set(slewRate(g.omega.x,rates.x,a.x,dt),slewRate(g.omega.y,rates.y,a.y,dt),slewRate(g.omega.z,rates.z,a.z,dt))
  g.q.multiply(new Quaternion().setFromEuler(new Euler(g.omega.x*dt,g.omega.y*dt,g.omega.z*dt,'YXZ'))).normalize()
  const power=g.engine==='ready'&&(g.carrier?g.endFuel:g.fuel)>0&&!brake
