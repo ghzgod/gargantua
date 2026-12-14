@@ -1,5 +1,5 @@
 import {Euler,MathUtils,Quaternion,Vector3} from 'three'
-import {aft} from './flight'
+import {aft,U} from './flight'
 
 // Track changes in the thrust axis without inheriting the ring's spin.
 export function followEndurance(camera,g,center,chase,tracking,scale,touch,height,focal){
@@ -21,10 +21,24 @@ export function followEndurance(camera,g,center,chase,tracking,scale,touch,heigh
 }
 
 export function followRelease(camera,g,center,scale,y){
- const u=MathUtils.smootherstep(g.departure.orbit,0,1)
+ const u=MathUtils.smoothstep(g.departure.orbit,0,1)
  camera.quaternion.copy(g.q)
  camera.rotateY(Math.PI*(1-u))
- camera.position.set(0,y*scale*u,MathUtils.lerp(26*scale,31.2,u)).applyQuaternion(camera.quaternion).add(center)
+ const offset=camera.position.set(0,y*scale*u,MathUtils.lerp(26*scale,31.2,u)).applyQuaternion(camera.quaternion)
+ // A turn before clearing the ring can point the nose camera straight
+ // into a passing module. Keep the lens outside its entire swept volume.
+ const relative=g.pos.clone().sub(g.body[1]).multiplyScalar(U)
+ const axial=relative.dot(g.dockAxis)
+ const along=offset.dot(g.dockAxis)
+ if(axial>=12&&axial+along<12&&relative.add(offset).addScaledVector(g.dockAxis,-axial-along).length()<40){
+  const before=offset.clone().normalize()
+  const tangent=Math.sqrt(Math.max(0,offset.lengthSq()-(12-axial)**2))
+  offset.addScaledVector(g.dockAxis,-along)
+  if(offset.lengthSq()<1e-8)offset.set(1,0,0).applyQuaternion(g.mount)
+  offset.setLength(tangent).addScaledVector(g.dockAxis,12-axial)
+  camera.quaternion.premultiply(new Quaternion().setFromUnitVectors(before,offset.clone().normalize()))
+ }
+ offset.add(center)
  return u
 }
 

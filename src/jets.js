@@ -45,9 +45,10 @@ export function attitudeJets(parent,ring=false){
   ports.push({puff,side,aft,vertical,uniforms})
  }
  const prev=V()
- let last=0
+ let last=0,tracking=false
  return (t,omega,translation,roll=0,precision=false)=>{
-  const dt=Math.max(.001,t-last),acc=omega?omega.clone().sub(prev).divideScalar(dt):V()
+  const dt=Math.max(.001,t-last),acc=omega&&tracking?omega.clone().sub(prev).divideScalar(dt):V()
+  tracking=!!omega
   if(omega)prev.copy(omega);else prev.set(0,0,0)
   if(ring)acc.set(-acc.x,acc.y,-acc.z).applyAxisAngle(V(0,0,1),-roll)
   last=t

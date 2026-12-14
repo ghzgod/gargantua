@@ -164,9 +164,9 @@ Aim for less than 0.15 m/s closing speed, 22 cm lateral offset, 4 degrees
 of aim error, 6 degrees of roll error and 2 degrees per second of spin error.
 A missed latch keeps the hatch closed and pushes the Ranger away.
 
-After docking, press F to stand. Hold W through the Ranger aisle and
-the hub. You follow the ladder down to Command automatically. Keep
-walking to explore the ring or press F at the pilot station to take the helm.
+After docking, press F to stand. Hold W through the Ranger aisle into the
+hub. Hold Shift to run. At the ladder, press L or select Ladder down.
+Walk around the ring or press F at the pilot station to take the helm.
 Press L to stop or resume climbing. To return, press L by the ladder
 behind the Command seat and walk back into the Ranger, or select
 Teleport to Ranger (U) to stand beside its pilot seat. Press F to sit,
@@ -185,8 +185,10 @@ The Ranger is attached ahead of the hub, with its aft hatch facing the ring.
 The ring and Ranger exhausts point in the same direction. Press 2 for
 Chase. While docked, Chase follows Endurance from behind and seated
 flight controls steer Endurance. On release, Chase faces the Ranger
-head-on. Apply forward thrust with W. Once the Ranger clears the port
-by 42 meters, Chase swings behind it over three seconds.
+head-on. The Ranger keeps the ring's spin for three seconds, then its
+thrusters ease it level. Manual steering overrides the leveling maneuver.
+Apply forward thrust with W. After 70 meters of separation, Chase begins
+a five-second swing behind the Ranger.
 Use arrows to aim and A/D to trim the spin. The end of each
 roll input returns the spin rate to its nominal value. The chase camera
 follows pitch and yaw while leaving axial spin visible. Free camera controls

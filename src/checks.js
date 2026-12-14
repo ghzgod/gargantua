@@ -69,12 +69,13 @@ console.log('Flight, throttle, navigation, mission, docking, time dilation and h
 g.reset();g.go(1);g.sleep();g.sleep(5000);t(.1)
 g.seatChange(false);t(1.5);assert(g.docked&&g.walk&&g.inRanger)
 t(6.2,{drive:1});assert(!g.inRanger&&g.docked&&g.zone==='float'&&g.deck===12)
-// Float to the spoke hatch in the hub floor, look down through it and go down the ladder.
-for(let n=0;n<30&&g.walkPos.z>spokeZ+.32;n++)t(.05,{drive:1})
-assert(Math.abs(g.walkPos.z-spokeZ)<.5&&!g.ladderMove)
-g.yaw=0;g.pitch=-1.5
-for(let n=0;n<300&&g.zone!=='ring';n++)t(.05,{drive:1,boost:true})
-assert(g.zone==='ring'&&g.deck===0&&g.pitch<-1)
+// Looking straight down while sprinting stops at the top of the ladder.
+g.yaw=0;g.pitch=-1.5;t(2,{drive:1,boost:true})
+assert(Math.abs(g.walkPos.x-(hubFloor-eyeHeight))<1e-6&&g.walkPos.z===landing)
+assert(g.ladderDirection===1&&!g.ladderMove)
+g.useLadder()
+for(let n=0;n<300&&g.ladderMove;n++)t(.05,{drive:1,boost:true})
+assert(g.zone==='ring'&&g.deck===0&&g.pitch===0&&g.ladderDirection===-1)
 g.seatChange(true);t(1.4);assert(g.carrier&&!g.walk&&!g.inRanger)
 let p=g.pos.clone()
 t(3,{drive:1});assert(g.pos.distanceTo(p)>1e-11)
@@ -197,7 +198,7 @@ g.reset();g.go(1);const dockTime=g.auto.duration
 }
 console.log('Real-time rendezvous, final closing speed and capture passed in',Math.round(dockTime),'seconds.')
 import {deck} from './endurance'
-import {pitch as bay,toPlan,toStation,eyeHeight,hub,spokeZ,windowRooms,frameAt} from './layout'
+import {pitch as bay,toPlan,toStation,eyeHeight,hub,hubFloor,landing,windowRooms,frameAt} from './layout'
 import {Scene,PerspectiveCamera} from 'three'
 import {followEndurance,followRelease} from './chase'
 // Exercise the actual pre-batch wall, furniture and tunnel geometry in Node.
@@ -210,24 +211,28 @@ const drawDeck=deck(new Scene(),{array(){}})
 drawDeck(g)
 assert(g.deckMove)
 g.seatChange(false);t(1.4);t(6.5,{drive:1});assert(!g.inRanger)
-g.walkPos.z=spokeZ;g.yaw=0;g.pitch=-1.5
-for(let n=0;n<300&&g.zone!=='ring';n++)t(.05,{drive:1,boost:true})
+g.yaw=0;g.pitch=-1.5;g.useLadder()
+for(let n=0;n<300&&g.ladderMove;n++)t(.05,{drive:1,boost:true})
 assert(g.zone==='ring'&&g.deck===0)
 // Back up the ladder to the hub, then aft through the throat into the Ranger.
-g.pitch=1;for(let n=0;n<300&&!(g.zone==='float'&&g.deck===12);n++)t(.05,{drive:1,boost:true})
+g.pitch=1;assert(g.ladderDirection===-1);g.useLadder();t(6)
 assert(g.zone==='float'&&g.deck===12&&g.walkPos.x<hub.radius+.4)
-g.walkPos.set(0,0,1);g.yaw=Math.PI;g.pitch=0;t(4,{drive:1});assert(g.inRanger)
+assert(g.walkPos.z===landing&&g.ladderDirection===1)
+t(4,{drive:1});assert(g.inRanger)
 t(4.5,{drive:1});assert(g.walkPos.z<2)
 g.seatChange(true);t(1.5);assert(!g.walk&&g.inRanger&&g.docked)
 console.log('Ranger to Command down the spoke and back through the hub passed.')
-// Hold forward from the seat with collisions active. No aiming or ladder key.
+// Hold forward from the seat with collisions active, then interact at the hub.
 g.seatChange(false);t(1.5);t(6.5,{drive:1})
 assert(g.deck===12&&g.ladderDirection===1&&!g.ladderMove)
 drawDeck(g)
-drawDeck.guide.updateWorldMatrix(true,true)
+drawDeck.guide.parent.updateWorldMatrix(true,true)
 const eye=g.walkPos.clone().applyQuaternion(g.stationQ).addScaledVector(g.body[1],U)
+const floorHit=new Raycaster(eye,V(1,0,0).applyQuaternion(g.stationQ)).intersectObject(drawDeck.guide.parent,true)[0]
+assert(Math.abs(floorHit.distance-eyeHeight)<.04,'Solid landing underfoot at the ladder prompt')
 const ahead=V(0,0,-1).applyQuaternion(euler(g.pitch,g.yaw,0)).applyQuaternion(frameAt(g.walkPos,g.zone)).applyQuaternion(g.stationQ)
 assert(new Raycaster(eye,ahead).intersectObject(drawDeck.guide,true).length,'Command sign in the forward sightline')
+g.useLadder()
 t(4.5,{drive:1})
 assert(g.deck===13&&g.ladderMove?.down)
 for(let n=0;n<45&&g.ladderMove;n++)t(.05,{drive:1})
@@ -241,8 +246,10 @@ g.useLadder();t(6);assert(g.deck===12&&g.zone==='float'&&!g.ladderMove)
 // Recreate an old save at the bulkhead. A closed hatch must still block
 // both forward and the manual action. Opening it should recover the route.
 g.walkPos.set(.6,0,hub.back+.42);g.yaw=0
-g.sections.E13={area:1,pressure:0};t(.3,{drive:1});g.useLadder();assert(!g.ladderMove);delete g.sections.E13
-t(3,{drive:1});assert(g.deck===13&&g.ladderMove)
+assert(!g.ladderDirection);t(1.7,{drive:-1})
+assert(g.ladderDirection===1)
+g.sections.E13={area:1,pressure:0};g.useLadder();assert(!g.ladderMove);delete g.sections.E13
+g.useLadder();t(3,{drive:1});assert(g.deck===13&&g.ladderMove)
 g.useLadder();const stopped=g.walkPos.clone();t(.3,{drive:1});assert(g.walkPos.equals(stopped))
 g.useLadder();t(6)
 assert(g.deck===0&&g.zone==='ring'&&!g.ladderMove)
@@ -250,7 +257,8 @@ g.useLadder();t(6);assert(g.deck===12&&!g.ladderMove)
 t(9,{drive:1});assert(g.inRanger&&g.walkPos.z<2)
 g.seatChange(true);t(1.5);assert(!g.walk&&g.docked)
 // A slightly diagonal touch stick used to catch on the narrower aft port.
-g.seatChange(false);t(1.5);t(11,{drive:.68,side:.08});t(6)
+g.seatChange(false);t(1.5);t(11,{drive:.68,side:.08})
+assert(g.ladderDirection===1&&!g.ladderMove);g.useLadder();t(6)
 assert(g.deck===0&&g.zone==='ring'&&!g.ladderMove)
 g.useLadder();t(6);t(12,{drive:.8,side:-.12})
 assert(g.inRanger&&g.walkPos.z<2)
@@ -853,7 +861,9 @@ import {burnCost} from './transfers'
  h.teleportToRanger();assert(h.carrier&&h.walk&&h.inRanger&&h.vel.equals(velocity))
  h.seatChange(true);advance(100);h.viewAs(2);h.undock()
  assert(!h.linked&&h.view===2&&h.departure.orbit===0)
+ assert(Math.abs(h.omega.z+h.stationSpin)<1e-8)
  advance(120);assert(!h.departure.powered)
+ assert(h.q.angleTo(h.stationQ.clone().multiply(aft))<1e-5,'Conserve spin on release from the helm')
  const relative=()=>{
   followRelease(cam,h,center,1,5.57)
   return cam.position.clone().sub(center).applyQuaternion(h.q.clone().invert())
@@ -861,18 +871,52 @@ import {burnCost} from './transfers'
  assert(relative().distanceTo(V(0,0,-26))<1e-6)
  advance(60,1)
  assert(h.departure.powered&&h.departure.orbit===0)
- for(let i=0;i<900&&h.departure.orbit===0;i++)advance(1,1)
- assert(h.range-contactRange>=42&&h.departure.orbit>0)
- advance(89);assert(Math.abs(relative().x)>26)
- advance(92);assert(!h.departure)
+ for(let i=0;i<900&&h.departure.orbit===0;i++){
+  assert(relative().distanceTo(V(0,0,-26))<1e-6)
+  advance(1,1)
+ }
+ assert(h.range-contactRange>=70&&h.departure.orbit>0)
+ for(let i=0;i<300;i++){
+  for(const scale of [1,1.65]){
+   followRelease(cam,h,center,scale,5.57)
+   const eye=cam.position.clone().sub(center).addScaledVector(h.pos.clone().sub(h.body[1]),U)
+   assert(eye.length()>40,'Clear the rotating station throughout the swing')
+  }
+  if(i===149)assert(Math.abs(relative().x)>26)
+  advance(1)
+ }
+ advance(6);assert(!h.departure||h.departure.orbit===1)
+ advance(600);assert(!h.departure)
+ assert(h.omega.length()<.001&&h.q.angleTo(h.mount.clone().multiply(aft))<.001)
  for(const view of [1,3]){
   h.reset();h.go(1);h.sleep(5000);h.viewAs(view);h.undock()
   assert.equal(h.view,view===1?1:2)
-  advance(1600)
-  assert(h.range-contactRange>42&&!h.departure.powered&&h.departure.orbit===0)
+  advance(180);assert(Math.abs(h.omega.z+h.stationSpin)<1e-6)
+  advance(3100)
+  assert(h.range-contactRange>70&&!h.departure.powered&&h.departure.orbit===0)
+  assert(h.omega.length()<.001&&h.q.angleTo(h.mount.clone().multiply(aft))<.001)
   h.viewAs(2);advance(3,1);assert(h.departure.orbit>0)
  }
- console.log('Station Chase, crew transfer, seat interlock and powered Ranger release passed.')
+ for(let phase=0;phase<12;phase++){
+  h.reset();h.t=phase*Math.PI/(6*spinRate);h.updateEnvironment();h.lock();h.undock()
+  for(let i=0;i<1200&&h.departure;i++){
+   const spin=h.omega.z
+   h.step(1/60,{...idle,drive:1,boost:true})
+   assert(h.omega.z>=spin-1e-8&&h.omega.z<=1e-8,'Brake without reversing roll')
+   assert(h.omega.z-spin<=.32/60+1e-7,'Respect roll torque limit')
+   if(i<180)assert(Math.abs(h.omega.z+spinRate)<1e-7)
+  }
+  assert(!h.departure&&h.q.angleTo(h.mount.clone().multiply(aft))<.001,'Level at every release phase')
+ }
+ h.reset();h.lock();h.undock();h.step(1/60,{...idle,z:1})
+ assert(h.departure.elapsed==null&&h.omega.z>-spinRate,'Manual roll overrides release assistance')
+ for(let i=0;i<36;i++){
+  h.q.copy(h.mount).multiply(aft).multiply(euler(0,i*Math.PI/18,0))
+  followRelease(cam,h,center,1,5.57)
+  const lens=cam.position.clone().sub(center)
+  assert(Math.abs(lens.length()-26)<1e-6&&lens.dot(h.dockAxis)+h.range>=11.999)
+ }
+ console.log('Station Chase, crew transfer, seat interlock, camera clearance and 12 release phases passed.')
 }
 
 // A requested return holds at stand-off. A direct Auto Dock request

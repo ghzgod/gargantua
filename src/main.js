@@ -67,6 +67,7 @@ function main(){
  let crisp=false
  const q=new T.Quaternion(),envHome=V(0,0,1)
  const coarse=matchMedia('(pointer:coarse)').matches
+ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
  const chase=new T.Quaternion(),blackout=new T.Color(0)
  let tracking=false,shipWas=null,shipRadius=0
  const sun=V(-4.3,5.6,-8.1),sunAxes=[V(),V()],keyDir=V()
@@ -84,7 +85,7 @@ function main(){
  }
  let keys=new Set(),pointers=new Map(),dx=0,dy=0,pinch=0,hide=false
  const look=chaseLook(camera)
- const canOrbit=()=>g.view===2&&!g.departure&&!g.surface?.out&&!g.eva&&!(g.sol&&g.scope>=0)
+ const canOrbit=()=>g.view===2&&(!g.departure||g.departure.orbit===1)&&!g.surface?.out&&!g.eva&&!(g.sol&&g.scope>=0)
  const pad=touchDeck(g,tapLift,()=>dispatch('KeyL'))
  const flightKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','KeyZ','KeyJ','KeyK','KeyU','KeyN','KeyB'])
  const locked=()=>g.assisting&&!g.aboardWalk&&!g.walk&&(g.view!==3||g.surface||g.entry)
@@ -404,10 +405,10 @@ function main(){
     local.z=Math.sign(local.z||1)*7;camera.position.copy(station.position).add(local.applyQuaternion(station.quaternion))
    }
   }else if(!g.inRanger){
-   // Aboard the Endurance the eye is in the station's frame: up is the hub's +Y, then toward the
-   // spin axis down the spoke and around the ring.
+   // Step along the local vertical before applying the player's look angle.
    frameAt(g.walkPos,g.zone,camera.quaternion).premultiply(station.quaternion)
    camera.position.copy(g.walkPos).applyQuaternion(station.quaternion).add(station.position)
+   if(g.walk&&!g.seatMove&&!reducedMotion.matches)camera.translateY(g.headBob)
    camera.quaternion.multiply(euler(g.walk?g.pitch:g.pitch-cockpitPitch,g.yaw,0))
   }else{
    const frame=model.ship

@@ -10,7 +10,7 @@ import {passageFrame,solarPlan} from './solar'
 import {coast,velocity,orbitalFrame} from './orbit'
 import {metresPerM,thrustPerMs2,energyOf} from './geodesic'
 import {rangerEye,commandEye,transom} from './airframe'
-import {rooms,roomAt,toPlan,toStation,frameAt,floatClamp,pitch,eyeHeight,spokeZ,spokeEnd,hub,floorR,roomScale} from './layout'
+import {rooms,roomAt,toPlan,toStation,walkHub,pitch,eyeHeight,spokeZ,spokeEnd,hub,hubEye,landing,floorR,roomScale} from './layout'
 import {chatter} from './chatter'
 import {atPost,shipCrew} from './companion'
 import * as T from 'three'
@@ -154,7 +154,8 @@ export class Flight{
   }
  }
  reset(){
-  this.ladderMove=null;this.ladderStopped=false;this.boosting=false;this.departure=null;this.freeSpeed=0;this.cameraRate=0;this.fastCamera=false
+  this.stride=0;this.headBob=0
+  this.ladderMove=null;this.ladderStopped=0;this.boosting=false;this.departure=null;this.freeSpeed=0;this.cameraRate=0;this.fastCamera=false
   this.liftJet=null
   Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,solarFrame:null,solarBody:-1,gateZone:false,scope:-1,precision:false,liftAxis:null,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),tanks:{ranger:100,endurance:100},warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
   this.tars=atPost()
@@ -227,15 +228,15 @@ export class Flight{
  velocityHold(){this.stopAuto(true);this.vel.set(0,0,0);this.thrust=0}
  teleport(i){
   if(!this.carrier||this.fall)return
-  this.ladderMove=null
+  this.ladderMove=null;this.ladderStopped=0
   this.inRanger=false;this.aboardWalk=this.walk=true;this.view=1;this.yaw=0;this.pitch=-.042;this.deck=i
-  if(i===12){this.zone='float';this.walkPos.set(0,0,1);return}
+  if(i===12){this.zone='float';this.walkPos.set(hubEye,0,landing);return}
   // Rooms face forward (-Z); in Command, stand under the spoke behind the chairs.
   this.zone='ring';toStation(i*pitch,eyeHeight,i===0?spokeZ:0,this.walkPos)
  }
  helm(){
   if(!this.carrier||this.fall)return
-  this.ladderMove=null
+  this.ladderMove=null;this.ladderStopped=0
   this.inRanger=false;this.aboardWalk=this.walk=false;this.view=1;this.pitch=this.yaw=0
   this.zone='ring';this.walkPos.set(...commandEye)
  }
@@ -304,7 +305,7 @@ export class Flight{
  teleportToRanger(){
   if(!this.linked||this.inRanger||this.fall||this.dead||this.eva)return
   // Change crew location only. The station keeps its velocity and any active course.
-  this.ladderMove=this.seatMove=null;this.ladderStopped=false
+  this.ladderMove=this.seatMove=null;this.ladderStopped=0
   this.scope=this.deck=-1;this.zone='float'
   this.inRanger=this.aboardWalk=true;this.viewAs(1)
   this.walkPos.set(...rangerAisle);this.yaw=0;this.pitch=-.079
@@ -321,18 +322,17 @@ export class Flight{
   this.yaw+=this.inRanger?Math.PI:-Math.PI
  }
  vented(i){const s=this.sections['E'+i];return !!s?.area&&s.pressure<60}
- walkRanger(v,dt,drive=0){
+ walkRanger(v,dt,boost=false){
   const p=this.walkPos
-  // Docked on the spin axis the cabin is weightless: look up or down to float.
-  if(this.linked)p.y=clamp(p.y+drive*Math.sin(this.pitch)*dt*1.2,.98,1.72)
-  const forward=p.z+v.z*dt*1.56,open=this.openPort>.99
+  const stride=dt*(boost?4.2:1.56)/Math.max(1,v.length())
+  const forward=p.z+v.z*stride,open=this.openPort>.99
   // Guide off-center walkers through the narrowing aisle in either direction.
   // Checking the next width against the old position can trap them at the lip.
   p.z=clamp(forward,.88,open?rangerFace+.2:transom-.67)
   const width=p.z<2.62 ? T.MathUtils.lerp(.28,.53,T.MathUtils.smoothstep(p.z,2.34,2.62))
    :p.z<2.84 ? T.MathUtils.lerp(.53,.451,T.MathUtils.smoothstep(p.z,2.62,2.84))
    :T.MathUtils.lerp(.451,.32,T.MathUtils.smoothstep(p.z,7.12,7.56))
-  p.x=clamp(p.x+v.x*dt*1.56,-width,width)
+  p.x=clamp(p.x+v.x*stride,-width,width)
   if(p.z>=rangerFace)this.crossPort()
   if(this.linked&&!open&&p.z>2.7&&hubVented(this))this.message('Endurance hub open to vacuum · Hatch stays shut',2)
  }
@@ -372,9 +372,10 @@ export class Flight{
  get ladderDirection(){
   if(!this.linked||!this.walk||this.inRanger||this.seatMove||this.dead||this.fall)return 0
   const p=this.walkPos
-  if(this.zone==='ring')return this.deck===0&&p.z>=.4&&Math.abs(p.y)<2.4?-1:0
-  if(p.z>hub.front)return 0
-  return this.deck===13&&this.pitch>0?-1:1
+  if(this.zone==='ring')return this.deck===0&&Math.hypot(p.y,p.z-spokeZ)<1.65?-1:0
+  if(this.ladderStopped)return this.ladderStopped
+  if(p.x>hub.radius)return this.pitch>0?-1:1
+  return Math.hypot(p.y,p.z-spokeZ)<1.65&&p.z<=hub.front?1:0
  }
  ladderClear(down){
   if(!this.vented(13)&&!this.vented(down?0:12))return true
@@ -382,7 +383,7 @@ export class Flight{
   return false
  }
  useLadder(){
-  if(this.ladderMove){this.ladderMove=null;this.ladderStopped=true;return}
+  if(this.ladderMove){this.ladderStopped=this.ladderMove.down?1:-1;this.ladderMove=null;return}
   const direction=this.ladderDirection
   if(!direction)return
   const down=direction>0
@@ -390,8 +391,8 @@ export class Flight{
   // Center over the hatch even from a save against the far wall. In the
   // shaft itself, center on the rungs at the current height.
   const p=this.walkPos
-  const x=this.zone==='ring'?spokeEnd:p.x>hub.radius?p.x:0
-  this.ladderStopped=false
+  const x=this.zone==='ring'?spokeEnd:Math.max(hubEye,p.x)
+  this.ladderStopped=0
   this.ladderMove={down,target:V(x,0,spokeZ),stage:'align'}
  }
  moveLadder(dt){
@@ -409,50 +410,32 @@ export class Flight{
   if(distance>step){p.lerp(m.target,step/distance);return}
   p.copy(m.target)
   if(m.stage==='align'){
-   this.zone='float';m.stage='shaft';m.target.x=m.down?spokeEnd:0
-  }else if(m.stage==='shaft'&&m.down){
-   // Step past the ladder into the clear aisle between the two side doors.
-   this.zone='ring';m.stage='aisle';m.target.z=.55
+   this.zone='float';m.stage='shaft';m.target.x=m.down?spokeEnd:hubEye
+  }else if(m.stage==='shaft'){
+   // Step onto the landing at either end before releasing the camera.
+   if(m.down)this.zone='ring'
+   m.stage='aisle';m.target.z=m.down?.55:landing
   }else{
    this.zone=m.down?'ring':'float'
    this.ladderMove=null
    this.yaw=heading;this.pitch=0
   }
  }
- // On the Endurance the eye is in station coordinates. The ring walks in its unrolled plan with
- // spin gravity toward the hull; the hub and spoke are zero g, and the spoke's ladder climbs
- // toward wherever the crew member looks.
- walkStation(v,dt,{drive=0,side=0,boost=false}){
-  const p=this.walkPos
-  if(drive<=0)this.ladderStopped=false
+ // Only the ladder action can change decks. Looking up or down while
+ // running never steers the player into the shaft.
+ walkStation(v,dt,{boost=false}){
+  const p=this.walkPos,k=dt*(boost?5.8:2.55)/Math.max(1,v.length())
   if(this.ladderMove)this.moveLadder(dt)
-  else if(this.ladderStopped&&drive>0)return
   else if(this.zone==='ring'){
-   const plan=toPlan(p),q=V(plan.u,0,plan.w),k=dt*(boost?5.8:2.55)/Math.max(1,v.length()),from=roomAt(plan)
+   const plan=toPlan(p),q=V(plan.u,0,plan.w),from=roomAt(plan)
    if(this.deckMove)this.deckMove(q,k*v.x,k*v.z);else q.addScaledVector(v,k)
    if(q.x>=11.5*pitch)q.x-=12*pitch;else if(q.x<-.5*pitch)q.x+=12*pitch
    const to=roomAt({u:q.x,w:q.z})
    if(to>=0&&to!==from&&this.vented(to))this.message(rooms[to]+' open to vacuum · Pressure door shut',2)
    else toStation(q.x,eyeHeight,q.z,p)
-   const ladder=Math.hypot(q.x,q.z-spokeZ)<.62
-   if(ladder&&this.pitch>.45&&drive>0&&this.ladderClear(false))this.zone='float'
-  }else{
-   const frame=frameAt(p,'float'),look=V(side,0,-drive).applyQuaternion(euler(this.pitch,this.yaw,0)).applyQuaternion(frame)
-   const view=V(0,0,-1).applyQuaternion(euler(this.pitch,this.yaw,0)).applyQuaternion(frame)
-   // On the ladder, forward climbs toward the end of the shaft the eye is turned to.
-   if(p.x>hub.radius+.1)look.set(drive*Math.sign(view.x||1),0,0)
-   p.addScaledVector(look,dt*(boost?2.6:1.35))
-   if(!(this.openPort>.99))p.z=Math.min(p.z,hub.front+.6)
-   floatClamp(p)
-   // Keep the eye on the same point as the float frame turns.
-   view.applyQuaternion(frameAt(p,'float').invert())
-   if(Math.hypot(view.x,view.z)>1e-4)this.yaw=Math.atan2(-view.x,-view.z)
-   this.pitch=clamp(Math.asin(clamp(view.y,-1,1)),-1.55,1.55)
-   if(p.x>=spokeEnd-.005&&look.x>0&&this.ladderClear(true))this.zone='ring'
+  }else if(!this.ladderStopped&&p.x<=hub.radius){
+   walkHub(p,v.x*k,v.z*k,this.openPort>.99)
    if(p.z>=receiver){this.crossPort();return}
-   // Follow the aisle down the spoke before walking past the floor opening.
-   // Leave strafing, looking down the shaft and returning to the port manual.
-   if(p.x<=hub.radius&&p.z<=spokeZ+.15&&drive>.2&&Math.abs(side)<drive&&view.z<-.5)this.useLadder()
   }
   this.deck=this.zone==='ring'?roomAt(toPlan(p)):p.x>hub.radius+.3?13:12
  }
@@ -612,13 +595,43 @@ export class Flight{
   this.docked=false
   this.thrust=0;this.translation.set(0,0,0)
   if(!quiet)this.viewAs(view===3?2:view)
-  this.departure=!quiet?{powered:false,orbit:0}:null
+  this.departure=!quiet?{powered:false,orbit:0,elapsed:0}:null
+  if(releasing){
+   // The port faces aft in the Ranger frame. Switching from the helm
+   // can leave omega at zero even while the docking ring is spinning.
+   this.q.copy(this.stationQ).multiply(aft)
+   this.omega.set(0,0,-this.stationSpin)
+  }
   if(!releasing)this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,49/U)
   // The separation impulse acts along the actual port normal in the
   // moving hub frame. Leave the pilot free to steer or brake immediately.
   this.vel.copy(this.dockAxis).multiplyScalar(1.68/U)
   this.updateEnvironment()
   if(!quiet){this.message('Ranger released');this.say('undock')}
+ }
+ // Coast at release speed for three seconds. Choose the next upright
+ // attitude reachable without reversing roll or exceeding the RCS torque.
+ releaseRoll(d,dt){
+  if(!d.brake){
+   const rate=this.omega.z,speed=Math.abs(rate)
+   if(speed<.0001){delete d.elapsed;return 0}
+   const level=this.q.clone().invert().multiply(this.mount).multiply(aft)
+   const angle=Math.sign(rate)*2*Math.atan2(level.z,level.w)
+   const margin=Math.max(1.9,speed/.32)
+   const extra=T.MathUtils.euclideanModulo(angle-speed*(3+margin),TAU)
+   d.brake={rate,margin,duration:2*margin+extra/speed}
+  }
+  const {rate,margin,duration}=d.brake
+  // Integrated rate falls continuously to zero. Sampling the integral
+  // keeps the final angle independent of the simulation step size.
+  const angle=t=>{
+   const u=clamp(t-3,0,duration)
+   return rate*(Math.min(3,t)+u-margin*(u/duration)**(duration/margin))
+  }
+  const command=(angle(d.elapsed+dt)-angle(d.elapsed))/dt
+  d.elapsed+=dt
+  if(d.elapsed>=3+duration&&Math.abs(command)<1e-7)delete d.elapsed
+  return command
  }
  flySolar(destination){
   if(!this.sol||this.auto||this.seal||this.eva)return
@@ -917,13 +930,20 @@ export class Flight{
  cabinStep(dt,c){
   const {x=0,y=0,drive=0,side=0}=c
   if(!this.walk)return
-  // Weightless, the crew can look straight along the spoke.
+  // Allow a clear view straight down the ladder.
   const tilt=this.walkTilt
   this.yaw+=y*dt*1.5;this.pitch=clamp(this.pitch+x*dt*1.5,-tilt,tilt)
   const v=V(side,0,-drive).applyQuaternion(euler(0,this.yaw,0))
   if(this.seatMove)this.moveSeat(dt)
-  else if(this.inRanger)this.walkRanger(v,dt,drive)
-  else this.walkStation(v,dt,c)
+  else if(this.inRanger)this.walkRanger(v,dt,c.boost)
+  else{
+   const previous=this.walkPos.clone(),walking=!this.ladderMove
+   this.walkStation(v,dt,c)
+   const distance=walking&&!this.inRanger?previous.distanceTo(this.walkPos):0
+   this.stride+=distance*(c.boost?4.2:6.4)
+   const lift=distance>0?Math.sin(this.stride)*(c.boost?.035:.016):0
+   this.headBob+=(lift-this.headBob)*(1-Math.exp(-dt*28))
+  }
  }
  step(dt,c){
   if(this.dead||dt<=0)return
@@ -1043,14 +1063,19 @@ export class Flight{
    const planet=!this.sol&&!this.carrier&&this.arrival>=2&&this.arrival<=4
    if(planet&&this.guided)Object.assign(input,entryInputs(this,this.arrival,radii[this.arrival],dt))
    this.boosting=!!input.boost&&!!input.drive
+   const d=this.departure
+   if(d?.elapsed!=null){
+    if(x||y||z)delete d.elapsed
+    else input.rollRate=this.releaseRoll(d,dt)
+   }
    actuate(this,dt,input,near)
-   if(this.departure){
-    const d=this.departure
+   if(d){
     if(drive>0&&this.thrust>0)d.powered=true
-    // Let the ejection impulse run as long as needed. Only a forward
-    // burn arms the swing, once the camera can clear the station.
-    if(d.orbit>0||d.powered&&this.range-contactRange>=42)d.orbit+=dt/3
-    if(d.orbit>=1)this.departure=null
+    // The entire orbit must clear the rotating hull, even after a turn.
+    // Ease back toward the nose if the pilot reverses during the swing.
+    const clearance=T.MathUtils.smoothstep(this.range-contactRange,70,90)
+    if(d.powered)d.orbit=Math.min(clearance,d.orbit+dt/5)
+    if(d.orbit>=1&&d.elapsed==null)this.departure=null
    }
    if(this.carrier)this.endFuel=Math.max(0,this.endFuel-burnCost(this.endFuel,dt*Math.abs(this.thrust),boost))
    else if(!near||planet)this.fuel=Math.max(0,this.fuel-dt*Math.abs(this.thrust)*(planet?(boost?.16:.065):(boost?1.38:.32)))
