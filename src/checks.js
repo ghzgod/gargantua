@@ -218,6 +218,24 @@ g.walkPos.set(0,0,1);g.yaw=Math.PI;g.pitch=0;t(4,{drive:1});assert(g.inRanger)
 t(4.5,{drive:1});assert(g.walkPos.z<2)
 g.seatChange(true);t(1.5);assert(!g.walk&&g.inRanger&&g.docked)
 console.log('Ranger to Command down the spoke and back through the hub passed.')
+// Follow the same path a player takes from the seat to the lockers. Keep
+// collisions active for the whole loop, including the step off the ladder.
+g.seatChange(false);t(1.5);t(11,{drive:1})
+assert(g.deck===12&&g.walkPos.z<hub.back+.5&&g.ladderDirection===1)
+g.sections.E13={area:1,pressure:0};g.useLadder();assert(!g.ladderMove);delete g.sections.E13
+g.useLadder();t(3);assert(g.deck===13&&g.ladderMove)
+g.useLadder();const stopped=g.walkPos.clone();t(.3);assert(g.walkPos.equals(stopped))
+g.useLadder();t(6)
+assert(g.deck===0&&g.zone==='ring'&&g.ladderDirection===-1&&!g.ladderMove)
+for(let i=1;i<=12;i++){
+ t(bay/5.8,{drive:1,boost:true})
+ assert.equal(g.deck,i%12,'Walk from the ladder to module '+i)
+}
+assert.equal(g.ladderDirection,-1)
+g.useLadder();t(6);assert(g.deck===12&&g.zone==='float'&&!g.ladderMove)
+t(9,{drive:1});assert(g.inRanger&&g.walkPos.z<2)
+g.seatChange(true);t(1.5);assert(!g.walk&&g.docked)
+console.log('Hub lockers, ladder stop and resume, all 12 modules on foot and return to the Ranger passed.')
 g.board()
 // Forward window walls stop a walker in the four windowed bays.
 for(let i of windowRooms.slice(1)){

@@ -91,7 +91,8 @@ kbd{display:inline-flex;min-width:21px;padding:0 4px;height:21px;align-items:cen
 .tele:has(#fuel){width:clamp(64px,5vw,80px)}
 #hud #fuel:has(+ #fuelUnit:empty){font-family:system-ui,sans-serif;font-weight:600;line-height:1}
 #actions:has(#seatPrompt,#talkPrompt):not(:has(.guidance)){width:min(202px,60vw)}
-#actions :is(#seatPrompt,#talkPrompt) kbd{display:inline-flex;color:#17120c;background:var(--gold)}
+#hud #actions:has([data-do=ladder]):not(:has(.guidance)){width:min(230px,60vw)}
+#actions :is(#seatPrompt,#talkPrompt,[data-do=ladder]) kbd{display:inline-flex;color:#17120c;background:var(--gold)}
 #actions #talkPrompt{border-color:#8ce5cd80;color:#8ce5cd}
 #actions #talkPrompt kbd{background:#8ce5cd}
 #subtitle{bottom:calc(var(--bottom) + 3px);width:max-content;max-width:clamp(175px,100vw - 548px,560px);font-size:15px;line-height:1.45}
@@ -361,7 +362,7 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 }
 @media(any-pointer:coarse) and (min-height:551px),(max-width:600px) and (min-height:551px){
  #hud #meters:not(.planetTime){isolation:isolate}
- #hud:has(#dockCam[hidden]):has(#warp[hidden]) #actions:has([data-do=undock]:first-child){top:calc(var(--cap) + 58px);bottom:auto;max-height:none;max-width:42vw}
+ #hud:has(#dockCam[hidden]):has(#warp[hidden]) #actions:has([data-do=undock]:first-child){top:calc(var(--cap) + 58px);bottom:auto;max-height:none;max-width:max(42vw,160px)}
  #hud #meters:not(.planetTime):before{content:'';position:absolute;inset:-36px calc(-1 * var(--side)) -36px;z-index:-1;background:linear-gradient(transparent,#060c15d9 35px,#060c15d9 calc(100% - 35px),transparent)}
 }
 @media(max-width:370px){
@@ -465,6 +466,7 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
  #hud #dockCam{left:auto;right:var(--side);transform:none;top:calc(var(--cap) + 46px);bottom:auto;min-height:37px}
  #hud #warp:not([hidden])~#actions{max-height:calc(100dvh - var(--edge) - var(--cap) - 74px)}
  #hud #actions{overscroll-behavior:contain}
+ #hud #actions:has([data-do=ladder]):not(:has(.guidance)){bottom:calc(var(--base) + 71px);max-height:calc(100dvh - var(--base) - var(--cap) - 120px);width:auto;flex-wrap:wrap;align-content:flex-end}
 }
 @media(max-height:359px) and (any-pointer:coarse){
  #hud #dockCam{top:auto;bottom:calc(var(--home) + 4px);left:50%;right:auto;transform:translateX(-50%)}
