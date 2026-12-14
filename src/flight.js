@@ -17,6 +17,7 @@ import * as T from 'three'
 import {V,horizon,isco,clamp} from './render'
 const TAU=Math.PI*2
 export const timeFactors=[1,2,4,8,16,32,64,100,500]
+export const dockDecisionSeconds=10
 const rangerAisle=[0,1.575,1.47]
 const cameraRates=[100,270,2700,27000,270000]
 export const Q=()=>new T.Quaternion(),euler=(x,y,z,order='YXZ')=>Q().setFromEuler(new T.Euler(x,y,z,order))
@@ -250,9 +251,22 @@ export class Flight{
   if(s)return !!(s.launchQueued||s.phase==='down'&&s.guided||s.phase==='up'&&!s.manualLift)
   return !!(this.auto||this.guided||this.entry?.departing)
  }
+ get dockCountdown(){return this.auto?.dockCountdown||0}
+ acceptDock(){
+  if(!this.dockCountdown)return
+  this.auto.dockCountdown=0
+  this.warp=this.auto.resumeWarp
+ }
  interrupt(){
   const a=this.auto
   if(!a)return
+  if(this.dockCountdown){
+   // Leave the pilot at stand-off with the port's spin and no queued course.
+   this.auto=this.interrupted=null;this.warp=1;this.thrust=0
+   this.translation.set(0,0,0)
+   if(this.view===3)this.viewAs(2)
+   return
+  }
   if(a.curve){this.thrust=0;this.translation.set(0,0,0)}
   this.interrupted={...(a.next||{id:a.id,type:a.type,destination:a.destination,via:a.passed?0:a.via||0}),arc:a.arc*(1-a.elapsed/a.duration)||0,released:0}
   this.until=0;this.warp=1;this.auto=null
@@ -515,7 +529,7 @@ export class Flight{
   const remain=Math.min(a.duration-a.elapsed,seconds)
   if(remain<=0)return
   const n=Math.min(512,Math.ceil(remain))
-  for(let i=0;i<n&&this.auto===a;i++)this.step(Math.min(remain/n,a.duration-a.elapsed+.000001),{x:0,y:0,z:0,drive:0,side:0})
+  for(let i=0;i<n&&this.auto===a&&!this.dockCountdown;i++)this.step(Math.min(remain/n,a.duration-a.elapsed+.000001),{x:0,y:0,z:0,drive:0,side:0})
   if(this.auto===a&&a.duration-a.elapsed<.001)this.step(.001,{})
   this.updateEnvironment()
   if(Number.isFinite(seconds)&&seconds>remain&&this.auto&&a!==this.auto)this.sleep(seconds-remain)
@@ -684,7 +698,20 @@ export class Flight{
  autopilot(dt){
   let a=this.auto,{type,id,duration,fromQ}=a
   const previous=a.elapsed
-  a.elapsed=Math.min(a.duration,a.elapsed+dt)
+  // At the end of spin matching, hold the guidance target while the
+  // station and attitude controller continue to turn together at 1x.
+  if(this.dockCountdown){
+   if(a.dockCountdown<=dt+1e-8)this.acceptDock()
+   else a.dockCountdown-=dt
+  }else{
+   a.elapsed=Math.min(a.duration,a.elapsed+dt)
+   if(type==='return'&&a.legs&&a.dockCountdown==null&&a.elapsed>=a.spinStart+a.spinSeconds-1e-8){
+    a.elapsed=a.spinStart+a.spinSeconds
+    a.dockCountdown=dockDecisionSeconds
+    a.resumeWarp=this.warp;this.warp=1
+    this.say('dockCountdown')
+   }
+  }
   let u=clamp(a.elapsed/duration,0,1),prev=this.pos.clone(),target=a.solar?a.center:this.body[id]
   let endQ=Q()
   if(a.curve){
@@ -810,7 +837,7 @@ export class Flight{
     this.solarBody=a.destination<8?a.destination:-1
     this.updateEnvironment()
     if(a.destination===8)this.transit()
-    else if(a.destination===9)this.go(1)
+    else if(a.destination===9)this.go(1,'return')
     else this.message(solarNames[a.destination]+' · Orbit established',5)
    }
    else if(id===1&&a.curve){this.updateEnvironment();this.go(1,type)}
@@ -912,15 +939,22 @@ export class Flight{
    return
   }
   if((this.auto?.legs||this.auto?.type==='passage')&&dt>.125){
-   const parts=Math.ceil(dt/.125)
-   for(let j=0;j<parts;j++)this.step(dt/parts,c)
+   const parts=Math.ceil(dt/.125),counting=this.dockCountdown
+   for(let j=0;j<parts;j++){
+    this.step(dt/parts,c)
+    if(!counting&&this.dockCountdown)break
+   }
    return
   }
   const plan=this.auto
   if(plan?.legs&&!this.seal){
    const leg=plan.legs.find(l=>l.time+l.seconds>plan.elapsed+1e-8)
    const left=leg?leg.time+leg.seconds-plan.elapsed:Infinity
-   if(dt>left+1e-8){this.step(left,c);this.step(dt-left,c);return}
+   if(dt>left+1e-8){
+    this.step(left,c)
+    if(!this.dockCountdown)this.step(dt-left,c)
+    return
+   }
   }
   this.chat.step(dt,c)
   if(!this.surface?.out&&!this.surface?.hatch)shipCrew(this,dt*(c.crewRate??1))
