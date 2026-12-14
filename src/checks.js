@@ -281,6 +281,54 @@ for(let j=0;j<12;j++){
  const u=toPlan(g.walkPos).u,want=((j+1)%12)*bay
  assert(g.deck===(j+1)%12&&Math.abs(u-want)<.05,'Blocked corridor '+j+' at '+u)
 }
+{
+ const crew=new Flight()
+ crew.lock();crew.board()
+ crew.deckMove=g.deckMove
+ const advance=(frames,keys={})=>{
+  for(let n=0;n<frames;n++)crew.step(1/60,{...idle,...keys})
+ }
+ const start=()=>{
+  crew.teleport(2)
+  toStation(2*bay,eyeHeight,.5,crew.walkPos)
+  crew.pitch=0
+ }
+ const height=()=>toPlan(crew.walkPos).h-eyeHeight
+ start()
+ advance(1,{side:1,boost:true,brake:true})
+ advance(17,{brake:true})
+ assert(height()>.42&&height()<.46,'Running jump clears the floor')
+ assert(Math.abs(toPlan(crew.walkPos).u-2*bay-5.8*.3)<.001,'Carry sprint speed through a jump')
+ advance(60,{brake:true})
+ assert(Math.abs(height())<1e-6,'Holding Space cannot repeat a jump')
+ advance(1);advance(10,{brake:true})
+ assert(height()>.2,'Jump again after release')
+ crew.stationSpin=0
+ const stopped=crew.stationQ.clone()
+ advance(90)
+ assert(crew.weightless&&height()>.45&&height()<=.501,'No fall after spin stops in midair')
+ assert(crew.stationQ.angleTo(stopped)<1e-6,'Stopped ring stays still')
+ crew.pitch=-1
+ advance(60,{drive:1})
+ assert(Math.abs(height())<1e-6,'Look down to descend in zero gravity')
+ start()
+ advance(12,{drive:1})
+ const z=crew.walkPos.z
+ advance(15)
+ assert(crew.walkPos.z<z-.15,'Glide after releasing forward')
+ advance(1,{brake:true});advance(12)
+ assert(height()>.25&&crew.headBob===0,'Push away from deck without footfalls')
+ crew.stationSpin=-spinRate
+ advance(60)
+ assert(Math.abs(height())<1e-6,'Reverse spin restores gravity')
+ crew.teleport(12)
+ assert(crew.crewRise===0&&crew.crewVelocity.lengthSq()===0)
+ advance(1,{brake:true});advance(59)
+ assert(crew.walkPos.x<hubFloor-eyeHeight-.7,'Longer jump at the hub')
+ crew.useLadder();advance(30,{brake:true})
+ assert(crew.ladderMove&&crew.crewRise===0,'Grabbing the ladder cancels free movement')
+ console.log('Endurance sprint jumps, floating, drift, gravity recovery and ladder grabs passed.')
+}
 for(let n=0;n<3;n++){g.helm();g.teleport(0);g.helm();g.ranger();g.board()}
 assert(!events.includes('helm')&&!events.includes('boardback')&&events.filter(k=>k==='board').length===0)
 g.helm();g.viewAs(2)

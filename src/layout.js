@@ -17,8 +17,8 @@ export const spokeZ=1.5,spokeRadius=1.2,connector=24.2
 export const windows=[2.5,1.25],windowRooms=[0,2,3,9,10]
 export const hub={radius:2.25,back:-3.35,front:2.95,throat:.70}
 export const eyeHeight=1.54
-export const gravity=r=>r/28.5
-export const placeName=g=>g.deck===13?'Spoke · '+gravity(g.walkPos.x).toFixed(2)+' g':rooms[g.deck]||'Ring corridor'
+export const gravity=(radius,rate)=>radius*rate*rate
+export const placeName=g=>g.deck===13?'Spoke · '+(gravity(g.walkPos.x,g.ringRate)/9.80665).toFixed(2)+' g':rooms[g.deck]||'Ring corridor'
 // Plan coordinates unroll the ring: u along the floor (arc length), h above the floor, w axial.
 export function toStation(u,h,w,out=V()){const a=u/floorR,r=floorR-h;return out.set(r*Math.cos(a),r*Math.sin(a),w)}
 export function toPlan(p){
@@ -66,4 +66,5 @@ export function walkHub(p,across,along,open){
   else p.z=spokeZ+(z>=spokeZ?lip:-lip)
  }
  p.x=hubEye*(1-sleeve)
+ return 1.1*(1-sleeve) // Headroom above standing height tapers to zero at the gasket.
 }

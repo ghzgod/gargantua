@@ -101,7 +101,7 @@ export function abandon(g,U,n=null){
  g.eva={pos,drift,oxygen:180,orientation:g.q.clone(),origin:g.pos.clone().multiplyScalar(U)}
  g.message(n?'Cabin destroyed · Thrown clear · Suit on emergency oxygen':'Hatch open · Clear of the Ranger · Suit on emergency oxygen',5)
 }
-export function drift(g,dt,c,U){
+export function drift(g,dt,c){
  const e=g.eva
  e.oxygen=Math.max(0,e.oxygen-dt)
  e.pos.addScaledVector(e.drift,dt)
@@ -160,7 +160,10 @@ export function localDamage(g,event,power,relative,U,spinRate){
  stationImpulse(g,arm,impulse,U)
 }
 export function pressureStep(g,dt,U,spinRate){
- if(!g.momentum)return
+ if(g.momentum)advanceDamage(g,dt,U)
+ g.spinBias+=dt*(g.stationSpin-spinRate)
+}
+function advanceDamage(g,dt,U){
  for(const [id,s] of Object.entries(g.sections)){
   if(!s.area||s.pressure<.001)continue
   const p=s.pressure
@@ -193,5 +196,4 @@ export function pressureStep(g,dt,U,spinRate){
   g.mount.premultiply(new Quaternion().slerp(lean,1-Math.exp(-dt/19))).normalize()
   g.stationSpin=g.momentum.dot(spinAxis.clone().applyQuaternion(g.mount))/Izz
  }
- g.spinBias+=dt*(g.stationSpin-spinRate)
 }

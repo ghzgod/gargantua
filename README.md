@@ -87,7 +87,9 @@ views. Tap the last icon repeatedly to cycle through the mounts.
 | Tap Fine near Endurance | Toggle precision thrust |
 | Tap RCS near Endurance | Switch the stick to lateral and vertical translation. Tap again to steer |
 | Hold Run and move the stick | Move faster outdoors or along the station ring |
-| Tap Jump outdoors | Jump in local gravity |
+| Tap Jump outdoors or aboard Endurance | Jump in local gravity |
+| Slide from Run onto Jump | Keep sprinting through takeoff |
+| Tap Push off when Endurance stops spinning | Float, then steer with the stick and your view |
 
 Touch controls appear on touch devices and narrow windows. On a phone,
 use Map to select a destination and TARS to choose assisted flight.
@@ -165,7 +167,10 @@ of aim error, 6 degrees of roll error and 2 degrees per second of spin error.
 A missed latch keeps the hatch closed and pushes the Ranger away.
 
 After docking, press F to stand. Hold W through the Ranger aisle into the
-hub. Hold Shift to run. At the ladder, press L or select Ladder down.
+hub. Hold Shift to run and press Space to jump. Your speed carries through
+the jump. Gravity weakens near the hub. When the station stops spinning,
+press Space to push off. Look up or down and hold W to steer, then release
+it to drift. At the ladder, press L or select Ladder down.
 Walk around the ring or press F at the pilot station to take the helm.
 Press L to stop or resume climbing. To return, press L by the ladder
 behind the Command seat and walk back into the Ranger, or select

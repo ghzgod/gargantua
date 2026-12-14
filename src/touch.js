@@ -73,15 +73,20 @@ export function touchDeck(g,tapLift,toggleGear){
    if(k==='Space'&&mode==='foot')pending.add(k)
    el.classList.add('held')
   }
-  // With the other thumb steering, slide across to add lift or thrust.
-  if(k==='KeyW'||k==='Space')el.onpointermove=e=>{
+  // Keep the other thumb on the stick during a running jump or a climb.
+  if(k==='KeyW'||k==='Space'||k==='ShiftLeft')el.onpointermove=e=>{
    const cmd=contacts.get(e.pointerId)
-   if(!cmd||mode!=='air')return
-   const other=k==='KeyW'?'Space':'KeyW'
+   const running=mode==='foot'&&k==='ShiftLeft'
+   if(!cmd||!running&&mode!=='air')return
+   const other=k==='Space'?'KeyW':'Space'
    const sibling=root.querySelector('[data-hold="'+other+'"]')
+   if(!sibling||sibling.hidden)return
    const r=sibling.getBoundingClientRect()
    if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){
-    if(cmd.keys.length===1)cmd.keys.push(other)
+    if(cmd.keys.length===1){
+     cmd.keys.push(other)
+     if(running)pending.add(other)
+    }
     sibling.classList.add('held')
    }else if(cmd.keys.length>1){
     cmd.keys.pop()
@@ -112,7 +117,7 @@ export function touchDeck(g,tapLift,toggleGear){
    mode=next;rcs=fine=false;root.dataset.mode=mode
    if(!sameDeck){trim.replaceChildren();power.replaceChildren()}
    if(next==='foot'||next==='camera'){
-    if(g.surface?.out)button(power,'Space','Jump')
+    if(next==='foot')button(power,'Space','Jump')
     button(power,'ShiftLeft',next==='foot'?'Run':'Fast')
    }else if(next!=='linked'){
     if(!sameDeck){button(trim,'KeyA','roll','Roll left');button(trim,'KeyD','roll','Roll right')}
@@ -131,7 +136,15 @@ export function touchDeck(g,tapLift,toggleGear){
    }
   }
   root.hidden=next==='linked'||!!g.fall||!!g.dead||!!(g.surface?.flood&&g.surface.flood!=='ready')
-  const label=rcs?'Move':mode==='foot'?'Walk':mode==='camera'?'Move':'Steer'
+  // Crossing the port does not change touch mode. Keep Run under the same thumb.
+  const floating=mode==='foot'&&!g.inRanger&&g.weightless
+  if(mode==='foot'){
+   const jump=power.querySelector('[data-hold="Space"]')
+   jump.hidden=!g.surface?.out&&(g.inRanger||!!g.seatMove||!!g.ladderMove||!!g.ladderStopped)
+   const title=floating?'Push off':'Jump'
+   if(jump.textContent!==title){jump.textContent=title;jump.setAttribute('aria-label',title)}
+  }
+  const label=rcs?'Move':floating?'Float':mode==='foot'?'Walk':mode==='camera'?'Move':'Steer'
   if(stick.lastChild.textContent!==label){stick.lastChild.textContent=label;stick.setAttribute('aria-label',label)}
   for(const [key,on] of [['fine',fine],['rcs',rcs],['gear',g.gear],['Space',mode==='air'&&(g.surface||g.entry)?.hold!=null]]){
    const b=root.querySelector('[data-hold="'+key+'"]')
