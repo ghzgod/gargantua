@@ -1,5 +1,5 @@
 import {breakup} from './breakup'
-import {chaseLook} from './chase'
+import {chaseLook,followEndurance,followRelease} from './chase'
 import {touchDeck} from './touch'
 import {deckOffset} from './airframe'
 import {frameAt} from './layout'
@@ -84,13 +84,13 @@ function main(){
  }
  let keys=new Set(),pointers=new Map(),dx=0,dy=0,pinch=0,hide=false
  const look=chaseLook(camera)
- const canOrbit=()=>g.view===2&&!g.surface?.out&&!g.eva&&!(g.sol&&g.scope>=0)
+ const canOrbit=()=>g.view===2&&!g.departure&&!g.surface?.out&&!g.eva&&!(g.sol&&g.scope>=0)
  const pad=touchDeck(g,tapLift,()=>dispatch('KeyL'))
  const flightKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','KeyZ','KeyJ','KeyK','KeyU','KeyN','KeyB'])
  const locked=()=>g.assisting&&!g.aboardWalk&&!g.walk&&(g.view!==3||g.surface||g.entry)
  let throttle=false,boosted=false
  options.clearDrive=()=>{throttle=false;boosted=false}
- const manualDrive=()=>!g.assisting&&!g.freeCamera&&!g.walk&&!g.aboardWalk&&!g.eva&&!g.docked&&!g.seal&&!g.fall&&!g.surface?.out&&g.scope<0&&g.engine==='ready'
+ const manualDrive=()=>!g.assisting&&!g.freeCamera&&!g.walk&&!g.aboardWalk&&!g.eva&&(!g.docked||g.dockedChase)&&!g.seal&&!g.fall&&!g.surface?.out&&g.scope<0&&g.engine==='ready'
  function toggleDrive(code){
   if(!manualDrive())return false
   if(code==='KeyW'&&options.throttleToggle){
@@ -127,6 +127,7 @@ function main(){
    if(({KeyG:'map',KeyE:'tars',KeyP:'pause',Slash:'help'})[k]===ui.state.panel)ui.close()
    return
   }
+  if(k==='KeyU'&&g.linked){$('actions').querySelector('.rangerAction')?.click();return true}
   if(k==='KeyL'&&g.walk&&!g.inRanger){ui.act('ladder');return true}
   if(g.assisting&&(k==='KeyX'||k==='KeyI'||k==='KeyL'||locked()&&flightKeys.has(k))){
    cueTakeControl();return true
@@ -144,7 +145,6 @@ function main(){
   if(k==='KeyX'&&g.carrier&&$('seatPrompt')){ui.act('stand');return}
   if(k==='KeyX')Array.from($('actions').querySelectorAll('button')).find(b=>b.querySelector('kbd')?.textContent==='X')?.click()
   if(k==='KeyQ')$('actions').querySelector('[data-do="scan"]')?.click()
-  if(k==='KeyU'&&g.linked){$('actions').querySelector('[data-do="undock"]')?.click();return true}
   if(k==='KeyC')ui.act('view'+(g.view%(g.surface?.out||g.eva?3:g.surface?6:8)+1))
   let a={Digit1:'view1',Digit2:'view2',Digit3:'view3',Digit4:'view4',Digit5:'view5',Digit6:'view6',Digit7:'view7',Digit8:'view8',KeyR:'reset',KeyP:'pause',KeyF:'stand',KeyE:'tars',KeyG:'map',Slash:'help'}[k]
   if(a)ui.act(a)
@@ -335,7 +335,7 @@ function main(){
   shipWas=(shipWas||V()).copy(model.ship.position)
   if(free&&g.fromCam){if(!g.surface&&!g.entry){g.freePos.copy(camera.position);g.freeQ.copy(camera.quaternion)}else g.freeMoved=true;g.fromCam=false}
   camera.quaternion.copy(g.q)
-  if(!g.carrier||g.view!==2)tracking=false
+  if(!g.linked||g.view!==2)tracking=false
   if(g.view===8)ventralCam(camera,model.ship)
   else if(g.view===7)dockCam(camera,g,station,model.ship)
   else if(g.view>=4)mounted(camera,g,g.carrier?station:model.ship)
@@ -343,40 +343,22 @@ function main(){
    const y=chaseY
    const touch=pad.enabled.matches&&!hide&&!g.entry&&!g.fall
    const focal=innerHeight*camera.projectionMatrix.elements[5]/2
-   const compact=innerHeight<=550
-   let tilt=0
-   if(g.carrier){
-    // Parallel transport the chase frame with pitch/yaw. Leave rotation about
-    // the thrust axis on the spacecraft so the pilot can see roll changes.
-    if(!tracking){chase.copy(g.q);tracking=true}
-    const old=V(0,0,-1).applyQuaternion(chase),now=V(0,0,-1).applyQuaternion(g.q)
-    chase.premultiply(new T.Quaternion().setFromUnitVectors(old,now)).normalize()
-    // Straight behind along the thrust axis, raised a little so the hub sits
-    // just below the crosshair and the view ahead stays clear.
-    camera.quaternion.copy(chase).multiply(euler(-.08*g.fall,.081*g.fall,0))
-    // Fit the rotating ring between the camera bar and the mobile instruments.
-    let distance=(106+g.fall*6)*scale
-    if(touch){
-     const room=innerHeight-(compact?164:470)
-     distance=Math.max(distance,70*focal/Math.max(110,room))
-     tilt=Math.atan2(10*scale,distance)+Math.atan((compact?26:78)/focal)
-    }
-    camera.position.copy(V(0,10*scale,distance).applyQuaternion(camera.quaternion)).add(station.position)
+   let tilt=0,raise=1
+   if(g.linked){
+    tilt=followEndurance(camera,g,station.position,chase,tracking,scale,touch,innerHeight,focal)
+    tracking=true
    }else if(g.fall){
     camera.quaternion.multiply(euler(-.11-.032*g.fall,.14+.102*g.fall,0))
     camera.position.copy(V(0,0,(34+g.fall*8)*scale).applyQuaternion(camera.quaternion)).add(model.ship.position)
    }
    else if(g.departure){
-    // Pivot around the Ranger in its own frame, keeping its wings level.
-    const u=T.MathUtils.smootherstep(g.departure.orbit,0,1)
-    camera.rotateY(Math.PI*(1-u))
-    camera.position.copy(V(0,y*scale*u,T.MathUtils.lerp(26*scale,31.2,u)).applyQuaternion(camera.quaternion)).add(model.ship.position)
+    raise=followRelease(camera,g,model.ship.position,scale,y)
    }else{
     // Keep the hub in view as the Ranger pitches through 180 degrees.
     // The camera orbits to port for a clear view of both docking collars.
     const facing=V(0,0,-1).applyQuaternion(g.q).dot(g.dockAxis)
-    const close=(g.auto?.legs||g.docked||g.seal||g.closing>0)&&!g.entry&&!g.manualEntry&&g.sol===g.stationSol?(g.auto?.legs?T.MathUtils.smoothstep(190-g.range,0,70):T.MathUtils.smoothstep(125-g.range,0,52)):0
-    const weight=close*(g.auto?.legs||g.docked?1:T.MathUtils.smoothstep(facing,-.6,.7))
+    const close=(g.auto?.legs||g.seal||g.closing>0)&&!g.entry&&!g.manualEntry&&g.sol===g.stationSol?(g.auto?.legs?T.MathUtils.smoothstep(190-g.range,0,70):T.MathUtils.smoothstep(125-g.range,0,52)):0
+    const weight=close*(g.auto?.legs?1:T.MathUtils.smoothstep(facing,-.6,.7))
     // Ease toward a three-quarter view as the flip begins. End on the
     // existing collar camera so the capture and departure views join.
     const line=g.auto?.cruise
@@ -385,7 +367,7 @@ function main(){
     camera.quaternion.slerp(g.mount,weight)
     camera.position.copy(V(0,y*scale,31.2).applyQuaternion(camera.quaternion)).add(model.ship.position)
     if(offset){
-     const closeup=T.MathUtils.smoothstep(contactRange+3-g.range,0,2.4)*(g.docked?1-T.MathUtils.smoothstep(g.t-g.securedAt,1,7):1)
+     const closeup=T.MathUtils.smoothstep(contactRange+3-g.range,0,2.4)
      camera.quaternion.multiply(euler(-.18*offset,(-1.03-.42*closeup)*offset,0))
      const distance=T.MathUtils.lerp((31.2+7*orbitIn)*scale,3.55,closeup)
      camera.position.copy(V(0,y*scale*(1-offset),distance).applyQuaternion(camera.quaternion)).add(model.ship.position).addScaledVector(g.dockAxis,-6*offset)
@@ -396,11 +378,10 @@ function main(){
      }
     }
    }
-   orbit?.(g.carrier?station.position:model.ship.position)
+   orbit?.(g.linked?station.position:model.ship.position)
    // Frame the ship above the touch controls, keeping the nose view level on release.
-   if(touch&&!g.carrier){
-    tilt=Math.atan(Math.min(innerHeight*.18,100)/focal)
-    if(g.departure)tilt*=T.MathUtils.smootherstep(g.departure.orbit,0,1)
+   if(touch&&!g.linked){
+    tilt=raise*Math.atan(Math.min(innerHeight*.18,100)/focal)
    }
    if(tilt)camera.rotateX(-tilt)
    // Leave the flight computer its own strip of sky beside the maneuver.
@@ -439,7 +420,7 @@ function main(){
   const ultra=view.ultra()
   hullTier(ultra||!view.slow&&options.profile!=='economy'&&!coarse)
   key.castShadow=ultra||(cockpit&&!view.slow&&options.profile!=='economy')
-  const box=cockpit?3.86:g.carrier?40:12
+  const box=cockpit?3.86:g.linked?40:12
   // Shadow detail follows the lighting profile independently of screen size.
   if(avg<.0185)crisp=true;else if(avg>.026)crisp=false
   const extent=ultra?(view.constrained?2048:4096):cockpit&&crisp?2048:1024
@@ -467,7 +448,7 @@ function main(){
   sunAxes[0].set(0,1,0).cross(keyDir);if(sunAxes[0].lengthSq()<1e-6)sunAxes[0].set(1,0,0);sunAxes[0].normalize()
   sunAxes[1].copy(keyDir).cross(sunAxes[0])
   // Snap the shadow frustum to whole texels so shadow edges hold still while the ring turns.
-  const anchor=(cockpit?camera.position:g.carrier?station.position:model.ship.position).clone(),texel=2*box/extent
+  const anchor=(cockpit?camera.position:g.linked?station.position:model.ship.position).clone(),texel=2*box/extent
   for(const axis of sunAxes){const d=anchor.dot(axis);anchor.addScaledVector(axis,Math.round(d/texel)*texel-d)}
   key.target.position.copy(anchor)
   // Normal bias follows the texel size: enough to clear acne, small enough to avoid peter-panning.
