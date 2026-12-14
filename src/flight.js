@@ -17,6 +17,7 @@ import * as T from 'three'
 import {V,horizon,isco,clamp} from './render'
 const TAU=Math.PI*2
 export const timeFactors=[1,2,4,8,16,32,64,100,500]
+const rangerAisle=[0,1.575,1.47]
 const cameraRates=[100,270,2700,27000,270000]
 export const Q=()=>new T.Quaternion(),euler=(x,y,z,order='YXZ')=>Q().setFromEuler(new T.Euler(x,y,z,order))
 export const look=(dir,up=V(0,1,0))=>Q().setFromRotationMatrix(new T.Matrix4().lookAt(V(),dir,up))
@@ -284,6 +285,16 @@ export class Flight{
  }
  get offerEntry(){return this.inPlanetOrbit&&this.entryOffer===this.arrival}
  get linked(){return this.docked||this.carrier}
+ get rangerSeated(){return this.inRanger&&!this.aboardWalk&&!this.walk&&!this.seatMove}
+ get dockedChase(){return this.docked&&this.view===2&&!this.aboardWalk}
+ teleportToRanger(){
+  if(!this.linked||this.inRanger||this.fall||this.dead||this.eva)return
+  // Change crew location only. The station keeps its velocity and any active course.
+  this.ladderMove=this.seatMove=null;this.ladderStopped=false
+  this.scope=this.deck=-1;this.zone='float'
+  this.inRanger=this.aboardWalk=true;this.viewAs(1)
+  this.walkPos.set(...rangerAisle);this.yaw=0;this.pitch=-.079
+ }
  get openPort(){return this.linked&&!hubVented(this)?T.MathUtils.smoothstep(this.t-this.securedAt,.12,1.81):0}
  get dockFault(){return this.carrier?'':dockFault(this)}
  // The Ranger cabin and the station share the rotating frame. Across the gasket the axes
@@ -317,7 +328,7 @@ export class Flight{
   if(!sit)this.view=1
   this.walk=this.aboardWalk=true
   const chair=r?V(...rangerEye):V(...commandEye)
-  const aisle=r?V(0,1.575,1.47):V(floorR-eyeHeight,0,.91)
+  const aisle=r?V(...rangerAisle):V(floorR-eyeHeight,0,.91)
   if(!r)this.zone='ring'
   this.seatMove={sit,time:0,chair,aisle:sit?this.walkPos.clone():aisle,yaw:sit?Math.atan2(Math.sin(this.yaw),Math.cos(this.yaw)):Math.PI,pitch:sit?this.pitch:-.079,start:sit?0:this.yaw,tilt:sit?0:this.pitch}
   this.called=false
@@ -533,7 +544,7 @@ export class Flight{
    this.board()
   }
   if(this.docked&&(type==='tour'||type==='dive'))this.board()
-  if(this.carrier&&id===1){this.message('Ranger already docked');return}
+  if(this.linked&&id===1){this.message('Ranger already docked');return}
   // A collar knocked apart in a collision cannot seal, so TARS will not fly a docking it cannot finish.
   if(!this.docked&&(id===1||transfer)&&this.dockFault){
    this.say(this.dockFault)
@@ -576,12 +587,18 @@ export class Flight{
   this.say(type==='tour'?'tour':id===1?'auto':type==='dive'?'warn':id===0?'home':'auto')
  }
  undock(quiet=false,view=this.view){
+  if(!quiet){
+   if(!this.linked||this.fall||this.dead||this.eva)return
+   if(!this.rangerSeated){this.say('seatFirst');return}
+   if(this.assisting)return
+   if(this.carrier)this.ranger()
+  }
   this.entryOffer=0
   const releasing=this.docked
   this.docked=false
   this.thrust=0;this.translation.set(0,0,0)
   if(!quiet)this.viewAs(view===3?2:view)
-  this.departure=!quiet&&this.view===2?{powered:false,orbit:0}:null
+  this.departure=!quiet?{powered:false,orbit:0}:null
   if(!releasing)this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,49/U)
   // The separation impulse acts along the actual port normal in the
   // moving hub frame. Leave the pilot free to steer or brake immediately.
@@ -968,6 +985,8 @@ export class Flight{
    req.released=(x||y||z||drive||brake||c.lift||c.strafe)?0:req.released+dt
    if(req.released>.45)req.prompt=true
   }
+  // In Chase the first flight input transfers control to the connected stack.
+  if(this.dockedChase&&(drive||x||y||z||brake))this.board()
   if(this.docked){
    this.q.copy(this.stationQ).multiply(aft)
    this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U)

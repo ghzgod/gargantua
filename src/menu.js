@@ -12,7 +12,7 @@ import {forecast} from './orbit'
 import {icon} from './icons'
 import {talkOrder} from './lines'
 import lines from './dialogue.json'
-import {sectionName,btn,key,cueTakeControl,$} from './hud'
+import {sectionName,rangerLabel,btn,key,cueTakeControl,$} from './hud'
 import {solarNames,destinations,orbital,timeFactors} from './flight'
 import {horizon,isco,clamp} from './render'
 import {build,buildDate} from './version'
@@ -22,7 +22,7 @@ function updated(){
  const units=[['year',31536000],['month',2592000],['day',86400],['hour',3600],['minute',60],['second',1]]
  const [u,d]=units.find(([,d])=>Math.abs(s)>=d)||units.at(-1)
  const n=Math.round(s/d)
- return '<p class="build"><span>Version '+build.version+'</span> · <span>Updated '+buildDate+'</span> · <span>'+rel.format(n,u)+'</span></p>'
+ return '<p class="build"><span>Version '+build.version+'</span> · <span>Updated '+buildDate+'</span><span>'+rel.format(n,u)+'</span></p>'
 }
 const tones=['#ffad43','#dadbce','#51bdef','#acf7ff','#e38d69','#cf97f5']
 const profileNotes={
@@ -76,37 +76,45 @@ export function menus(g,sound,options){
  }
  function show(panel){
   if(g.dead&&panel!=='end')return
+  const same=panel===state.panel
+  const scroll=same?dialog.querySelector('.dialogBody')?.scrollTop:0
+  const focus=same&&dialog.contains(document.activeElement)?document.activeElement:null
   state.panel=panel;let lab=panel==='location'
   if(panel==='pause')sound.pause(true);else sound.pause(false)
   dialog.hidden=false;dialog.className=lab?'lab':''
-  let title='',content='',wide=false
+  let title='',content='',footer='',layout=panel
   if(panel==='damage'){
    title='Impact report'
    const rpm=g.stationSpin*60/(2*Math.PI)
    content='<small>Endurance · Motion</small>'+line('Rotation',rpm.toFixed(4)+' rpm')+line('Hub drift',g.stationVelocity.length().toFixed(3)+' m/s')
+   content+='<div class="sections">'
    for(const prefix of ['E','R']){
     content+='<hr><small>'+(prefix==='E'?'Endurance':'Ranger')+' · Affected sections</small>'
     for(const [id,v] of Object.entries(g.sections))if(id[0]===prefix){
      content+=line(sectionName(id),Math.round(v.integrity)+'% integrity')+line(v.area?'Breach · Isolated':v.pressure===null?'Exterior':'Sealed',v.pressure===null?'Unpressurized':v.pressure.toFixed(2)+' kPa')
     }
    }
-   content+='<p>Unlisted compartments remain nominal. Pressure is measured separately in each sealed volume.</p>'+row(A('close','Back to flight',true))
+   content+='</div><p>Unlisted compartments remain nominal. Pressure is measured separately in each sealed volume.</p>'
+   footer=row(A('close','Back to flight',true))
   }else if(panel==='map'&&g.sol){
-   title='Solar System'
+   title='Solar System';layout='solar'
    const target=state.planet??(g.scope>=0?g.scope:5),name=solarNames[target]
    const plan=g.auto?null:solarPlan(g,target)
    content='<small>'+new Date().toISOString().slice(0,16).replace('T',' ')+' UTC · '+(g.linked?'Endurance':'Ranger')+'</small><div class="grid">'+solarNames.map((n,i)=>A('planet'+i,n,target===i)).join('')+'</div>'
-   if(plan)content+='<p class="trip">'+(plan.meters/1e9).toFixed(1)+' million km · '+(plan.boost?2:1)+'g · '+eta(plan.duration)+(g.realisticFuel?' · '+plan.cost.toFixed(1)+'% fuel':'')+'</p>'
-   else if(!g.auto)content+='<p>'+(g.solarBody===target?'In orbit at '+name:'Course unavailable')+'</p>'
+   content+='<div class="trip" aria-live="polite">'
+   if(plan)content+=(plan.meters/1e9).toFixed(1)+' million km · '+(plan.boost?2:1)+'g · '+eta(plan.duration)+(g.realisticFuel?' · '+plan.cost.toFixed(1)+'% fuel':'')
+   else if(!g.auto)content+=g.solarBody===target?'In orbit at '+name:'Course unavailable'
+   content+='</div>'
    content+=row(A('scope'+target,'Telescope'),plan?A('solar'+target,'TARS · Fly to '+name,true):A('scopeOff','Flight view'))
    if(!g.auto){
     content+=row(A('transit','Return through wormhole'))
     if(!g.linked&&g.stationSol)content+=row(A('go1','Dock to Endurance'))
    }
   }else if(panel==='map'&&g.surface){
-   title='Surface operations'
+   title='Surface operations';layout='surface'
    const instructions=g.surface.id===2?'Board through the aft hatch before the wave hits. A sealed Ranger rides the wave. Use X to drain, purge and ignite. Hold Lift or Space to take off.':g.surface.id===3?'Steer between the ice shelves on ascent.':'Survey the highlands at your own pace. Hold Lift or Space to take off.'
-   content='<p>'+instructions+' Approach the amber signal and select Recover sample.</p>'+row(A('close','Continue',true),A('help','Controls'))
+   content='<p>'+instructions+' Approach the amber signal and select Recover sample.</p>'
+   footer=row(A('close','Continue',true),A('help','Controls'))
   }else if(panel==='itinerary'){
    const id=state.id,options=g.options(id),p=options[0]
    title='TARS · Flight plan'
@@ -117,6 +125,7 @@ export function menus(g,sound,options){
     content+='<p>'+(join?'I’ll dock the Ranger first. Allow '+eta(p.dockingTime)+' for approach and pressure checks. Endurance will fly the transfer at 2g.':'The Ranger stays attached to Endurance during the transfer.')+'</p>'
     content+=line('Ranger · docking',g.realisticFuel?p.rangerCost.toFixed(2)+'% of '+g.fuel.toFixed(1)+'% available':'∞')
     content+=line('Endurance · available',g.realisticFuel?g.endFuel.toFixed(2)+'%':'∞')
+    content+='<div class="routes">'
     if(id===5&&p.allowed)content+=row(A('cross',join?'Dock and fly through to Saturn':'Fly Endurance through to Saturn',true))
     for(const plan of options){
      const via=plan.via||0
@@ -127,30 +136,33 @@ export function menus(g,sound,options){
      content+=plan.allowed?A('depart'+via,(id===5?'Stop at wormhole':join?'Dock & depart':'Depart')+' · '+name,!via&&id!==5):'<div>Insufficient propellant</div>'
      content+='</div>'
     }
-    content+='<div class="bottominfo">Estimates include docking, acceleration and braking to orbit. '+(g.realisticFuel?'The Ranger carries 4 t of fuel and Endurance carries 100 t. ':'')+'Landing and return are separate flights.</div>'
+    content+='</div><div class="bottominfo">Estimates include docking, acceleration and braking to orbit. '+(g.realisticFuel?'The Ranger carries 4 t of fuel and Endurance carries 100 t. ':'')+'Landing and return are separate flights.</div>'
    }
-   content+=row(A('map','Back to map'))
+   footer=row(A('map','Back to map'))
   }else if(panel==='sleep'){
    title='Crew sleep'
-   content='<p>TARS will hold the '+(g.carrier?2:1)+'g course. Skip the remaining '+eta(g.auto.duration-g.auto.elapsed)+' of waiting? Both clocks advance through the flight.</p>'+row(A('rest','Sleep to arrival',true),A('close','Stay awake'))
+   content='<p>TARS will hold the '+(g.carrier?2:1)+'g course. Skip the remaining '+eta(g.auto.duration-g.auto.elapsed)+' of waiting? Both clocks advance through the flight.</p>'
+   footer=row(A('rest','Sleep to arrival',true),A('close','Stay awake'))
   }else if(panel==='landing'){
    title=destinations[g.arrival][0]
    const aboard=g.docked||g.carrier
    content='<small>Ranger · Atmospheric entry</small><p>'+(aboard?'Endurance will hold orbit. Deploy the Ranger when ready. ':'')+'Watch the descent rate and nose angle. Space applies lift at any height. B brakes or hovers. Press T or select Take control to fly manually.</p>'
    if(g.arrival===3)content+='<p>Two frozen cloud shelves cross the approach. Use A and D to line up with the gaps. Hold B to hover. Hold Space to climb.</p>'
-   content+=row(A('land','TARS · Guide landing',true),A('manualEntry','Fly manually'))+row(A('close',g.entry?'Continue flight':'Stay in orbit'))
+   footer=row(A('land','TARS · Guide landing',true),A('manualEntry','Fly manually'))+row(A('close',g.entry?'Continue flight':'Stay in orbit'))
   }else if(panel==='end'&&g.eva){
    title='Oxygen depleted'
-   content='<small>Emergency reserve exhausted</small><p>Hull breach at Endurance. Your suit sustained life for three minutes after ejection.</p>'+row(A('confirm','Restart flight',true))
+   content='<small>Emergency reserve exhausted</small><p>Hull breach at Endurance. Your suit sustained life for three minutes after ejection.</p>'
+   footer=row(A('confirm','Restart flight',true))
   }else if(panel==='end'&&g.surface){
    title=g.surface.crash||['','','Overtaken by the wave','Frozen cloud collision','Buried in the storm'][g.surface.id]
-   content='<p>'+(g.surface.crash?'Brake with B. Keep descent below 2.4 m/s and ground speed below 7 m/s. With gear down the limits are 5 and 13 m/s.':g.surface.id===3?'The Ranger struck a sheet of ice. Align with the gaps or engage TARS with X.':'Reach the rear hatch before the wave hits or launch ahead of the storm on land.')+'</p>'+row(A('retrySurface','Retry approach',true),A('confirm','Restart flight'))
+   content='<p>'+(g.surface.crash?'Brake with B. Keep descent below 2.4 m/s and ground speed below 7 m/s. With gear down the limits are 5 and 13 m/s.':g.surface.id===3?'The Ranger struck a sheet of ice. Align with the gaps or engage TARS with X.':'Reach the rear hatch before the wave hits or launch ahead of the storm on land.')+'</p>'
+   footer=row(A('retrySurface','Retry approach',true),A('confirm','Restart flight'))
   }else if(panel==='pause'){
    title='Flight paused'
    content='<small>Survey mission · '+g.scans.length+' of 4</small><p>Scan Miller’s Planet, Mann’s Planet, Edmunds’ Planet and the Passage. Dock at Endurance to deliver the data.</p>'+row(A('close',icon('play')+'Resume flight',true))+row(A('map','System map'),A('help','Flight controls'))+row(A('settings','Settings'),A('reset','Restart flight'))
    content+=updated()
   }else if(panel==='map'){
-   title='System map';wide=true
+   title='System map'
    let i=state.id,info=destinations[i]
    let planet=i>1&&i<5,land=planet&&g.arrival===i&&!g.auto&&!g.sol
    let plan=g.plan(i)
@@ -164,13 +176,14 @@ export function menus(g,sound,options){
    <div class="course"><small>Survey mission · ${g.scans.length} / 4 complete</small>
    <div class="grid">${controls}</div>
    <h3>${info[0]}</h3><small>${info[1]}</small><p>${info[2]}</p>
-   ${dock?'<div class="trip">Docking · '+eta(dock.duration)+' · '+(g.realisticFuel?dockCost(dock).toFixed(2)+'% fuel':'Fuel ∞')+'</div>':''}
-   ${plan&&!land&&!(g.carrier&&i===1)?'<div class="trip">2g transfer · '+eta(plan.duration+plan.dockingTime)+' · '+(g.realisticFuel?(plan.cost+.04*plan.rangerCost).toFixed(2)+' t direct':'Fuel ∞')+'</div>':''}
-   ${i===5&&g.arrival===5&&!g.auto?row(A('transit','TARS · Cross wormhole',true)):land?row(A('landing','Plan descent to '+info[0],true)):row(A('go'+i,(i===1?(g.linked?'Undock Ranger':'Auto dock'):i===0?'Return to orbit':'Plan flight to '+info[0])+' '+icon('arrow',17),true))}
-
+   <div class="trip" aria-live="polite">${dock?'Docking · '+eta(dock.duration)+' · '+(g.realisticFuel?dockCost(dock).toFixed(2)+'% fuel':'Fuel ∞'):''}
+   ${plan&&!land&&!(g.carrier&&i===1)?'2g transfer · '+eta(plan.duration+plan.dockingTime)+' · '+(g.realisticFuel?(plan.cost+.04*plan.rangerCost).toFixed(2)+' t direct':'Fuel ∞'):''}</div>
+   <div class="courseActions">
+   ${i===5&&g.arrival===5&&!g.auto?row(A('transit','TARS · Cross wormhole',true)):land?row(A('landing','Plan descent to '+info[0],true)):row(A('go'+i,(i===1?(g.linked?rangerLabel(g):'Auto dock'):i===0?'Return to orbit':'Plan flight to '+info[0])+' '+icon('arrow',17),true))}
+   ${row(A('tour',icon('orbit')+'Scenic tour'))}
    ${i===1&&!g.carrier&&!g.docked?row(A('approach','Start manual approach')):''}
    ${i===0?row(A('location','Spin controls'),A('dive','Cross horizon')):''}
-   ${row(A('tour',icon('orbit')+'Scenic tour'))}
+   </div>
    <div class="bottominfo">Compare ${g.realisticFuel?'fuel and time':'travel times'} before departure. Use 1× to ${timeFactors.at(-1)}× during flight. Press T or select Take control to fly manually.</div></div></div>`
   }else if(panel==='location'){
    title='Gargantua'
@@ -190,13 +203,13 @@ export function menus(g,sound,options){
   }else if(panel==='help'){
    title='Flight controls'
    content='<small>Landing and EVA</small><p>G opens the map. Fly to orbit, then choose a guided or manual descent. Hold W for thrust, use X for guidance. On Mann’s Planet, use A and D to clear the frozen cloud shelves. In local flight, W and S control the main engines. Hold Space for lift or double-tap it for altitude hold. B brakes, Z adds drag and L toggles gear. Use the arrows to steer. Release Space when forward flight stabilizes. Unpowered flight loses altitude. At touchdown press F to leave the seat. Hold W to walk down the aisle and out through the open hatch. Follow the amber signal and press X to collect data. Walk back up the ramp and through the cabin to the front seats. Use F to sit, wait for the hatch to seal and hold Space for lift. I starts or shuts down the engines. C cycles helmet, third person and free cam outside. On Miller’s Planet, board before the crest. After the ride, press X to open the drains. Once drained, press X for each oxygen pulse. Wait for 100% pressure between pulses. When dry, wait for at least 78% pressure and press X to ignite. While TARS flies, press T or choose Take control before steering. Choose Fly to orbit under E to request an assisted launch.</p><small>Survey the system</small><p>Open the map, fly to each of the four survey sites and scan in orbit or recover the surface sensor. Return to Endurance and dock to finish.</p>'+[
-    ['W / S · Shift','Thrust / reverse · Boost'],['Arrows','Pitch and yaw · Drag to steer outside'],['Z + W / S','Precision docking thrust'],['J / K · U / N','Docking jets · left / right · up / down'],['Shift in free cam','Tap to cycle speed · Hold for a boost'],['U','Undock Ranger while docked'],['T','Engage autopilot / Take control'],['Space','Jump on foot · Lift in local flight'],['L / Z / B','Gear / air brake / brake in local flight'],['Drag','Look around while seated'],['Ctrl + drag','Orbit in chase view · Release to return'],['V','Face forward · Or double-click'],['A / D · Space','In space · Roll and brake'],['1 / 2 / 3 · C','Cockpit / Chase / Free · Cycle'],['4 / 5 / 6','Mounted cameras'],['7 / 8','Dock cam / Ranger underside'],['I','Start or shut down engines'],['F · WASD','Stand or sit · Walk'],['G · E','System map · TARS'],['X / Q','Context action / Planet scan'],['M · H','Sound · Hide or show HUD'],['R · Esc','Restart · Pause or back']
+    ['W / S · Shift','Thrust / reverse · Boost'],['Arrows','Pitch and yaw · Drag to steer outside'],['Z + W / S','Precision docking thrust'],['J / K · U / N','Docking jets · left / right · up / down'],['Shift in free cam','Tap to cycle speed · Hold for a boost'],['U','Teleport to Ranger or undock from its pilot seat'],['T','Engage autopilot / Take control'],['Space','Jump on foot · Lift in local flight'],['L / Z / B','Gear / air brake / brake in local flight'],['Drag','Look around while seated'],['Ctrl + drag','Orbit in chase view · Release to return'],['V','Face forward · Or double-click'],['A / D · Space','In space · Roll and brake'],['1 / 2 / 3 · C','Cockpit / Chase / Free · Cycle'],['4 / 5 / 6','Mounted cameras'],['7 / 8','Dock cam / Ranger underside'],['I','Start or shut down engines'],['F · WASD','Stand or sit · Walk'],['G · E','System map · TARS'],['X / Q','Context action / Planet scan'],['M · H','Sound · Hide or show HUD'],['R · Esc','Restart · Pause or back']
    ].map(([k,t])=>line(t,k.split(' ').map(key).join(' '))).join('')+'<p>For manual capture, reverse with S. Match roll with A/D and approach below 0.15 m/s. Press 7 to watch the seals meet. Once sealed, press F to stand. Hold W through the hub and down to Command. Keep walking to explore the ring. Press L by the ladder behind the Command seat to return to the hub.</p><p>For a manual docking, start the approach from the map. Use short thrust pulses. Aim within 4°, offset under 22 cm, closing speed below 0.15 m/s, roll within 6° and spin within 2°/s.</p><p>On touchscreens, drag to look in the cockpit or steer in chase view and pinch to move. Hold the flight buttons to maneuver.</p>'+row(A('map','System map',true),A('close','Resume'))
    if(matchMedia('(any-pointer:coarse),(max-width:600px)').matches)content='<small>Touch controls</small><p>Tap Take control before steering with the left stick. Hold Main or Reverse for thrust. Use the curved arrows to roll. Drag the cockpit view to look around. Tap Face forward to recenter.</p><p>Near Endurance, tap Fine for low power. Tap RCS to move sideways or vertically with the stick. Tap it again to steer.</p><p>Hold Lift to climb. Double-tap Lift to hold height. Press again to climb. Slide from Main onto Lift to use both while steering. Tap Gear to deploy or retract. Hold Drag to slow in air or Brake to arrest your motion.</p><p>On foot, walk with the stick and drag the scene to look. Hold Run while moving, or tap Jump outside. Keep the stick forward through the hub to descend automatically, or tap the Command sign. Tap Climb to hub behind the Command seat. Tap the seat prompt to sit.</p><p>Use the top icons for cockpit, chase, free camera and mounted views. Tap the last icon repeatedly to cycle through mounts.</p>'+content
   }else if(panel==='tars'){
    title='TARS'
    const crew=g.view===1?row(A('call','Call TARS'),g.called?A('post','Return to post'):''):''
-   content='<small id="link">Co-pilot · '+(sound.ready?'Online':sound.failed?'Audio error':'Loading voice')+'</small><p id="reply">'+(sound.caption||'Select a command or enter a destination, humor setting or honesty percentage.')+'</p><form id="command"><input aria-label="Command TARS" placeholder="Fly to Mann’s Planet" autocomplete="off" maxlength="80"><button class="action" aria-label="Send">'+icon('arrow')+'</button></form>'+row(A('talk','Talk'),A('hint','Mission brief'),A('tour','Scenic tour'))+row(A('map','Set course'),g.linked?A('undock','Undock Ranger'):A('dock','Fly to Endurance and dock'))+crew+'<hr>'+slider('Humor %','humor',state.humor)+slider('Honesty %','honesty',state.honesty)+row(A('close','Back to flight',true))
+   content='<div class="voiceStatus"><small id="link">Co-pilot · '+(sound.ready?'Online':sound.failed?'Audio error':'Loading voice')+'</small>'+A('retry','Retry')+'</div><p id="reply" role="status" tabindex="0">'+(sound.caption||'Select a command or enter a destination, humor setting or honesty percentage.')+'</p><form id="command"><input aria-label="Command TARS" placeholder="Fly to Mann’s Planet" autocomplete="off" maxlength="80"><button class="action" aria-label="Send">'+icon('arrow')+'</button></form>'+row(A('talk','Talk'),A('hint','Mission brief'),A('tour','Scenic tour'))+row(A('map','Set course'),g.linked?A(g.inRanger?'undock':'toRanger',rangerLabel(g)):A('dock','Fly to Endurance and dock'))+crew+'<hr>'+slider('Humor %','humor',state.humor)+slider('Honesty %','honesty',state.honesty)+row(A('close','Back to flight',true))
    if(g.surface?.out){
     const s=g.surface
     content='<small>Surface team · '+(s.botActivity||'Standing by')+'</small><p>Local readings collected · '+s.readings+'</p>'
@@ -215,13 +228,21 @@ export function menus(g,sound,options){
    }
    content+='<hr><small>Sensor readings</small>'+status
   }else if(panel==='end'){
-   title='Signal lost';content='<small>Ship time frozen · '+secsSafe(g.local)+'</small><p>Inside the horizon, your last transmission fades. To an observer outside, that moment never arrives.</p>'+row(A('confirm','Return to orbit '+key('Space'),true))
+   title='Signal lost';content='<small>Ship time frozen · '+secsSafe(g.local)+'</small><p>Inside the horizon, your last transmission fades. To an observer outside, that moment never arrives.</p>'
+   footer=row(A('confirm','Return to orbit '+key('Space'),true))
   }else if(panel==='reset'||panel==='dive'){
    title=panel==='reset'?'Restart flight?':'Cross the horizon?'
-   content='<p>'+(panel==='reset'?'The clocks, position, fuel and survey progress will reset.':'Start the cinematic descent'+(g.carrier||g.docked?' with Endurance and the attached Ranger':' in the Ranger')+'? Cancel before crossing to stay outside. Crossing ends this flight.')+'</p>'+row(A('close','Cancel'),panel==='reset'?A('confirm','Restart',true):A('fall','Begin descent',true))
+   content='<p>'+(panel==='reset'?'The clocks, position, fuel and survey progress will reset.':'Start the cinematic descent'+(g.carrier||g.docked?' with Endurance and the attached Ranger':' in the Ranger')+'? Cancel before crossing to stay outside. Crossing ends this flight.')+'</p>'
+   footer=row(A('close','Cancel'),panel==='reset'?A('confirm','Restart',true):A('fall','Begin descent',true))
   }
-  dialog.innerHTML='<section role="dialog" aria-label="'+title+'" class="window '+(wide?'wide':'')+'"><div class="head"><h2>'+title+'</h2>'+(panel==='end'?'':btn('close',icon('close',21),'Close'))+'</div>'+content+'</section>'
-  if(panel==='settings')for(const button of dialog.querySelectorAll('[data-do^="profile-"],[data-do^="fuel-"],[data-do^="throttle-"],[data-do^="boost-"]'))button.setAttribute('aria-pressed',String(button.classList.contains('primary')))
+  dialog.innerHTML='<section role="dialog" aria-label="'+title+'" class="window '+layout+'Window"><div class="head"><h2>'+title+'</h2>'+(panel==='end'?'':btn('close',icon('close',21),'Close'))+'</div><div class="dialogBody">'+content+'</div>'+(footer?'<div class="dialogFooter">'+footer+'</div>':'')+'</section>'
+  if(scroll)dialog.querySelector('.dialogBody').scrollTop=scroll
+  if(focus?.dataset.do){
+   const selector=focus.classList.contains('pin')?'.pin':focus.classList.contains('choice')?'.choice':''
+   dialog.querySelector(selector+'[data-do="'+focus.dataset.do+'"]')?.focus({preventScroll:true})
+  }
+  if(panel==='tars'&&$('link'))poll()
+  if(panel==='settings')for(const button of dialog.querySelectorAll('[data-do^="profile-"],[data-do^="fuel-"],[data-do^="throttle-"],[data-do^="boost-"],[data-do=prop],[data-do=tall]'))button.setAttribute('aria-pressed',String(button.classList.contains('primary')))
   if(panel==='map'&&!g.surface&&!g.sol)predict()
   if(panel==='tars'&&$('command'))$('command').onsubmit=e=>{e.preventDefault();command(e.target.querySelector('input').value);e.target.reset()}
  }
@@ -237,7 +258,7 @@ export function menus(g,sound,options){
   $('forecast').setAttribute('d',points.join(' '))
  }
  const secsSafe=t=>[Math.floor(t/3600),Math.floor(t/60)%60,Math.floor(t)%60].map(n=>('0'+n).slice(-2)).join(':')
- function respond(id,only){sound.say(id,false,only);if($('reply'))$('reply').textContent=sound.caption}
+ function respond(id,only){sound.say(id,false,only);if($('reply')){$('reply').textContent=sound.caption;$('reply').scrollTop=0}}
  const talks=talkOrder(lines)
  function setting(k){sound.setTone(state);respond(k)}
  function command(raw){
@@ -258,7 +279,9 @@ export function menus(g,sound,options){
   else if(i>=0)act('go'+i)
   else if(/humou?r|honest/.test(s)){
    let k=/honest/.test(s)?'honesty':'humor',v=parseInt(s.match(/\d+/)?.[0])
-   if(!isNaN(v)){state[k]=clamp(v,0,100);setting(k);show('tars')}
+   if(!isNaN(v)){state[k]=clamp(v,0,100);setting(k)
+    dialog.querySelector('[data-slide="'+k+'"]').value=state[k]
+    $(k+'-val').textContent=state[k]}
    else respond('ready')
   }else if(/help|mission/.test(s))respond('help')
   else if(/come|here/.test(s)&&g.view===1)act('call')
@@ -267,9 +290,9 @@ export function menus(g,sound,options){
   else respond('no')
  }
  // Keep focus, scroll position and sliders in place on settings changes.
- function selectSetting(k){
+ function selectSetting(k,selector='[data-do^="'+k.split('-')[0]+'-"]'){
   options.refresh=true
-  for(const button of dialog.querySelectorAll('[data-do^="'+k.split('-')[0]+'-"]')){
+  for(const button of dialog.querySelectorAll(selector)){
    button.className=button.dataset.do===k?'primary':'action'
    button.setAttribute('aria-pressed',String(button.dataset.do===k))
   }
@@ -296,6 +319,9 @@ export function menus(g,sound,options){
   if(k==='foldCourse'||k==='unfoldCourse'){if(g.interrupted)g.interrupted.folded=k==='foldCourse';return}
   if(k==='resumeCourse'){close();g.resume();return}
   if(k==='dropCourse'){g.interrupted=null;close();g.message('Course cancelled');return}
+  if(k==='go1'&&g.linked)k=g.inRanger?'undock':'toRanger'
+  if(k==='toRanger'){close();options.resetInputs();g.teleportToRanger();return}
+  if(k==='undock'&&g.linked&&!g.rangerSeated){close();g.undock();return}
   if(g.assisting&&(k.startsWith('solar')||k.startsWith('go')||k.startsWith('depart')||['cancel','manualEntry','manualFlight','flyManual','approach','launch','icePilot','land','dock','tour','fall','transit','undock','engine','gear','cross'].includes(k))){
    close();cueTakeControl();return
   }
@@ -377,7 +403,7 @@ export function menus(g,sound,options){
   else if(k==='close')close()
   else if(k==='confirm'){g.reset();close()}
   else if(k.startsWith('view')){g.viewAs(+k.slice(-1));close()}
-  else if(k==='prop'||k==='tall'){g.propScale=k==='prop';options.refresh=true;show('settings')}
+  else if(k==='prop'||k==='tall'){g.propScale=k==='prop';selectSetting(k,'[data-do=prop],[data-do=tall]')}
   else if(k==='sound'){sound.muted=!sound.muted;syncSound()}
   else if(k.startsWith('profile-')){
    options.profile=k.slice(8);options.setProfile(options.profile)
@@ -390,12 +416,12 @@ export function menus(g,sound,options){
    const id=+k.slice(-1)
    if(id===5&&(g.arrival===5||g.sol||g.gateZone))act('transit')
    else if(id!==1){state.id=id;show('itinerary')}
-   else{close();if(g.linked)act('undock');else g.go(1)}
+   else{close();g.go(1)}
   }
 
   else if(k==='tour'||k==='fall'||k==='dock'||k==='approach'){
    close();g.go(k==='dock'||k==='approach'?1:0,k==='fall'?'dive':k)
-  }else if(k==='undock'&&g.linked&&!g.auto&&!g.fall){const view=g.walk?1:g.view;if(g.carrier)g.ranger();else if(!g.inRanger||g.aboardWalk||g.walk)g.resumeSeat();g.undock(false,view)}
+  }else if(k==='undock'){close();options.resetInputs();g.undock()}
   else if(k==='transit'){close();g.transit()}
   else if(k.startsWith('scope')&&g.sol){close();g.scope=k==='scopeOff'?-1:Number(k.slice(5));if(g.scope>=0)g.viewAs(2)}
   else if(k==='solMap')show('map')
@@ -444,7 +470,7 @@ export function menus(g,sound,options){
   if($('engine')&&$('engine').textContent!==options.backend())$('engine').textContent=options.backend()
   if($('link')){
    $('link').textContent=sound.failed?'Audio unavailable':sound.ready?'Co-pilot · Online':'Loading voice'
-   if(sound.failed&&!dialog.querySelector('[data-do=retry]'))$('link').insertAdjacentHTML('afterend',A('retry','Retry'))
+   dialog.querySelector('[data-do=retry]').hidden=!sound.failed
   }
  }
  return {state,show,close,act,poll,syncSound,collapse}
