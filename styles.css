@@ -108,6 +108,7 @@ kbd{display:inline-flex;min-width:21px;padding:0 4px;height:21px;align-items:cen
 #actions:has(#seatPrompt,#talkPrompt):not(:has(.guidance)){width:min(202px,60vw)}
 #hud #actions:has(.rangerAction):not(:has(.guidance)){width:min(230px,60vw)}
 #actions .rangerAction{white-space:nowrap}
+#hud #actions .rangerAction[data-do=toHelm]{padding-block:3px;line-height:1.13}
 @media(max-width:680px){#hud #actions .rangerAction{font-size:clamp(11px,3.25vw,13px);padding-inline:4px}}
 #actions :is(#seatPrompt,#talkPrompt,[data-do=ladder]) kbd{display:inline-flex;color:#17120c;background:var(--gold)}
 #actions #talkPrompt{border-color:#8ce5cd80;color:#8ce5cd}

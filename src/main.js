@@ -130,7 +130,8 @@ function main(){
    return
   }
   if(g.dockCountdown&&(k==='KeyY'||k==='KeyN')){ui.act(k==='KeyY'?'dockYes':'dockNo');return true}
-  if(k==='KeyU'&&g.linked){$('actions').querySelector('.rangerAction')?.click();return true}
+  if(k==='KeyO'&&g.linked&&g.inRanger){ui.act('toHelm');return true}
+  if(k==='KeyU'&&g.linked){ui.act(g.inRanger?'undock':'toRanger');return true}
   if(k==='KeyL'&&g.walk&&!g.inRanger){ui.act('ladder');return true}
   if(g.assisting&&(k==='KeyX'||k==='KeyI'||k==='KeyL'||locked()&&flightKeys.has(k))){
    cueTakeControl();return true
