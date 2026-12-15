@@ -222,7 +222,8 @@ export function updateHud(g,camera,sound){
  put('status',g.enduranceChase?'Manual flight':g.fall?'Signal fading':g.docked?'Docked':g.walk?'Cabin':g.view===3?'Free camera':g.auto?'Autopilot':g.vel.length()>.0001?'In flight':'Stable orbit')
  put('name',g.carrier||g.enduranceChase?'Endurance':g.sol?'Saturn':destinations[g.docked||g.auto?.legs?1:st][0])
  let dist=(g.r-horizon(g.spin))*147.66
- put('class',g.carrier?(g.walk?placeName(g):'Ranger secured · '+Math.abs(g.ringRate*60/(2*Math.PI)).toFixed(2)+' rpm'):g.sol?'Solar system':g.docked?'Endurance station':g.auto?.legs?'Hub approach':st?destinations[st][1]:g.fall?'Inside the event horizon':(dist>1000?(dist/1000).toFixed(2)+'B':Math.max(0,dist).toFixed(1)+'M')+' km to horizon')
+ const rotation=g.weightless?'0 rpm · Zero gravity':(g.ringRate*30/Math.PI).toFixed(2)+' rpm'
+ put('class',g.carrier||g.enduranceChase?(g.walk?placeName(g):g.weightless?rotation:'Ranger secured · '+rotation):g.sol?'Solar system':g.docked?'Endurance station':g.auto?.legs?'Hub approach':st?destinations[st][1]:g.fall?'Inside the event horizon':(dist>1000?(dist/1000).toFixed(2)+'B':Math.max(0,dist).toFixed(1)+'M')+' km to horizon')
  let p=g.body[1].clone().multiplyScalar(U).project(camera)
  $('marker').hidden=(st>=2&&st<=4)||g.view===1||!!g.auto||g.carrier||g.sol!==g.stationSol||g.docked||g.fall>0||g.range<120||p.z<0||p.z>1||Math.abs(p.x)>.91||Math.abs(p.y)>.68||p.y<-.42&&Math.abs(p.x)>.43||g.range>3700
  $('marker').style.left=((p.x+1)*50)+'%';$('marker').style.top=((1-p.y)*50)+'%'
@@ -252,7 +253,7 @@ export function updateHud(g,camera,sound){
   if(g.view===1){
    put('status',g.walk?'On foot':g.auto?'Autopilot':'Docked')
    put('name',g.inRanger?'Ranger':'Endurance')
-   put('class',g.inRanger?(g.walkPos.z>3?'Aft passage · To hub':'Flight deck · Docked to Endurance'):(g.walk?placeName(g):'Command deck'))
+   put('class',g.inRanger?(g.walkPos.z>3?'Aft passage · To hub':'Flight deck · Docked to Endurance'):(g.walk?placeName(g):g.weightless?rotation:'Command deck · '+rotation))
   }
   if(!g.aboardWalk&&!assistedSeat)a+=btn('stand','Leave seat '+key('F'))
  }

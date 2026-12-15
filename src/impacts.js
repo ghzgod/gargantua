@@ -116,6 +116,17 @@ export function drift(g,dt,c){
 // transverse moments. Storing angular momentum preserves free precession.
 const stationMass=1200000,shipMass=25000,Izz=stationMass*24**2,Ixy=Izz*.56
 const air=101.325
+// Leave headroom for the Ranger to match the port at final approach.
+const maxSpin=7*2*Math.PI/60
+export function adjustSpin(g,dt,acceleration){
+ const before=g.stationSpin
+ const next=before+dt*acceleration
+ if(Math.abs(before)>=maxSpin&&before*acceleration>0)return
+ g.stationSpin=before*next<0?0:Math.max(-maxSpin,Math.min(maxSpin,next))
+ // The clock already integrated the old rate over this tick.
+ g.spinBias+=(g.stationSpin-before)*dt/2
+ if(g.momentum)g.momentum.addScaledVector(g.dockAxis,Izz*g.stationSpin-g.momentum.dot(g.dockAxis))
+}
 function stationImpulse(g,arm,impulse,U){
  const delta=impulse.clone().divideScalar(stationMass)
  g.stationVelocity.add(delta)
@@ -159,11 +170,8 @@ export function localDamage(g,event,power,relative,U,spinRate){
  }
  stationImpulse(g,arm,impulse,U)
 }
-export function pressureStep(g,dt,U,spinRate){
- if(g.momentum)advanceDamage(g,dt,U)
- g.spinBias+=dt*(g.stationSpin-spinRate)
-}
-function advanceDamage(g,dt,U){
+export function pressureStep(g,dt,U){
+ if(!g.momentum)return
  for(const [id,s] of Object.entries(g.sections)){
   if(!s.area||s.pressure<.001)continue
   const p=s.pressure
@@ -185,8 +193,11 @@ function advanceDamage(g,dt,U){
   g.anchor.add(delta)
   // Port navigation uses velocities relative to the hub.
   if(!g.surface&&!g.entry&&g.sol===g.stationSol&&(g.eva||g.docked||g.auto?.legs||g.range<4000))g.pos.add(delta)
-  const axis=g.momentum.clone().normalize()
-  const omega=g.momentum.length()/Ixy
+  // In reverse, the nearest stable axis is opposite angular momentum.
+  // Aligning to positive momentum would flip the whole ship on release.
+  const sign=g.momentum.dot(g.dockAxis)<0?-1:1
+  const axis=g.momentum.clone().normalize().multiplyScalar(sign)
+  const omega=sign*g.momentum.length()/Ixy
   const correction=new Quaternion().setFromAxisAngle(axis,omega*dt)
   g.mount.premultiply(correction).multiply(new Quaternion().setFromAxisAngle(spinAxis,-omega*dt)).normalize()
   // Dissipation in the ring damps nutation about the *new* momentum
