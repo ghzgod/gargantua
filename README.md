@@ -171,6 +171,8 @@ hub. Hold Shift to run and press Space to jump. Your speed carries through
 the jump. Gravity weakens near the hub. When the station stops spinning,
 press Space to push off. Look up or down and hold W to steer, then release
 it to drift. At the ladder, press L or select Ladder down.
+Boot sounds follow each step on the deck. Running gives a heavier beat,
+the ladder rings under your boots, and drifting in zero gravity is quiet.
 Walk around the ring or press F at the pilot station to take the helm.
 Press L to stop or resume climbing. To return, press L by the ladder
 behind the Command seat and walk back into the Ranger, or select
