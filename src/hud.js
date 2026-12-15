@@ -27,6 +27,9 @@ const label=(i,txt)=>icon(i,15)+'<span>'+txt+'</span>'
 const keys=(k,t)=>'<span>'+k.split(' ').map(key).join('')+'<em>'+t+'</em></span>'
 const quick=(action,image,title,hotkey='')=>btn(action,icon(image,18)+'<span>'+title+'</span>'+(hotkey?key(hotkey):icon('arrow',15)),title,'quick')
 export function setup(){
+ const shade=document.createElement('div')
+ shade.id='vision';shade.hidden=true;shade.setAttribute('aria-hidden','true')
+ $('hud').after(shade)
  $('hud').innerHTML=`
  <header>
  <div class="brand">${icon('logo',40)}<b>GARGANTUA</b></div>
@@ -158,7 +161,21 @@ function manualPrompt(g){
  put('courseEstimate',plan?.solar?eta(plan.duration):plan?eta(plan.duration+plan.dockingTime)+(g.realisticFuel?' · '+(plan.cost+.04*plan.rangerCost).toFixed(2)+' t':''):'Manual control')
 }
 const solarName=i=>solarNames[i]||(i===8?'Wormhole':'Endurance')
+function spinVision(g){
+ const risk=g.spinRisk,shade=$('vision')
+ const depth=risk?.blackout?1-Math.min(1,risk.wake/1.4):risk?.exposure||0
+ shade.hidden=depth<=0
+ if(shade.hidden)return
+ // Peripheral vision closes first. Two slow blinks leave the center
+ // readable until the final fade. Recovery opens the field just once.
+ const blink=risk.blackout?0:Math.pow(Math.sin(depth*2*Math.PI),8)
+ shade.style.setProperty('--field',Math.max(1,80-76*depth)+'%')
+ shade.style.setProperty('--lid',Math.max(1,(80-76*depth)*(1-.84*blink))+'%')
+ shade.style.opacity=String(Math.min(1,depth*2.7))
+ shade.style.setProperty('--dark',Math.max(0,(depth-.68)/.32))
+}
 export function updateHud(g,camera,sound){
+ spinVision(g)
  const st=g.arrival
  document.querySelectorAll('.camera').forEach((el,i)=>{
   el.classList.toggle('active',i===3?g.view>=4:g.view===i+1)
@@ -181,7 +198,7 @@ export function updateHud(g,camera,sound){
  report.hidden=!g.damage.length
  if(!report.hidden){
   const leak=Object.entries(g.sections).filter(([,s])=>s.area>0).sort((a,b)=>a[1].pressure-b[1].pressure)[0]
-  const line=leak?sectionName(leak[0])+' · '+leak[1].pressure.toFixed(1)+' kPa':'Ranger hull · '+Math.ceil(g.integrity)+'%'
+  const line=g.ringLost?'Endurance lost':leak?sectionName(leak[0])+' · '+leak[1].pressure.toFixed(1)+' kPa':'Ranger hull · '+Math.ceil(g.integrity)+'%'
   const label=line+'   ›'
   if(report.textContent!==label)report.textContent=label
  }
@@ -225,15 +242,22 @@ export function updateHud(g,camera,sound){
  const rotation=g.weightless?'0 rpm · Zero gravity':(g.ringRate*30/Math.PI).toFixed(2)+' rpm'
  put('class',g.carrier||g.enduranceChase?(g.walk?placeName(g):g.weightless?rotation:'Ranger secured · '+rotation):g.sol?'Solar system':g.docked?'Endurance station':g.auto?.legs?'Hub approach':st?destinations[st][1]:g.fall?'Inside the event horizon':(dist>1000?(dist/1000).toFixed(2)+'B':Math.max(0,dist).toFixed(1)+'M')+' km to horizon')
  let p=g.body[1].clone().multiplyScalar(U).project(camera)
- $('marker').hidden=(st>=2&&st<=4)||g.view===1||!!g.auto||g.carrier||g.sol!==g.stationSol||g.docked||g.fall>0||g.range<120||p.z<0||p.z>1||Math.abs(p.x)>.91||Math.abs(p.y)>.68||p.y<-.42&&Math.abs(p.x)>.43||g.range>3700
+ $('marker').hidden=g.ringLost||(st>=2&&st<=4)||g.view===1||!!g.auto||g.carrier||g.sol!==g.stationSol||g.docked||g.fall>0||g.range<120||p.z<0||p.z>1||Math.abs(p.x)>.91||Math.abs(p.y)>.68||p.y<-.42&&Math.abs(p.x)>.43||g.range>3700
  $('marker').style.left=((p.x+1)*50)+'%';$('marker').style.top=((1-p.y)*50)+'%'
  put('range',g.range>1000?(g.range/1000).toFixed(1)+' km':Math.round(g.range)+' m')
  let n=g.alarm||(g.t<g.until?g.notification:'')
+ const overspeed=g.carrier&&!g.auto&&g.spinRisk&&!g.spinRisk.wake&&!g.unconscious
+ if(overspeed){
+  const left=g.ringRate>0
+  const control=matchMedia('(any-pointer:coarse)').matches?(left?'Roll left':'Roll right'):(left?'Hold A':'Hold D')
+  const warning=Math.abs(g.ringRate)*30/Math.PI>=13?'Ring failure risk':'Spin too fast'
+  n=warning+' · '+g.pilotG.toFixed(1)+' g · '+(g.aboardWalk?'Return to helm':g.freeCamera?'Switch to Chase':control+' to slow')
+ }
  if(g.fall)n=g.lostAt===null?'Horizon crossed    /    Hull failing':'Horizon crossed    /    Signal loss in '+Math.max(0,lostHold-(g.fall-g.lostAt)).toFixed(1)+' s'
  if(g.view===8)put('class','Ranger · Floor port sealed')
  if(g.walk&&g.inRanger&&!g.surface&&g.walkPos.z>3.32)put('class','Airlock · Floor port sealed')
- put('notice',n);$('notice').className=g.alarm||g.fall?'warning':''
- $('dockCam').hidden=g.view===7||g.walk||g.surface||g.fall||!(g.auto?.legs||g.seal||g.docked||(!g.carrier&&g.sol===g.stationSol&&g.range<125))
+ put('notice',n);$('notice').className=g.alarm||g.fall||overspeed?'warning':''
+ $('dockCam').hidden=g.ringLost||g.view===7||g.walk||g.surface||g.fall||!(g.auto?.legs||g.seal||g.docked||(!g.carrier&&g.sol===g.stationSol&&g.range<125))
  const seat=atPilotSeat(g)
  const gap=Math.max(0,g.range-contactRange)
  const distance=gap<5?Math.round(gap*100)+' cm':gap.toFixed(1)+' m'
@@ -257,7 +281,7 @@ export function updateHud(g,camera,sound){
   }
   if(!g.aboardWalk&&!assistedSeat)a+=btn('stand','Leave seat '+key('F'))
  }
- if(!g.surface&&g.range<125&&!g.docked&&g.sol===g.stationSol&&!g.fall){
+ if(!g.ringLost&&!g.surface&&g.range<125&&!g.docked&&g.sol===g.stationSol&&!g.fall){
   a='<div class="guidance">Port '+distance+' · Offset '+g.offset.toFixed(1)+' m<br>Closing '+g.closing.toFixed(1)+' m/s · Aim '+g.alignment.toFixed(0)+'°<br>Roll Δ '+g.phase.toFixed(0)+'° · Spin Δ '+g.spinError.toFixed(1)+'°/s</div>'+(g.auto?a:btn('dock','Auto Dock '+key('X')))
  }
  if(st>=2&&st<=4&&!g.auto&&(!g.walk||g.entry)&&!g.sol&&!g.surface&&!g.fall&&!g.seal){
@@ -508,7 +532,8 @@ export function updateHud(g,camera,sound){
  }
  if($('dockSeconds'))put('dockSeconds',Math.ceil(g.dockCountdown)+' s')
  document.body.classList.toggle('interior',g.view===1)
- $('subtitle').innerHTML=sound.caption?'<b>TARS</b> '+sound.caption:''
+ const caption=g.t<g.spinReportUntil?'I slowed the ring to 5.6 rpm. You blacked out. Don’t do that again.':sound.caption
+ $('subtitle').innerHTML=caption?'<b>TARS</b> '+caption:''
  $('hud').classList.toggle('talking',!!sound.caption)
  ball(g)
 }
