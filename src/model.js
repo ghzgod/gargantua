@@ -7,7 +7,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {V} from './render'
 import {hullCeiling,cutMaterials} from './hullfit'
-import {floorR,pitch,spokeZ,spokeRadius,hub,roomRadius,connector,windows,windowRooms,hull,driveModules} from './layout'
+import {floorR,pitch,spokeZ,spokeRadius,hub,roomRadius,connector,windows,windowRooms,hull,driveModules,glazing,toStation} from './layout'
 import {paintedMetal} from './surface'
 export const dark=0x1b2029,metal=0x575f6b,white=0xe6e1d6,amber=0xf0993a,black=0x070b12
 const mats=[paintedMetal(),new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false})]
@@ -414,7 +414,7 @@ const ringCut=`
   float bay=k<.5?${f(windows[0])}:(${windowRooms.slice(1).map(r=>`abs(k-${r}.)<.5`).join(`||`)})?${f(windows[1])}:0.;
   cut=cut||d<${f(roomRadius-.09)};
   cut=cut||abs(vCut.z)<1.22&&h<2.42&&abs(du)>3.;
-  cut=cut||bay>0.&&abs(du)<bay&&h>.66&&h<2.2&&vCut.z<0.&&vCut.z>${f(-hull.depth-.4)};
+  cut=cut||bay>0.&&abs(du)<bay&&h>${f(glazing.sill)}&&h<${f(glazing.head)}&&vCut.z<0.&&vCut.z>${f(-glazing.face-.1)};
  }
  if(cut)discard;`
 // Lander in its own frame: nose -Z, pressure coupling on top of the spine.
@@ -527,6 +527,43 @@ function stationExhaust(station,drives){
    light.scale.setScalar(3.22+power*(boost?3.5:2))
   }
  }
+}
+// The outer pressure windows follow the same arc as the deck and light wells.
+// Fit them after the hull cut so the glass and frames survive that cut.
+function fitWindows(station){
+ const {sill,head,face}=glazing
+ const trim=batch(station),panes=[]
+ for(const i of windowRooms){
+  const u=i*pitch,w=windows[i?1:0],a=u/floorR
+  const glass=new T.RingGeometry(floorR-head,floorR-sill,24,1,a-w/floorR,2*w/floorR)
+  panes.push(glass.translate(0,0,-face))
+  const at=(x,y,d)=>toStation(u+x,y,-face-d).toArray()
+  // A sloped outer lip bridges the panel seams. The inner black seal
+  // carries two narrow mullions on Command, clear of the pilot's centerline.
+  for(const [h,sign] of [[sill,-1],[head,1]]){
+   for(let j=0;j<20;j++){
+    const x=w*(j/10-1),end=x+w/10
+    const rail=(color,y0,d0,y1,d1)=>trim.patch(color,at(x,y0,d0),at(end,y0,d0),at(end,y1,d1),at(x,y1,d1))
+    rail(black,h,-.06,h+sign*.08,.13)
+    rail(i?metal:white,h+sign*.08,.13,h+sign*.21,-.08)
+   }
+  }
+  for(const side of [-1,1]){
+   const x=side*(w+.085),angle=a+x/floorR
+   trim.box(i?metal:white,...at(x,(head+sill)/2,.01),head-sill+.39,.21,.23,0,0,angle,.035)
+   if(i===0){
+    const post=side*.87
+    trim.box(dark,...at(post,(head+sill)/2,.046),head-sill+.09,.072,.126,0,0,a+post/floorR,.014)
+    trim.box(0xffcd86,...at(x,head-.14,.138),.24,.095,.026,0,0,angle,.009,1)
+   }
+  }
+ }
+ trim.finish()
+ const glass=new T.Mesh(mergeGeometries(panes),new T.MeshPhysicalMaterial({
+  color:0x79aec6,metalness:0,roughness:.09,transparent:true,opacity:.19,depthWrite:false,side:T.DoubleSide
+ }))
+ glass.name='Endurance pressure windows'
+ station.add(glass)
 }
 export function makeStation(scene){
  const portOpen={value:0}
@@ -705,6 +742,7 @@ export function makeStation(scene){
  // Attach animated jets after cutting the hull. The cut pass clones
  // materials, which would disconnect the live RCS shader uniforms.
  cutMaterials(station,{frame:station,uniforms:{portOpen},declare:'uniform float portOpen;',key:'ring',test:ringCut})
+ fitWindows(station)
  const drive=stationExhaust(station,drives),jets=attitudeJets(station,true),reverse=V(),rates=V()
  station.userData.actuate=g=>{
   portOpen.value=g.openPort>.01?1:0

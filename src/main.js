@@ -166,11 +166,14 @@ function main(){
   if(e.repeat)return
   if(e.code.startsWith('Shift')&&g.freeCamera&&!ui.state.panel)shiftTap={code:e.code,at:e.timeStamp}
   if(dispatch(e.code))return
+  // A held camera control must not become the ship's brake on a view change.
+  if(e.code==='Space'&&g.freeCamera&&!ui.state.panel){keys.add('CameraUp');return}
   if(e.code==='Space'&&g.walk&&!g.inRanger&&!ui.state.panel)pendingJump=true
   if(!ui.state.panel&&!toggleDrive(e.code))keys.add(e.code)
  })
  addEventListener('keyup',e=>{
   keys.delete(e.code)
+  if(e.code==='Space')keys.delete('CameraUp')
   if(shiftTap?.code===e.code){
    if(g.freeCamera&&!ui.state.panel&&e.timeStamp-shiftTap.at<300)g.cycleSpeed()
    shiftTap=null
@@ -282,8 +285,10 @@ function main(){
    else g.freeQ.multiply(euler(-dy*f,-dx*f,0))
   }
   dx=dy=0
+  const movement={x:clamp(x,-1,1)*steer,y:clamp(y,-1,1)*steer,drive,side,boost:boosted||pressed('ShiftLeft')||pressed('ShiftRight')}
+  if(g.freeCamera)return {...movement,ascend:pressed('CameraUp')}
   const localLift=(g.surface&&!g.surface.out||g.entry||g.liftAxis)&&!g.walk&&!g.aboardWalk
-  return {vtol:!!localLift&&!!pressed('Space'),precision:pressed('KeyZ')||axes?.precision,strafe:clamp(pressed('KeyK')-pressed('KeyJ')+(axes?.strafe||0),-1,1),lift:clamp(pressed('KeyU')-pressed('KeyN')+(axes?.lift||0),-1,1),x:clamp(x,-1,1)*steer,y:clamp(y,-1,1)*steer,z:g.view===3?0:-side,drive,boost:boosted||pressed('ShiftLeft')||pressed('ShiftRight'),brake:localLift?pressed('KeyB'):pressed('Space')||pendingJump&&g.walk&&!g.inRanger,side}
+  return {vtol:!!localLift&&!!pressed('Space'),precision:pressed('KeyZ')||axes?.precision,strafe:clamp(pressed('KeyK')-pressed('KeyJ')+(axes?.strafe||0),-1,1),lift:clamp(pressed('KeyU')-pressed('KeyN')+(axes?.lift||0),-1,1),...movement,z:g.view===3?0:-side,brake:localLift?pressed('KeyB'):pressed('Space')||pendingJump&&g.walk&&!g.inRanger}
  }
  const clouds=cloudDeck()
  let roll=-.058,ground,local=false

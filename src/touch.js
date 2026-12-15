@@ -118,6 +118,7 @@ export function touchDeck(g,tapLift,toggleGear){
    if(!sameDeck){trim.replaceChildren();power.replaceChildren()}
    if(next==='foot'||next==='camera'){
     if(next==='foot')button(power,'Space','Jump')
+    else button(power,'CameraUp','Up')
     button(power,'ShiftLeft',next==='foot'?'Run':'Fast')
    }else if(next!=='linked'){
     if(!sameDeck){button(trim,'KeyA','roll','Roll left');button(trim,'KeyD','roll','Roll right')}

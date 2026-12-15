@@ -15,6 +15,8 @@ export const spokeZ=1.5,spokeRadius=1.2,connector=24.2
 // Window bays face forward (-Z): half-widths of the light wells out to the hull face, for Command
 // and for the four bays that carry them.
 export const windows=[2.5,1.25],windowRooms=[0,2,3,9,10]
+// Heights above the curved floor and distance to the outer pressure pane.
+export const glazing={sill:.66,head:2.2,face:hull.depth+.3}
 export const hub={radius:2.25,back:-3.35,front:2.95,throat:.70}
 export const eyeHeight=1.54
 export const gravity=(radius,rate)=>radius*rate*rate

@@ -285,15 +285,15 @@ export class Flight{
  get freeCamera(){return this.view===3&&!this.surface&&!this.entry}
  get travelSpeed(){return cameraRates[Math.min(this.cameraRate+Number(this.fastCamera),cameraRates.length-1)]}
  cycleSpeed(){this.cameraRate=(this.cameraRate+1)%cameraRates.length}
- freeFly(dt,{x=0,y=0,z=0,drive=0,boost=false,side=0,crewRate=1}){
+ freeFly(dt,{x=0,y=0,z=0,drive=0,boost=false,side=0,ascend=0,crewRate=1}){
   dt*=crewRate
   this.freeQ.multiply(euler(x*dt,y*dt,z*dt))
-  const d=V(side,0,-drive).clampLength(0,1).applyQuaternion(this.freeQ)
+  const d=V(side,ascend,-drive).clampLength(0,1).applyQuaternion(this.freeQ)
   this.fastCamera=boost
   const speed=this.travelSpeed
   this.freeSpeed=d.length()*speed
   this.freePos.addScaledVector(d,dt*speed)
-  if(drive||side||boost)this.freeMoved=true
+  if(drive||side||ascend||boost)this.freeMoved=true
  }
  get canStand(){
   if(this.dead||this.eva||this.fall||this.aboardWalk||this.walk||this.seatMove)return false

@@ -201,7 +201,7 @@ g.reset();g.go(1);const dockTime=g.auto.duration
 }
 console.log('Real-time rendezvous, final closing speed and capture passed in',Math.round(dockTime),'seconds.')
 import {deck} from './endurance'
-import {pitch as bay,toPlan,toStation,eyeHeight,hub,hubFloor,landing,windowRooms,frameAt} from './layout'
+import {pitch as bay,toPlan,toStation,eyeHeight,hub,hubFloor,landing,windowRooms,frameAt,glazing,windows} from './layout'
 import {Scene,PerspectiveCamera} from 'three'
 import {followEndurance,followRelease} from './chase'
 // Exercise the actual pre-batch wall, furniture and tunnel geometry in Node.
@@ -333,7 +333,8 @@ for(let j=0;j<12;j++){
  console.log('Endurance sprint jumps, floating, drift, gravity recovery and ladder grabs passed.')
 }
 {
- const h=new Flight()
+ const h=new Flight(),hull=makeStation(new Scene())
+ const glass=hull.getObjectByName('Endurance pressure windows')
  h.lock();h.board();h.teleport(0)
  h.walkPos.z=1.8
  assert(atPilotSeat(h))
@@ -366,8 +367,23 @@ for(let j=0;j<12;j++){
   const firstHit=dir=>new Raycaster(eye,dir).intersectObject(deckScene,true).find(r=>r.object.visible)
   const cushion=firstHit(V(1,0,0).applyQuaternion(h.stationQ))
   assert(cushion&&cushion.distance>.55&&cushion.distance<.95,'Eye over pilot cushion')
-  const hit=firstHit(fwd)
-  assert(hit?.object.material.transparent&&hit.distance>2.8&&hit.distance<3.1,'The first surface ahead is the Command window')
+  hull.position.copy(h.body[1]).multiplyScalar(U);hull.quaternion.copy(h.stationQ)
+  hull.updateMatrixWorld(true)
+  const hit=new Raycaster(eye,fwd).intersectObject(glass)[0]
+  assert(hit&&Math.abs(hull.worldToLocal(hit.point.clone()).z+glazing.face)<1e-5)
+  const inside=firstHit(fwd)
+  assert(!inside||inside.distance>hit.distance,'Pilot sees through the light well')
+  // A CPU ray also hits panels removed by the fragment shader. Only
+  // accept those hits inside the actual Command aperture.
+  const forward=new Raycaster(eye,fwd,0,8)
+  for(const r of forward.intersectObjects(hull.children.filter(o=>o.isMesh&&o!==glass),false)){
+   const p=toPlan(hull.worldToLocal(r.point.clone()))
+   assert(r.object.material.customProgramCacheKey().endsWith('|ring')&&
+    Math.abs(p.u)<windows[0]&&p.h>glazing.sill&&p.h<glazing.head&&p.w<0&&p.w>-glazing.face-.1,'Clear Command frame')
+  }
+  const inward=new Raycaster(eye.clone().addScaledVector(fwd,11),fwd.clone().negate())
+  const seat=inward.intersectObject(deckScene,true).find(r=>r.object.visible)
+  assert(seat&&seat.point.distanceTo(eye)<.4&&inward.intersectObject(glass)[0].distance<seat.distance,'Exterior sees through to the same seat')
  }
  console.log('Command pilot seat, forward visibility, standing and sitting again passed.')
 }
@@ -1452,6 +1468,15 @@ import {timeFactors} from './flight'
  }
  h.reset();h.viewAs(3);h.cycleSpeed()
  const selected=h.travelSpeed
+ const origin=h.freePos.clone(),ship=h.pos.clone()
+ const rise=V(0,1,0).applyQuaternion(h.freeQ)
+ h.step(.1,{ascend:1})
+ assert(h.freeMoved&&h.freePos.distanceTo(origin.addScaledVector(rise,.1*selected))<1e-7)
+ assert(h.pos.equals(ship)&&h.thrust===0&&Math.abs(h.freeSpeed-selected)<1e-6)
+ h.step(.1,{ascend:1,drive:1,side:1})
+ assert(Math.abs(h.freePos.distanceTo(origin)-.1*selected)<1e-7,'Diagonal ascent keeps the selected speed')
+ h.step(.1,idle);assert.equal(h.freeSpeed,0)
+ console.log('Free Cam ascent, diagonal speed, release and ship isolation passed.')
  h.freeFly(.1,{drive:1,boost:true})
  assert(h.freeSpeed>selected)
  h.viewAs(2);h.viewAs(3)

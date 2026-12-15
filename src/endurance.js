@@ -2,7 +2,7 @@ import * as T from 'three'
 import {receiver} from './rendezvous'
 import {deckCollisions} from './collision'
 import {chair,knobs,breakers,dial,moveParts} from './panels'
-import {rooms,commandSeat,floorR,roomScale,pitch,spokeZ,spokeRadius,hub,hubFloor,opening,bend,bendAngle,pieceFrame,windowRooms,windows,hull} from './layout'
+import {rooms,commandSeat,floorR,roomScale,pitch,spokeZ,spokeRadius,hub,hubFloor,opening,bend,bendAngle,pieceFrame,windowRooms,windows,glazing} from './layout'
 import {group,batch,dark,metal,white,black,amber} from './model'
 import {cutMaterials} from './hullfit'
 import {fractureReach} from './impacts'
@@ -24,7 +24,6 @@ function module(plan,i,av,solids){
  grp.scale.setScalar(roomScale)
  solids.attach(grp)
  let rack=batch(grp),{box,cyl,rod,tor,finish}=rack
- const panes=batch(group(grp))
  const emits=(col,x,y,z,w,h,d)=>box(col,x,y,z,w,h,d,0,0,0,0,1)
  const kind=rooms[i]
  for(let s of [0,1]){
@@ -54,7 +53,6 @@ function module(plan,i,av,solids){
    }else{
     box(dark,...pt(3.56,.38),1.04,.76,.27,0,-a)
     box(dark,...pt(3.56,2.822),1.06,.5,.26,0,-a)
-    panes.box(0x9fb8c4,...pt(3.62,1.665),1.02,1.82,.025,0,-a)
    }
    let p=[3.56*Math.sin(a+.131),0,-3.56*Math.cos(a+.131)]
    rod(window?dark:gray,p,[p[0],3.08,p[2]],window?.035:.045)
@@ -64,7 +62,7 @@ function module(plan,i,av,solids){
  }
  // The module is deeper than the room, so each window looks out down a light well to the hull face.
  if(windowRooms.includes(i)){
-  const hw=windows[i?1:0]/roomScale,face=(hull.depth+.3)/roomScale,y0=.767,y1=2.558,t0=Math.asin(hw/3.6)
+  const hw=windows[i?1:0]/roomScale,face=glazing.face/roomScale,y0=glazing.sill/roomScale,y1=glazing.head/roomScale,t0=Math.asin(hw/3.6)
   const plate=(up,y)=>{
    const s=new T.Shape(),f=up?1:-1
    s.moveTo(-hw,f*face);s.lineTo(hw,f*face)
@@ -196,8 +194,6 @@ function module(plan,i,av,solids){
   }
  }
  finish()
- const glass=panes.finish().children[0]
- if(glass)glass.material=pane
  return grp
 }
 function tube(plan,u,solids,doors){
@@ -238,7 +234,6 @@ function tube(plan,u,solids,doors){
  return g
 }
 
-const pane=new T.MeshPhysicalMaterial({color:0xa9c2cc,roughness:.06,metalness:0,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide})
 const bulkhead=new T.MeshStandardMaterial({color:0x8a7c4e,roughness:.6,metalness:.3})
 const zAxis=V(0,0,1),tmp=V(),nrm=V()
 // Split a batched mesh until no triangle spans more than 45 cm along the ring, then bend it.
