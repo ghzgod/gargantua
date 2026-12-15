@@ -333,6 +333,44 @@ for(let j=0;j<12;j++){
  console.log('Endurance sprint jumps, floating, drift, gravity recovery and ladder grabs passed.')
 }
 {
+ const h=new Flight()
+ h.lock();h.board()
+ const hear=(frames,keys={})=>{
+  const hits=[]
+  for(let i=0;i<frames;i++){
+   h.step(1/60,{...idle,...keys})
+   if(h.footfall)hits.push(h.footfall)
+   h.footfall=null
+  }
+  return hits
+ }
+ h.teleport(2)
+ const walk=hear(120,{side:1})
+ assert(walk.length>=2&&walk.every(k=>k==='deck'),'Walk across the spinning deck')
+ const run=hear(120,{side:1,boost:true})
+ assert(run.length>walk.length&&run.every(k=>k==='run'))
+ assert.deepEqual(hear(60),[])
+ assert.deepEqual(hear(15,{brake:true,side:1}),[])
+ assert.deepEqual(hear(45),['land'])
+ h.stationSpin=0
+ assert.deepEqual(hear(90,{drive:1,boost:true}),[])
+ h.stationSpin=spinRate
+ h.teleport(12)
+ assert.deepEqual(hear(60,{drive:1}),[],'Holding forward at the ladder lip')
+ h.useLadder()
+ const down=hear(100)
+ assert(down.includes('grip')&&down.includes('down'))
+ h.useLadder();assert.deepEqual(hear(60,{drive:1}),[])
+ h.useLadder();assert(hear(320).includes('land'))
+ h.useLadder()
+ const up=hear(360)
+ assert(up.includes('up')&&up.at(-1)==='deck')
+ h.teleportToRanger()
+ assert.deepEqual(hear(60,{drive:1}),['cabin'])
+ assert.deepEqual(hear(90,{drive:1}),[])
+ console.log('Crew audio contacts passed for walking, running, jumping, drifting, ladder travel and blocked movement.')
+}
+{
  const h=new Flight(),hull=makeStation(new Scene())
  const glass=hull.getObjectByName('Endurance pressure windows')
  h.lock();h.board();h.teleport(0)
@@ -1333,6 +1371,36 @@ import lines from './dialogue.json'
 import {pick,fits,toneOf,talkOrder} from './lines'
 import {chatter,dilation} from './chatter'
 import {audio} from './sound'
+import {crewSounds} from './footsteps'
+{
+ const clips=[],sides=[]
+ const context={
+  currentTime:0,state:'running',
+  createStereoPanner:()=>({pan:{},connect(){}}),
+  createBuffer(channels,length,rate){
+   assert.equal(channels,1);assert.equal(rate,24000)
+   const data=new Float32Array(length)
+   clips.push(data)
+   return {getChannelData:()=>data}
+  },
+  createBufferSource:()=>({playbackRate:{},connect(bus){sides.push(bus.pan.value)},start(){assert(this.buffer)}})
+ }
+ const play=crewSounds(context,{})
+ const sounds=['deck','run','cabin','rush','grip','up','down','land']
+ for(const type of sounds)for(let i=0;i<20;i++){
+  play(type);play(type)
+  context.currentTime+=.25
+ }
+ assert.equal(sides.length,160,'Skip stacked contacts in the same frame')
+ assert(sides.every((x,i)=>i%2?x>0:x<0))
+ assert.equal(clips.length,16,'Two reusable samples per sound')
+ context.state='suspended';play('run');assert.equal(sides.length,160)
+ for(const data of clips){
+  const peak=Math.max(...data.map(Math.abs))
+  assert(peak>.08&&peak<1&&data[0]===0&&data.at(-1)===0,'Audible contact with quiet endpoints and headroom')
+ }
+ console.log('Crew audio sample peaks, stereo alternation and reuse passed.',clips.reduce((n,a)=>n+a.byteLength,0),'bytes')
+}
 import {existsSync,readdirSync} from 'node:fs'
 {
  // Every key said anywhere has lines, every line has both audio files, and no line strays outside the film.

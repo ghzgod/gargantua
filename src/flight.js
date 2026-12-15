@@ -486,6 +486,15 @@ export class Flight{
   if(!this.ladderClear(m.down)){this.ladderMove=null;return}
   const distance=p.distanceTo(m.target)
   const step=dt*(m.stage==='shaft'?4.8:2.6)
+  // At shaft speed the climber passes 15 rungs per second. Accent every
+  // fourth rung on the loaded side, with a lighter hand catch in the sound.
+  if(m.stage==='shaft'&&distance>step){
+   m.travel+=step
+   if(m.travel>=1.28){
+    m.travel%=1.28
+    this.footfall=m.down?'down':'up'
+   }
+  }
   const turn=Math.min(1,dt*6)
   // Level out facing the ring corridor on descent and the Ranger on return.
   const shaft=T.MathUtils.smoothstep(m.down?spokeEnd-p.x:p.x,0,5)
@@ -496,8 +505,10 @@ export class Flight{
   if(distance>step){p.lerp(m.target,step/distance);return}
   p.copy(m.target)
   if(m.stage==='align'){
+   this.footfall='grip';m.travel=0
    this.zone='float';m.stage='shaft';m.target.x=m.down?spokeEnd:hubEye
   }else if(m.stage==='shaft'){
+   this.footfall=this.weightless?'grip':m.down?'land':'deck'
    // Step onto the landing at either end before releasing the camera.
    if(m.down)this.zone='ring'
    m.stage='aisle';m.target.z=m.down?.55:landing
@@ -510,7 +521,7 @@ export class Flight{
  resetCrewMotion(){
   this.crewVelocity=V()
   this.crewRise=0;this.jumpHeld=false
-  this.stride=0;this.headBob=0
+  this.stride=0;this.headBob=0;this.footfall=null
  }
  // Velocity in the local deck frame. Keep takeoff momentum until landing.
  moveCrew(v,dt,boost,jump){
@@ -1060,17 +1071,26 @@ export class Flight{
   this.yaw+=y*dt*1.5;this.pitch=clamp(this.pitch+x*dt*1.5,-tilt,tilt)
   const tiltMove=!this.inRanger&&this.weightless?this.pitch:0
   const v=V(side,0,-drive).applyQuaternion(euler(tiltMove,this.yaw,0))
-  if(this.seatMove)this.moveSeat(dt)
-  else if(this.inRanger)this.walkRanger(v,dt,c.boost)
-  else{
-   const previous=this.walkPos.clone(),walking=!this.ladderMove
-   this.walkStation(v,dt,c)
-   const grounded=walking&&!this.inRanger&&!this.weightless&&!this.crewRise
-   const distance=grounded?previous.distanceTo(this.walkPos):0
-   this.stride+=distance*(c.boost?4.2:6.4)
-   const lift=distance>0?Math.sin(this.stride)*(c.boost?.035:.016):0
-   this.headBob+=(lift-this.headBob)*(1-Math.exp(-dt*28))
+  if(this.seatMove)return this.moveSeat(dt)
+  const p=this.walkPos,px=p.x,py=p.y,pz=p.z,ranger=this.inRanger
+  const climbing=this.ladderMove||this.ladderStopped,airborne=this.crewRise>0
+  if(ranger)this.walkRanger(v,dt,c.boost)
+  else this.walkStation(v,dt,c)
+  if(this.inRanger!==ranger||climbing)return
+  const grounded=ranger||(!this.weightless&&!this.crewRise)
+  const distance=grounded?Math.hypot(p.x-px,p.y-py,p.z-pz):0
+  if(airborne&&grounded){
+   this.footfall='land';this.stride=0
+  }else if(distance>0){
+   // Use actual travel after collisions. One contact per bob cycle.
+   const cycle=ranger?(c.boost?5.4:8.6):(c.boost?4.2:6.4)
+   const next=this.stride+distance*cycle
+   if(Math.floor(next/TAU+.75)>Math.floor(this.stride/TAU+.75))
+    this.footfall=ranger?(c.boost?'rush':'cabin'):(c.boost?'run':'deck')
+   this.stride=next%TAU
   }
+  const lift=distance>0?-Math.sin(this.stride)*(c.boost?.035:.016):0
+  this.headBob+=(lift-this.headBob)*(1-Math.exp(-dt*28))
  }
  step(dt,c){
   if(this.dead||dt<=0)return

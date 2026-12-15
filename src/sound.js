@@ -5,11 +5,12 @@ import {toneOf,pick as pickLine} from './lines'
 import {clamp} from './render'
 import {voiceChain} from './voiceChain'
 import {createScore} from './score'
+import {crewSounds} from './footsteps'
 export function audio(){
  let s={volume:.54,music:.38,musicCredit:'',muted:false,ready:false,caption:'',level:0,failed:false}
  let ac,master,floor,motor,score,voice,ana,pan,until=0,started=false,queue,chosen,token=0
  let wind,sea,roar,pulse,breath,low,texture,stepAt=0,beatAt=0,previous,touched,crashed
- let latch=0
+ let latch=0,playStep
  let meter=new Uint8Array(256)
  // Voice clips: one small file per line, decoded on demand into a small LRU. Warnings are fetched at audio start.
  const URGENT=['warn','deep','isco','noreturn','fall','stress','fast','fail','backnow','wave','missed','hotentry','dockCountdown']
@@ -100,6 +101,7 @@ export function audio(){
   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
   ac=new Context();started=true
   master=gain(s.muted?0:s.volume,ac.destination)
+  playStep=crewSounds(ac,master)
   floor=gain(.036);motor=gain(.001);score=gain(s.music)
   tone(47,floor);tone(48.4,floor);tone(83.2,gain(.008))
   noise('lowpass',150,.7,motor);tone(35,gain(.22,motor))
@@ -282,6 +284,12 @@ export function audio(){
  }
  let impactEvent=null
  s.update=(g,panX=0)=>{
+  // Consume only the latest contact across all physics steps this frame.
+  // Pausing, unlocking audio or returning to the tab must never replay it.
+  if(g.footfall){
+   if(playStep&&g.walk&&!g.dead&&!s.muted&&s.volume&&!halted&&!document.hidden)playStep(g.footfall)
+   g.footfall=null
+  }
   if(automatic&&queue&&!reportable(g,queue)){
    chosen=queue=null;until=0;token++;s.caption='';if(voice){voice.stop();voice=null}
   }
