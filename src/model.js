@@ -705,7 +705,7 @@ export function makeStation(scene){
  // Attach animated jets after cutting the hull. The cut pass clones
  // materials, which would disconnect the live RCS shader uniforms.
  cutMaterials(station,{frame:station,uniforms:{portOpen},declare:'uniform float portOpen;',key:'ring',test:ringCut})
- const drive=stationExhaust(station,drives),jets=attitudeJets(station,true),reverse=V()
+ const drive=stationExhaust(station,drives),jets=attitudeJets(station,true),reverse=V(),rates=V()
  station.userData.actuate=g=>{
   portOpen.value=g.openPort>.01?1:0
   const sec=g.docked||g.carrier?12:g.seal
@@ -718,7 +718,8 @@ export function makeStation(scene){
   const active=g.carrier&&!g.fall,thrust=active?g.thrust:0
   drive(thrust,g.boosting||g.auto?.boost)
   reverse.z=Math.min(0,thrust)
-  jets(g.t,active?g.omega:null,reverse,g.roll,true)
+  if(active){rates.copy(g.omega);rates.z=-g.ringRate}
+  jets(g.t,active?rates:null,reverse,g.roll,true)
  }
  return station
 }

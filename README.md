@@ -161,7 +161,7 @@ engage in sequence, the collar tightens and pressure equalizes. These 12 seconds
 are included in the estimate. The hatch stays locked until this finishes.
 
 For a manual approach use S in short pulses to back toward the port. D rolls
-in the direction of the ring. A counters it. The station spins at 5.6 rpm.
+with the initial spin of 5.6 rpm. Use A to match a reversed ring.
 Aim for less than 0.15 m/s closing speed, 22 cm lateral offset, 4 degrees
 of aim error, 6 degrees of roll error and 2 degrees per second of spin error.
 A missed latch keeps the hatch closed and pushes the Ranger away.
@@ -196,8 +196,10 @@ head-on. The Ranger keeps the ring's spin for three seconds, then its
 thrusters ease it level. Manual steering overrides the leveling maneuver.
 Apply forward thrust with W. After 70 meters of separation, Chase begins
 a five-second swing behind the Ranger.
-Use arrows to aim and A/D to trim the spin. The end of each
-roll input returns the spin rate to its nominal value. The chase camera
+Use arrows to aim. In docked Chase or at the Endurance helm, A reduces
+the signed spin rate and D increases it. Release to keep the current rate.
+The ring pauses for one second at zero. Release there to float or keep
+holding to reverse. Both directions produce gravity. The chase camera
 follows pitch and yaw while leaving axial spin visible. Free camera controls
 move the camera alone. Use C to return to a piloting view.
 
