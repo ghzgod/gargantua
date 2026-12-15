@@ -201,7 +201,7 @@ g.reset();g.go(1);const dockTime=g.auto.duration
 }
 console.log('Real-time rendezvous, final closing speed and capture passed in',Math.round(dockTime),'seconds.')
 import {deck} from './endurance'
-import {pitch as bay,toPlan,toStation,eyeHeight,hub,hubFloor,landing,windowRooms,frameAt,glazing,windows} from './layout'
+import {pitch as bay,toPlan,toStation,eyeHeight,hub,hubFloor,landing,windowRooms,frameAt,glazing,windows,floorR,spokeZ} from './layout'
 import {Scene,PerspectiveCamera} from 'three'
 import {followEndurance,followRelease} from './chase'
 // Exercise the actual pre-batch wall, furniture and tunnel geometry in Node.
@@ -229,7 +229,34 @@ console.log('Ranger to Command down the spoke and back through the hub passed.')
 g.seatChange(false);t(1.5);t(6.5,{drive:1})
 assert(g.deck===12&&g.ladderDirection===1&&!g.ladderMove)
 drawDeck(g)
-drawDeck.guide.parent.updateWorldMatrix(true,true)
+deckScene.updateMatrixWorld(true)
+{
+ // Ray tests alone miss holes made by the fragment shader. Check the
+ // material attached to the actual rail, rung and ceiling triangles.
+ const shaft=drawDeck.guide.parent
+ const trace=(origin,dir,root)=>new Raycaster(origin.applyMatrix4(shaft.matrixWorld),dir.applyQuaternion(g.stationQ),0,1).intersectObject(root,true)[0]
+ const surface=(x,y)=>trace(V(x,y,spokeZ),V(0,0,1),shaft)
+ const fragment=hit=>{
+  const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'void main(){\n#include <dithering_fragment>\n}'}
+  hit.object.material.onBeforeCompile(shader)
+  assert(shader.fragmentShader.includes('holes[i]')&&shader.fragmentShader.includes('vented[room]'))
+  return shader.fragmentShader
+ }
+ const ceiling=trace(V(floorR-3.2,0,spokeZ),V(1,0,0),deckScene)
+ const rail=surface(floorR-2.7,.23)
+ assert(fragment(ceiling).includes('length(vCut.yz'),'Command ceiling has a shaft opening')
+ assert(!fragment(rail).includes('length(vCut.yz'),'Ceiling cut must not remove the ladder')
+ assert.notEqual(rail.object.material.customProgramCacheKey(),ceiling.object.material.customProgramCacheKey())
+ for(const y of [-.23,.23])for(let i=0;i<=24;i++){
+  const hit=surface(floorR-3.05+i*.03,y)
+  assert(hit.distance>.56&&hit.distance<.6&&hit.object===rail.object,'Continuous rails at the Command collar')
+ }
+ for(let x=hub.radius+.12;x<floorR-.15;x+=.32){
+  const hit=surface(x,0)
+  assert(hit.distance>.56&&hit.distance<.6&&hit.object===rail.object,'Visible rung at '+x)
+ }
+ console.log('Command ceiling opening, ladder rail continuity and all rungs passed.')
+}
 const eye=g.walkPos.clone().applyQuaternion(g.stationQ).addScaledVector(g.body[1],U)
 const floorHit=new Raycaster(eye,V(1,0,0).applyQuaternion(g.stationQ)).intersectObject(drawDeck.guide.parent,true)[0]
 assert(Math.abs(floorHit.distance-eyeHeight)<.04,'Solid landing underfoot at the ladder prompt')

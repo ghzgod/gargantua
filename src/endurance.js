@@ -385,10 +385,11 @@ function hubAndSpoke(root){
 }
 const f3=x=>x.toFixed(3)
 // Breaches knock holes through the same walls the hull lost; vented sections run red.
+const ceilingOpening=`
+ if(vCut.x>${f3(floorR-2.95)}&&vCut.x<${f3(floorR-2.5)}&&length(vCut.yz-vec2(0.,${f3(spokeZ)}))<${f3(spokeRadius-.03)})discard;`
 const deckCut=`
  cutAlarm=0.;
  for(int i=0;i<8;i++){vec4 o=holes[i];if(o.w>0.&&distance(vCut,o.xyz)<o.w)discard;}
- if(vCut.x>${f3(floorR-2.95)}&&vCut.x<${f3(floorR-2.5)}&&length(vCut.yz-vec2(0.,${f3(spokeZ)}))<${f3(spokeRadius-.03)})discard;
  float rho=length(vCut.xy);
  int room=rho>${f3(floorR-2.9)}?int(mod(floor(atan(vCut.y,vCut.x)/.5235988+.5),12.)):rho<${f3(hub.radius+.5)}&&vCut.z<7.?12:13;
  cutAlarm=vented[room];`
@@ -405,9 +406,13 @@ export function deck(scene,av){
   // The unrolled ring's seam sits mid-corridor; a copy of that corridor's walls guards the far side.
   const ghost=tube(new T.Group(),-.5*pitch,solids,[])
   ghost.traverse(o=>o.geometry?.dispose())
+  // Cut the ceiling before adding the ladder that passes through it.
+  // Both assemblies still respond to hull breaches and pressure alarms.
+  const damage={frame:root,uniforms,after:alarmTint,
+   declare:'uniform vec4 holes[8];uniform float vented[14];float cutAlarm;'}
+  cutMaterials(root,{...damage,key:'deck',test:ceilingOpening+deckCut})
   update.guide=hubAndSpoke(root)
-  cutMaterials(root,{frame:root,uniforms,key:'deck',test:deckCut,after:alarmTint,
-   declare:'uniform vec4 holes[8];uniform float vented[14];float cutAlarm;'})
+  cutMaterials(update.guide.parent,{...damage,key:'spoke',test:deckCut})
   g.deckMove=solids.move
   built=true
  }
