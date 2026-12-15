@@ -203,6 +203,15 @@ holding to reverse. Both directions produce gravity. The chase camera
 follows pitch and yaw while leaving axial spin visible. Free camera controls
 move the camera alone. Use C to return to a piloting view.
 
+Opposing jets change the ring's spin without accelerating the ship forward.
+At 8 rpm, TARS warns you to countersteer. Watch the load at your seat.
+The same spin produces much less force near the hub than out on the ring.
+If your vision narrows, hold the indicated roll control to slow down.
+If you black out, TARS brakes to 5.6 rpm in the current direction.
+Release the roll control before resuming. At extreme speeds, the ring
+can break before the rescue. The docked Ranger can separate at the hub.
+The game varies the failure speed once per incident.
+
 ## Expeditions
 
 Press G, choose a destination and select Plan flight. TARS offers direct

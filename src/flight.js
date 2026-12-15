@@ -1,5 +1,5 @@
 import {structureHit,collide,drift,pressureStep,adjustSpin,abandon,dockFault,hubVented} from './impacts'
-import {actuate,aimInputs,dockInputs,portMotion,alpha} from './controls'
+import {actuate,aimInputs,dockInputs,portMotion,alpha,slewRate} from './controls'
 import {engineStep} from './power'
 import {spoolLift} from './poweredFlight'
 import {entryInputs,approachPlanet,altitude,frame} from './approach'
@@ -29,7 +29,8 @@ export const homeQ=euler(-.125,.072,-.145,'ZXY')
 const axes=euler(-.09,0,0).multiply(homeQ)
 export const up=V(0,1,0).applyQuaternion(axes.clone().invert())
 const start=V(0,0,29).applyQuaternion(homeQ.clone().invert())
-export const U=840,spinRate=TAU*5.6/60
+const rpm=TAU/60
+export const U=840,spinRate=rpm*5.6
 const stationOffset=V(466,-44,-810).divideScalar(U)
 export const portQ=look(stationOffset),port=V(0,0,1).applyQuaternion(portQ)
 export const solarNames=['Mercury','Venus','Earth','Mars','Jupiter','Saturn','Uranus','Neptune']
@@ -155,6 +156,8 @@ export class Flight{
  }
  reset(){
   this.resetCrewMotion()
+  this.spinRisk=null
+  this.spinReportUntil=0
   this.ladderMove=null;this.ladderStopped=0;this.boosting=false;this.departure=null;this.freeSpeed=0;this.cameraRate=0;this.fastCamera=false
   this.liftJet=null
   Object.assign(this,{momentum:null,stationSpin:spinRate,spinPauseUntil:0,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,solarFrame:null,solarBody:-1,gateZone:false,scope:-1,precision:false,liftAxis:null,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),tanks:{ranger:100,endurance:100},warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
@@ -304,6 +307,75 @@ export class Flight{
  get linked(){return this.docked||this.carrier}
  get ringRate(){return this.stationSpin-(this.carrier?this.omega.z:0)}
  get weightless(){return Math.abs(this.ringRate)<1e-5}
+ get ringLost(){return !!this.damage.at(-1)?.rupture}
+ get unconscious(){return !!this.spinRisk?.blackout}
+ get incapacitated(){return this.unconscious||this.ringLost&&!this.inRanger}
+ get pilotG(){return gravity(Math.hypot(this.walkPos.x,this.walkPos.y),this.ringRate)/9.80665}
+ brakeRing(dt){
+  const normal=Math.sign(this.stationSpin)*spinRate
+  adjustSpin(this,dt,slewRate(this.stationSpin,normal,.23,dt))
+  return this.stationSpin===normal
+ }
+ // Structural load follows the ring. Crew exposure depends on distance
+ // from the axis, even when viewing from an exterior camera.
+ spinStep(dt,z){
+  const rate=this.stationSpin
+  let risk=this.spinRisk
+  if(!z){
+   this.spinPauseUntil=0
+   if(risk)risk.release=false
+  }
+  if(risk?.blackout){
+   if(this.brakeRing(dt)){
+    risk.wake+=dt
+    if(risk.wake>=1.4){
+     risk.blackout=false;risk.exposure=0;risk.release=!!z
+     this.spinReportUntil=this.t+6
+     this.say('spinRestored')
+    }
+   }
+   return
+  }
+  if(risk?.release)return
+  if(z&&this.t>=this.spinPauseUntil){
+   adjustSpin(this,dt,rate-clamp(z,-1,1)*alpha(this).z*dt)
+   if(!this.stationSpin)this.spinPauseUntil=this.t+1
+  }
+  const speed=Math.abs(this.stationSpin)/rpm
+  if(!risk&&speed>=8){
+   // Sample joint strength once per incident, independent of frame rate.
+   risk=this.spinRisk={limit:14.5+3*Math.random(),exposure:0,wake:0}
+   this.spinReportUntil=0
+   this.say('spinHigh')
+  }
+  if(!risk)return
+  const load=this.pilotG
+  risk.exposure=clamp(risk.exposure+dt*(load>3?.07+.085*(load-3):-.55),0,1)
+  if(speed>=risk.limit){
+   this.loseRing()
+  }else if(risk.exposure>=1){
+   risk.blackout=true;risk.release=true
+   this.thrust=0;this.boosting=false
+  }else if(speed<7.5&&!risk.exposure)this.spinRisk=null
+ }
+ loseRing(){
+  const origin=this.body[1].clone().multiplyScalar(U)
+  this.damage.push({rupture:true,t:this.t,hits:['E12'],origin,strength:1,
+   stationQ:this.stationQ.clone(),spin:this.stationSpin})
+  this.spinRisk=null
+  this.thrust=0;this.boosting=false
+  if(this.inRanger){
+   // The hub release separates along the axis, clear of tangential debris.
+   this.ranger();this.undock(true)
+   this.departure={powered:true,orbit:0,elapsed:0}
+   this.vel.copy(this.dockAxis).multiplyScalar(9/U)
+   this.message('Endurance lost · Ranger clear',7)
+  }else{
+   this.aboardWalk=this.walk=false;this.seatMove=this.ladderMove=null
+   this.message('Ring failure · Pressure lost',5)
+  }
+  this.viewAs(2)
+ }
  get rangerSeated(){return this.inRanger&&!this.aboardWalk&&!this.walk&&!this.seatMove}
  get enduranceChase(){return this.linked&&this.view===2&&!this.aboardWalk&&!this.assisting&&!this.fall}
  // Velocity in the local orbital frame. The Solar System and the gate
@@ -490,7 +562,7 @@ export class Flight{
   this.auto=null;this.omega.set(0,0,0);this.translation.set(0,0,0)
  }
  plan(id,via=0){
-  if(id===1)return null
+  if(id===1||this.ringLost)return null
   const from=this.carrier?this.pos:this.body[1]
   const target=this.body[id]
   const end=id===0?start:target.clone().addScaledVector(from.clone().sub(target).normalize(),radii[id]*3.26)
@@ -569,7 +641,8 @@ export class Flight{
   if(Number.isFinite(seconds)&&seconds>remain&&this.auto&&a!==this.auto)this.sleep(seconds-remain)
  }
  go(id,type='fly',via=0,resuming=false){
-  if(this.surface||this.seal||this.eva)return
+  if(this.surface||this.seal||this.eva||this.unconscious)return
+  if(this.ringLost&&type!=='dive'&&type!=='tour'){this.message('Endurance lost · No docking available');return}
   if(type==='passage'){this.transit();return}
   if(this.sol&&id===1&&this.stationSol&&!this.linked&&this.range>4000)return this.flySolar(9)
   if(this.sol&&!(id===1&&this.stationSol)){this.message('Cross the wormhole to return to Gargantua');return}
@@ -685,6 +758,7 @@ export class Flight{
   return command
  }
  flySolar(destination){
+  if(this.ringLost&&destination===9)return
   if(!this.sol||this.auto||this.seal||this.eva)return
   if(this.engine!=='ready'){this.message('Start engines before departure');return}
   const plan=solarPlan(this,destination)
@@ -1000,6 +1074,12 @@ export class Flight{
  }
  step(dt,c){
   if(this.dead||dt<=0)return
+  if(this.ringLost&&!this.inRanger){
+   this.advanceClock(dt)
+   if(this.t-this.damage.at(-1).t>=4)this.dead=true
+   return
+  }
+  if(this.unconscious)c={z:c.z}
   if(this.eva){
    this.advanceClock(dt);this.alarm=''
    // Free cam flies on its own; helmet and chase views turn the suit.
@@ -1051,6 +1131,10 @@ export class Flight{
   if(this.surface)this.rate=this.surface.id===2?millerRate:timeRate(this.pos.length(),this.spin)
   this.advanceClock(dt);this.alarm=''
   pressureStep(this,dt,U)
+  // An unattended ring must return to a speed the docking jets can match.
+  if((!this.carrier||this.auto)&&!this.ringLost&&(this.spinRisk||Math.abs(this.stationSpin)>7*rpm)){
+   if(this.brakeRing(dt))this.spinRisk=null
+  }
   engineStep(this,dt)
   if(this.surface){surfaceStep(this,dt,c);return}
   this.updateEnvironment()
@@ -1108,11 +1192,9 @@ export class Flight{
    // The ring coasts at its new rate. Keep its torque out of the
    // attitude controller, which otherwise cancels roll on key release.
    if(this.carrier){
-    if(!z)this.spinPauseUntil=0
-    else if(this.t>=this.spinPauseUntil){
-     adjustSpin(this,dt,-clamp(z,-1,1)*alpha(this).z)
-     if(!this.stationSpin)this.spinPauseUntil=this.t+1
-    }
+    this.spinStep(dt,z)
+    if(this.ringLost)return
+    if(this.unconscious){x=y=drive=0;brake=false;boost=false;c={}}
     z=0
    }
    if(this.liftAxis&&!this.liftJet)this.liftAxis=null
@@ -1173,7 +1255,7 @@ export class Flight{
      this.vel.multiplyScalar(metresPerM/U)
    }
    }
-   if(!this.entry&&!this.carrier&&this.sol===this.stationSol&&this.range<125){
+   if(!this.ringLost&&!this.entry&&!this.carrier&&this.sol===this.stationSol&&this.range<125){
     this.updatePort()
     const hit=structureHit(this,U)
     if(hit){collide(this,U,this.stationSpin,hit);return}

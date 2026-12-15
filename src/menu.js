@@ -83,7 +83,11 @@ export function menus(g,sound,options){
   if(panel==='pause')sound.pause(true);else sound.pause(false)
   dialog.hidden=false;dialog.className=lab?'lab':''
   let title='',content='',footer='',layout=panel
-  if(panel==='damage'){
+  if(panel==='damage'&&g.ringLost){
+   title='Endurance lost'
+   content='<p>The ring broke apart at '+(Math.abs(g.damage.at(-1).spin)*30/Math.PI).toFixed(1)+' rpm. The Ranger separated at the hub. Docking is unavailable.</p>'
+   footer=row(A('close','Back to flight',true))
+  }else if(panel==='damage'){
    title='Impact report'
    const rpm=g.ringRate*60/(2*Math.PI)
    content='<small>Endurance · Motion</small>'+line('Rotation',rpm.toFixed(4)+' rpm')+line('Hub drift',g.stationVelocity.length().toFixed(3)+' m/s')
@@ -108,7 +112,7 @@ export function menus(g,sound,options){
    content+=row(A('scope'+target,'Telescope'),plan?A('solar'+target,'TARS · Fly to '+name,true):A('scopeOff','Flight view'))
    if(!g.auto){
     content+=row(A('transit','Return through wormhole'))
-    if(!g.linked&&g.stationSol)content+=row(A('go1','Return to Endurance'))
+    if(!g.ringLost&&!g.linked&&g.stationSol)content+=row(A('go1','Return to Endurance'))
    }
   }else if(panel==='map'&&g.surface){
    title='Surface operations';layout='surface'
@@ -149,6 +153,10 @@ export function menus(g,sound,options){
    content='<small>Ranger · Atmospheric entry</small><p>'+(aboard?'Endurance will hold orbit. Deploy the Ranger when ready. ':'')+'Watch the descent rate and nose angle. Space applies lift at any height. B brakes or hovers. Press T or select Take control to fly manually.</p>'
    if(g.arrival===3)content+='<p>Two frozen cloud shelves cross the approach. Use A and D to line up with the gaps. Hold B to hover. Hold Space to climb.</p>'
    footer=row(A('land','TARS · Guide landing',true),A('manualEntry','Fly manually'))+row(A('close',g.entry?'Continue flight':'Stay in orbit'))
+  }else if(panel==='end'&&g.ringLost&&!g.inRanger){
+   title='Endurance lost'
+   content='<p>The ring broke apart at '+(Math.abs(g.damage.at(-1).spin)*30/Math.PI).toFixed(1)+' rpm. Counter the spin with A or D when the warning appears.</p>'
+   footer=row(A('confirm','Restart flight',true))
   }else if(panel==='end'&&g.eva){
    title='Oxygen depleted'
    content='<small>Emergency reserve exhausted</small><p>Hull breach at Endurance. Your suit sustained life for three minutes after ejection.</p>'
@@ -166,7 +174,7 @@ export function menus(g,sound,options){
    let i=state.id,info=destinations[i]
    let planet=i>1&&i<5,land=planet&&g.arrival===i&&!g.auto&&!g.sol
    let plan=g.plan(i)
-   let dock=i===1&&!plan&&!g.carrier&&!g.docked?rendezvous(g.pos,g.body[1],g.dockAxis,840,false,g.vel,g.q,g.dockingBudget):null
+   let dock=!g.ringLost&&i===1&&!plan&&!g.carrier&&!g.docked?rendezvous(g.pos,g.body[1],g.dockAxis,840,false,g.vel,g.q,g.dockingBudget):null
    let positions=[[50,47],[28,26],[63,62],[76,28],[22,76],[80,82]]
    let pins=positions.map(([x,y],j)=>'<button class="pin '+(i===j?'selected':'')+'" data-do="select'+j+'" style="left:'+x+'%;top:'+y+'%;--tone:'+tones[j]+'">'+destinations[j][0]+'</button>').join('')
    let orbit=[19,30,39,45].map(r=>'<ellipse cx="50" cy="50" rx="'+r+'" ry="'+r*.76+'" transform="rotate(-27 50 50)" stroke="#d3e2ff34" stroke-width=".27"/>').join('')
@@ -179,9 +187,9 @@ export function menus(g,sound,options){
    <div class="trip" aria-live="polite">${dock?'Docking · '+eta(dock.duration+dockDecisionSeconds)+' · '+(g.realisticFuel?dockCost(dock).toFixed(2)+'% fuel':'Fuel ∞'):''}
    ${plan&&!land&&!(g.carrier&&i===1)?'2g transfer · '+eta(plan.duration+plan.dockingTime)+' · '+(g.realisticFuel?(plan.cost+.04*plan.rangerCost).toFixed(2)+' t direct':'Fuel ∞'):''}</div>
    <div class="courseActions">
-   ${i===5&&g.arrival===5&&!g.auto?row(A('transit','TARS · Cross wormhole',true)):land?row(A('landing','Plan descent to '+info[0],true)):row(A('go'+i,(i===1?(g.linked?rangerLabel(g):'Return to Endurance'):i===0?'Return to orbit':'Plan flight to '+info[0])+' '+icon('arrow',17),true))}
+   ${g.ringLost&&!land?row(A('close','Endurance lost · Resume flight')):i===5&&g.arrival===5&&!g.auto?row(A('transit','TARS · Cross wormhole',true)):land?row(A('landing','Plan descent to '+info[0],true)):row(A('go'+i,(i===1?(g.linked?rangerLabel(g):'Return to Endurance'):i===0?'Return to orbit':'Plan flight to '+info[0])+' '+icon('arrow',17),true))}
    ${row(A('tour',icon('orbit')+'Scenic tour'))}
-   ${i===1&&!g.carrier&&!g.docked?row(A('approach','Start manual approach')):''}
+   ${i===1&&!g.ringLost&&!g.carrier&&!g.docked?row(A('approach','Start manual approach')):''}
    ${i===0?row(A('location','Spin controls'),A('dive','Cross horizon')):''}
    </div>
    <div class="bottominfo">Compare ${g.realisticFuel?'fuel and time':'travel times'} before departure. Use 1× to ${timeFactors.at(-1)}× during flight. Press T or select Take control to fly manually.</div></div></div>`
@@ -298,6 +306,7 @@ export function menus(g,sound,options){
   }
  }
  function act(k){
+  if(g.incapacitated&&!g.dead&&!['pause','close','sound','confirm','reset'].includes(k))return
   if(!k||g.dead&&k!=='confirm'&&k!=='retrySurface')return
   if(/^(throttle|boost)-(hold|toggle)$/.test(k)){
    const [control,mode]=k.split('-')

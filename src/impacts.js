@@ -8,6 +8,7 @@ export const fractureReach=e=>3.6+e.strength*2.7
 import {receiver,rangerFace} from './rendezvous'
 const portFace=vec(0,0,receiver),collarFace=vec(0,0,rangerFace)
 export function dockFault(g){
+ if(g.ringLost)return 'portbroken'
  let port=false,collar=false
  for(const e of g.damage){
   if(e.station&&e.station.distanceTo(portFace)<fractureReach(e))port=true
@@ -116,13 +117,9 @@ export function drift(g,dt,c){
 // transverse moments. Storing angular momentum preserves free precession.
 const stationMass=1200000,shipMass=25000,Izz=stationMass*24**2,Ixy=Izz*.56
 const air=101.325
-// Leave headroom for the Ranger to match the port at final approach.
-const maxSpin=7*2*Math.PI/60
-export function adjustSpin(g,dt,acceleration){
+export function adjustSpin(g,dt,next){
  const before=g.stationSpin
- const next=before+dt*acceleration
- if(Math.abs(before)>=maxSpin&&before*acceleration>0)return
- g.stationSpin=before*next<0?0:Math.max(-maxSpin,Math.min(maxSpin,next))
+ g.stationSpin=before*next<0?0:next
  // The clock already integrated the old rate over this tick.
  g.spinBias+=(g.stationSpin-before)*dt/2
  if(g.momentum)g.momentum.addScaledVector(g.dockAxis,Izz*g.stationSpin-g.momentum.dot(g.dockAxis))

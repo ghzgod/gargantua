@@ -122,6 +122,7 @@ function main(){
  }
  function dispatch(k){
   if(g.dead){if(k==='Space')ui.act('confirm');return}
+  if(g.incapacitated&&k!=='Escape')return
   if(k==='Escape'){if(ui.collapse(true))return;if(ui.state.panel)ui.close();else if(hide)toggleHud();else ui.show('pause');return}
   if(k==='KeyM'){ui.act('sound');return}
   if(ui.state.panel){
@@ -323,7 +324,7 @@ function main(){
   station.userData.actuate(g)
   model.ship.position.copy(g.pos).multiplyScalar(U);model.ship.quaternion.copy(g.q)
   // One Ranger in every view: the hull and the cabin inside it are both drawn, from the pilot seat and from outside.
-  model.ship.visible=true;station.visible=g.sol===g.stationSol||g.carrier
+  model.ship.visible=true;station.visible=!g.ringLost&&(g.sol===g.stationSol||g.carrier)
   station.position.copy(g.body[1]).multiplyScalar(U);station.quaternion.copy(g.stationQ)
   if(g.carrier||g.docked){
    if(g.carrier)station.position.copy(g.pos).multiplyScalar(U)
@@ -533,7 +534,7 @@ function main(){
   if(g.fall){
    // Cut both sky backends and every external object, including markers.
    // Keep the vessel lit briefly to show radial stretching and compression.
-   station.visible=g.carrier
+   station.visible=g.carrier&&!g.ringLost
    key.intensity*=Math.exp(-g.fall*.25)
    scene.background=blackout
    view.renderer.setRenderTarget(null);view.renderer.clear();view.ships()
@@ -564,6 +565,7 @@ function main(){
  }
  function simulate(dt,lastGap){
    if(release.updating)return
+   if(g.incapacitated)resetInputs()
    let c=controls(dt)
    if(locked()){
     if(c.x||c.y||c.z||c.drive||c.brake||c.lift||c.strafe||c.vtol)cueTakeControl()
