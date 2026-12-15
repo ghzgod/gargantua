@@ -121,7 +121,7 @@ If you see a key in the instructions, tap the corresponding action on screen.
 | V or double-click | Recenter the seated view |
 | F | Stand up or take the pilot seat |
 | WASD, drag, Shift | Walk, look around and run |
-| WASD in free cam | Start at 100 m/s. Tap Shift to cycle travel speeds or hold it for a temporary boost |
+| WASD in free cam | Move at 100 m/s initially. Hold Space to rise along the camera’s up axis. Tap Shift to cycle travel speeds or hold it for a temporary boost |
 | G, E | System map, TARS |
 | Q, X | Planet scan, contextual action |
 | M, H | Mute sound, hide instruments |
@@ -201,7 +201,10 @@ the signed spin rate and D increases it. Release to keep the current rate.
 The ring pauses for one second at zero. Release there to float or keep
 holding to reverse. Both directions produce gravity. The chase camera
 follows pitch and yaw while leaving axial spin visible. Free camera controls
-move the camera alone. Use C to return to a piloting view.
+move the camera alone. To see the Command cockpit from outside, look
+at the engine side of the ring where the ladder spoke meets the rim.
+The wide window has two dark posts and an amber light at either end.
+Use C to return to a piloting view.
 
 Opposing jets change the ring's spin without accelerating the ship forward.
 At 8 rpm, TARS warns you to countersteer. Watch the load at your seat.
