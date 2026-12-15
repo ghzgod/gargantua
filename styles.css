@@ -764,6 +764,8 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
 #damageAlert:hover{background:#402318}
 @media(max-height:500px),(max-width:680px){#damageAlert{top:calc(var(--cap,15px) + 116px);padding:6px;min-height:36px;font-size:12px}}
 #hud{isolation:isolate}
+#vision{position:fixed;inset:0;pointer-events:none;z-index:15;background:radial-gradient(ellipse var(--field) var(--lid) at center,rgba(0,0,0,var(--dark)) 24%,#000 100%)}
+@media(prefers-reduced-motion:reduce){#vision{--lid:var(--field)!important}}
 #panel{z-index:16}
 #boot{z-index:20}
 #showHud{z-index:14}

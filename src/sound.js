@@ -69,7 +69,7 @@ export function audio(){
    voice=ac.createBufferSource();voice.buffer=buffer;voice.connect(ana)
    // Duration is in source seconds. Cut transfer and boost reports in
    // the quiet gap after their first sentence, in either audio format.
-   voice.start(0,0,line.dur)
+   voice.start(0,line.start||0,line.dur)
    // Spoken once: an audio resume after a tab switch must not say it again.
    if(chosen===line)chosen=null
   },()=>{})

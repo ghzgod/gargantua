@@ -3,6 +3,44 @@ import {V} from './render'
 import {fractureReach} from './impacts'
 import {glow} from './model'
 import {astronaut} from './suit'
+import {connector} from './layout'
+
+// Keep each manufactured part intact. Group the original triangles by
+// module and release each module at its tangential speed, v = omega x r.
+function splitRing(station,event,parts,group){
+ const axis=V(0,0,1).applyQuaternion(event.stationQ)
+ const p=V(),v=V()
+ for(const mesh of station.children){
+  const source=mesh.geometry,sizes=source?.userData.pieces
+  if(!sizes)continue
+  const bins=Array.from({length:13},()=>[])
+  let first=0
+  for(const size of sizes){
+   p.set(0,0,0)
+   for(let j=first;j<first+size;j++)p.add(v.fromBufferAttribute(source.attributes.position,j))
+   p.divideScalar(size)
+   const sector=Math.hypot(p.x,p.y)<15?12:(12+Math.round(Math.atan2(p.y,p.x)*6/Math.PI))%12
+   for(let j=first;j<first+size;j++)bins[sector].push(j)
+   first+=size
+  }
+  bins.forEach((ids,i)=>{
+   if(!ids.length)return
+   const a=i*Math.PI/6,r=i===12?0:connector
+   const center=V(r*Math.cos(a),r*Math.sin(a),0)
+   const geom=new T.BufferGeometry()
+   for(const [key,attr] of Object.entries(source.attributes))geom.setAttribute(key,attr)
+   geom.setIndex(ids)
+   const pivot=new T.Group(),piece=new T.Mesh(geom,mesh.material)
+   piece.position.copy(center).negate()
+   pivot.add(piece);group.add(pivot)
+   center.applyQuaternion(event.stationQ)
+   const pos=center.clone().add(event.origin)
+   const speed=axis.clone().cross(center).multiplyScalar(event.spin)
+   const tumble=axis.clone().addScaledVector(center,.009*Math.sin(i*37)).normalize()
+   parts.push({event,pivot,geom,pos,speed,axis:tumble,rotation:event.stationQ,rate:event.spin})
+  })
+ }
+}
 
 // Keep each original mesh part in the batched draw call until damaged.
 // For the one-piece STL, cluster adjacent triangles into small hull panels.
@@ -141,6 +179,10 @@ export function breakup(scene){
    station.updateMatrixWorld(true);ship.updateMatrixWorld(true)
    for(;processed<events.length;processed++){
     const e=events[processed]
+    if(e.rupture){
+     if(g.t-e.t<=22)splitRing(station,e,parts,group)
+     continue
+    }
     fracture(station,e,'station',losses,parts,group,g.t-e.t)
     fracture(ship,e,'ship',losses,parts,group,g.t-e.t)
    }

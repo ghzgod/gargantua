@@ -698,6 +698,60 @@ import {contactRange,receiver,rangerFace} from './rendezvous'
 import {logbook} from './logbook'
 import {newerVersion} from './version'
 import {attitudeJets} from './jets'
+import {breakup} from './breakup'
+{
+ const events=[]
+ const pilot=new Flight(k=>{if(reportable(pilot,k))events.push(k)})
+ const start=(ranger=false)=>{
+  pilot.reset();pilot.lock();pilot.viewAs(2)
+  if(!ranger){pilot.board();pilot.helm()}
+  events.length=0
+ }
+ const roll=(seconds,z,limit=17.4)=>{
+  for(let i=0;i<seconds*60;i++){
+   pilot.step(1/60,{z})
+   if(pilot.spinRisk)pilot.spinRisk.limit=limit
+  }
+ }
+ for(const sign of [1,-1]){
+  start()
+  if(sign<0)roll(13.75,1)
+  roll(7.5,-sign)
+  assert.deepEqual(events,['spinHigh'])
+  assert(pilot.spinRisk.exposure>0&&!pilot.unconscious)
+  roll(7.5,sign)
+  assert(!pilot.spinRisk&&!pilot.dead,'Countersteer while vision narrows')
+  roll(11,-sign)
+  assert(pilot.unconscious&&!pilot.dead)
+  pilot.step(1/60,{drive:1,boost:true,z:-sign})
+  assert.equal(pilot.thrust,0)
+  roll(10,-sign)
+  assert(!pilot.unconscious&&pilot.stationSpin===sign*spinRate)
+  assert.deepEqual(events,['spinHigh','spinHigh','spinRestored'])
+  roll(.2,0);roll(.5,sign)
+  assert(Math.abs(pilot.stationSpin)<spinRate,'Release before resuming spin control')
+ }
+ start();roll(12,-1,14.55)
+ assert(pilot.ringLost&&!pilot.inRanger&&!pilot.dead)
+ roll(4,0);assert(pilot.dead)
+ start(true);roll(10,-1)
+ assert(pilot.pilotG<.5&&!pilot.unconscious&&pilot.spinRisk)
+ roll(4,-1)
+ assert(!pilot.linked&&pilot.ringLost&&!pilot.dead&&pilot.integrity===100)
+ pilot.go(1);assert(!pilot.auto&&pilot.dockFault==='portbroken')
+ const scene=new Scene(),station=makeStation(scene),ship=new Scene(),draw=breakup(scene)
+ const drawWreck=()=>draw(pilot,ship,station,null,true)
+ drawWreck()
+ const pieces=scene.children.find(o=>o.children.length>=12&&o!==station).children
+ const event=pilot.damage.at(-1),first=pieces[0].position.clone()
+ roll(1,0);drawWreck()
+ const distance=first.distanceTo(pieces[0].position)
+ assert(Math.abs(distance-24.2*Math.abs(event.spin))<1e-6,'Modules drift along their release tangent')
+ roll(24,0);drawWreck()
+ assert(!pieces.length&&pilot.range>200&&!pilot.dead)
+ start();assert(!pilot.ringLost&&!pilot.spinRisk)
+ console.log('Spin warnings, countersteering, blackout, recovery in both directions, ring breakup and Ranger escape passed.')
+}
 {
  const stl=readFileSync('assets/ship.bin')
  const extent=new Box3(),v=V()
