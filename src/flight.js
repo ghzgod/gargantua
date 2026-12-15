@@ -1,5 +1,5 @@
-import {structureHit,collide,drift,pressureStep,abandon,dockFault,hubVented} from './impacts'
-import {actuate,aimInputs,dockInputs,portMotion} from './controls'
+import {structureHit,collide,drift,pressureStep,adjustSpin,abandon,dockFault,hubVented} from './impacts'
+import {actuate,aimInputs,dockInputs,portMotion,alpha} from './controls'
 import {engineStep} from './power'
 import {spoolLift} from './poweredFlight'
 import {entryInputs,approachPlanet,altitude,frame} from './approach'
@@ -157,7 +157,7 @@ export class Flight{
   this.resetCrewMotion()
   this.ladderMove=null;this.ladderStopped=0;this.boosting=false;this.departure=null;this.freeSpeed=0;this.cameraRate=0;this.fastCamera=false
   this.liftJet=null
-  Object.assign(this,{momentum:null,stationSpin:spinRate,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,solarFrame:null,solarBody:-1,gateZone:false,scope:-1,precision:false,liftAxis:null,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),tanks:{ranger:100,endurance:100},warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
+  Object.assign(this,{momentum:null,stationSpin:spinRate,spinPauseUntil:0,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,solarFrame:null,solarBody:-1,gateZone:false,scope:-1,precision:false,liftAxis:null,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),tanks:{ranger:100,endurance:100},warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
   this.tars=atPost()
   this.chat.reset()
   // Gargantua sits dead ahead in the cockpit windscreen, which is pitched down by the seat camera offset.
@@ -546,12 +546,17 @@ export class Flight{
   this.q.copy(look(this.body[id].clone().sub(this.pos)))
   this.updateEnvironment();if(!orbit)beginLanding(this)
  }
+ advanceClock(dt){
+  this.t+=dt;this.local+=dt;this.far+=dt*this.rate
+  // Keep the same ring phase through time skips as through normal flight.
+  this.spinBias+=dt*(this.stationSpin-spinRate)
+ }
  sleep(seconds=Infinity){
   const a=this.auto
   // Only a stationary, landed ship can skip surface time without flying through terrain.
   if(this.surface?.phase==='landed'&&Number.isFinite(seconds)&&seconds>0&&!this.surface.out&&!this.surface.launchQueued){
    this.rate=this.surface.id===2?millerRate:timeRate(this.pos.length(),this.spin)
-   this.local+=seconds;this.far+=seconds*this.rate;this.t+=seconds
+   this.advanceClock(seconds)
    return
   }
   if(!a?.curve&&!((a?.legs||a?.type==='tour')&&Number.isFinite(seconds)))return
@@ -817,7 +822,7 @@ export class Flight{
     // Blend smoothstep rate toward t³ or 1-(1-t)³ to recover phase without
     // reversing the roll. At 5.6 rpm the ramp has over half a turn of margin.
     const phaseError=Math.atan2(Math.sin(correction),Math.cos(correction))
-    const blend=phaseError<0?t**3*(4-3*t):t*t*(6-8*t+3*t*t)
+    const blend=phaseError*this.stationSpin<0?t**3*(4-3*t):t*t*(6-8*t+3*t*t)
     const roll=spinRamp*this.stationSpin*t**3*(1-.5*t)+phaseError*blend
     endQ.multiply(euler(0,0,t===1?this.roll:roll))
     if(t<1)a.stage='Matching spin'
@@ -932,7 +937,7 @@ export class Flight{
   const want=.45*r,warpNow=T.MathUtils.clamp(want*492.55/vr,1,40000)
   const sim=Math.min(dt*warpNow,500)
   coast(this.pos,this.vel,f,sim)
-  this.t+=sim-dt;this.local+=sim-dt;this.far+=(sim-dt)*this.rate
+  this.advanceClock(sim-dt)
  }
  lock(){
   this.departure=null
@@ -996,10 +1001,10 @@ export class Flight{
  step(dt,c){
   if(this.dead||dt<=0)return
   if(this.eva){
-   this.t+=dt;this.local+=dt;this.far+=dt*this.rate;this.alarm=''
+   this.advanceClock(dt);this.alarm=''
    // Free cam flies on its own; helmet and chase views turn the suit.
    if(this.view===3){this.freeFly(dt,c);c={}}
-   pressureStep(this,dt,U,spinRate);drift(this,dt,c);this.updateEnvironment();return
+   pressureStep(this,dt,U);drift(this,dt,c);this.updateEnvironment();return
   }
   if(!this.auto&&!this.surface&&!this.carrier&&this.range<80&&dt>.017){
    const parts=Math.ceil(dt*60)
@@ -1044,8 +1049,8 @@ export class Flight{
   this.translation.set(0,0,0);this.liftPower=0;this.precision=false
   this.gearTravel+=clamp((+this.gear)-this.gearTravel,-dt*.55,dt*.55)
   if(this.surface)this.rate=this.surface.id===2?millerRate:timeRate(this.pos.length(),this.spin)
-  this.t+=dt;this.local+=dt;this.far+=dt*this.rate;this.alarm=''
-  pressureStep(this,dt,U,spinRate)
+  this.advanceClock(dt);this.alarm=''
+  pressureStep(this,dt,U)
   engineStep(this,dt)
   if(this.surface){surfaceStep(this,dt,c);return}
   this.updateEnvironment()
@@ -1100,6 +1105,16 @@ export class Flight{
    let steer=this.view!==3&&!onFoot&&!this.walk
    if(this.engine!=="ready"){if(drive)this.message("Engines offline · I to start",1);drive=0;brake=false}
    if(!steer){x=y=z=drive=0;brake=false}
+   // The ring coasts at its new rate. Keep its torque out of the
+   // attitude controller, which otherwise cancels roll on key release.
+   if(this.carrier){
+    if(!z)this.spinPauseUntil=0
+    else if(this.t>=this.spinPauseUntil){
+     adjustSpin(this,dt,-clamp(z,-1,1)*alpha(this).z)
+     if(!this.stationSpin)this.spinPauseUntil=this.t+1
+    }
+    z=0
+   }
    if(this.liftAxis&&!this.liftJet)this.liftAxis=null
    if(this.liftAxis&&steer&&!brake&&this.engine==='ready'&&this.fuel>0){
     this.liftPower=this.liftJet.power
