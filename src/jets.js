@@ -61,7 +61,7 @@ export function attitudeJets(parent,ring=false){
    const demand=Math.max(force>.000055?Math.sqrt(force*65):0,Math.sqrt(Math.max(0,trim+axial)*3))
    const pulse=(((t*1.63)%1)<Math.min(1,.24+demand*.58))||demand>=1
    const target=demand>.005&&pulse?Math.min(1,.41+demand*.62):0
-   if(!ring&&!vertical){
+   if(!vertical){
     const dir=V(side,0,aft*(axial>.0001?1.5:.07)).normalize()
     puff.quaternion.setFromUnitVectors(V(0,0,1),dir)
    }

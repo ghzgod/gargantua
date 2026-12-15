@@ -193,6 +193,11 @@ export function updateHud(g,camera,sound){
   put('speedLabel','Camera speed')
   put('speedUnit',km?'km/s':'m/s')
   put('speed',String(+rate.toFixed(rate>=100?0:rate>=10?1:2)))
+ }else if(g.enduranceChase){
+  const speed=g.maneuverSpeed,km=speed>=1000
+  put('speedLabel','Local speed')
+  put('speedUnit',km?'km/s':'m/s')
+  put('speed',(km?speed/1000:speed).toFixed(speed>=100000?0:2))
  }else{
   const relative=relativeSpeed(g)
   // Inside the horizon no observer can hold still, so speed is shown as the light speed reached at the crossing.
@@ -200,7 +205,7 @@ export function updateHud(g,camera,sound){
   put('speedUnit',relative&&!g.fall?'m/s':'km/s')
   put('speed',g.fall?'299,792':relative?(g.docked?0:g.vel.length()*U).toFixed(2):g.auto?.curve&&g.speed<10?g.speed.toFixed(3):Math.round(g.speed).toLocaleString('en-US'))
  }
- put('fuel',g.realisticFuel?Math.ceil(g.carrier||g.dockedChase?g.endFuel:g.fuel):'∞')
+ put('fuel',g.realisticFuel?Math.ceil(g.carrier||g.enduranceChase?g.endFuel:g.fuel):'∞')
  put('fuelUnit',g.realisticFuel?'%':'')
  const {rcs,activity,label,percent}=propulsion(g)
  const drifting=g.auto?.legs&&activity<.0005&&g.vel.length()*U>.02
@@ -214,8 +219,8 @@ export function updateHud(g,camera,sound){
  put('dilation',(g.rate>=100?Math.round(g.rate).toLocaleString('en-US'):g.rate.toFixed(3))+'×')
  put('localHour',localHour(g.rate))
  $('meters').classList.toggle('planetTime',!!(g.entry||g.surface))
- put('status',g.fall?'Signal fading':g.docked?'Docked':g.walk?'Cabin':g.view===3?'Free camera':g.auto?'Autopilot':g.vel.length()>.0001?'In flight':'Stable orbit')
- put('name',g.carrier?'Endurance':g.sol?'Saturn':destinations[g.docked||g.auto?.legs?1:st][0])
+ put('status',g.enduranceChase?'Manual flight':g.fall?'Signal fading':g.docked?'Docked':g.walk?'Cabin':g.view===3?'Free camera':g.auto?'Autopilot':g.vel.length()>.0001?'In flight':'Stable orbit')
+ put('name',g.carrier||g.enduranceChase?'Endurance':g.sol?'Saturn':destinations[g.docked||g.auto?.legs?1:st][0])
  let dist=(g.r-horizon(g.spin))*147.66
  put('class',g.carrier?(g.walk?placeName(g):'Ranger secured · '+Math.abs(g.ringRate*60/(2*Math.PI)).toFixed(2)+' rpm'):g.sol?'Solar system':g.docked?'Endurance station':g.auto?.legs?'Hub approach':st?destinations[st][1]:g.fall?'Inside the event horizon':(dist>1000?(dist/1000).toFixed(2)+'B':Math.max(0,dist).toFixed(1)+'M')+' km to horizon')
  let p=g.body[1].clone().multiplyScalar(U).project(camera)

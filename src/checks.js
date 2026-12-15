@@ -452,7 +452,7 @@ for(const id of [2,3,4]){
  assert(Math.abs(g.entry.velocity.length()+s.sink)<.001)
 }
 console.log('Cloud boundary, attitude, rotated boarding, TARS idle, continuous ascent passed')
-import {engineToggle,exhaust} from './power'
+import {engineToggle,exhaust,propulsion} from './power'
 g.reset();assert.equal(exhaust(g),0)
 t(.4,{drive:1});assert(exhaust(g)>.3)
 engineToggle(g);t(1);assert(g.engine==='stop'&&g.spool>0)
@@ -744,6 +744,45 @@ import {attitudeJets} from './jets'
 }
 {
  const tail=new Scene(),move=aftHatch(tail),station=makeStation(new Scene())
+ // Directly from automatic capture, stay seated in the Ranger and fly
+ // in Chase. Check what the rendered materials receive as well as motion.
+ const h=new Flight()
+ h.go(1);h.sleep(5000)
+ const fly=(frames,cmd={})=>{
+  for(let i=0;i<frames;i++){
+   h.step(1/60,{...idle,...cmd})
+   station.userData.actuate(h)
+  }
+ }
+ fly(125)
+ assert(h.docked&&h.rangerSeated&&!h.auto)
+ const plume=station.getObjectByName('Endurance exhaust')
+ const jetsLit=()=>station.children.some(o=>o.name==='Endurance RCS'&&o.visible&&o.material.uniforms.strength.value>.04)
+ assert(!plume.visible&&!jetsLit()&&h.maneuverSpeed===0)
+ h.viewAs(2)
+ assert(h.enduranceChase&&h.rangerSeated)
+ const center=h.body[1].clone()
+ fly(1,{drive:1})
+ assert(h.carrier&&h.rangerSeated&&h.maneuverSpeed>0&&plume.visible&&exhaust(h)===0)
+ fly(59,{drive:1})
+ assert(h.maneuverSpeed>5&&h.body[1].distanceTo(center)*metresPerM>2&&propulsion(h).activity>.9)
+ assert(station.children.filter(o=>o.isSprite&&o.visible&&o.material.opacity>.9).length===12)
+ const length=plume.scale.z
+ fly(12,{drive:1,boost:true,x:1})
+ assert(jetsLit()&&plume.scale.z>length&&h.omega.x>0)
+ const speed=h.maneuverSpeed
+ fly(1)
+ assert(!plume.visible&&h.thrust===0&&Math.abs(h.maneuverSpeed-speed)<.1)
+ fly(90)
+ assert(!jetsLit())
+ const beforeReverse=h.maneuverSpeed
+ fly(10,{drive:-1})
+ assert(!plume.visible&&jetsLit()&&h.maneuverSpeed<beforeReverse)
+ fly(60,{brake:true})
+ assert(h.maneuverSpeed===0&&h.rangerSeated)
+ h.viewAs(3);fly(4,{drive:1})
+ assert(!h.enduranceChase&&!plume.visible&&h.maneuverSpeed===0)
+ console.log('Auto-dock to Chase from the Ranger seat, Endurance thrust, boost, RCS, coast, reverse and braking passed.')
  const socket=station.getObjectByName('Endurance receiver')
  const hit=(x,y=0)=>new Raycaster(V(x,y,transom+2),V(0,0,-1)).intersectObject(tail,true).find(h=>h.object.parent.visible)
  move(0,.48,0);tail.updateMatrixWorld(true)
