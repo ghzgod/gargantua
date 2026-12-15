@@ -76,7 +76,10 @@ assert(g.ladderDirection===1&&!g.ladderMove)
 g.useLadder()
 for(let n=0;n<300&&g.ladderMove;n++)t(.05,{drive:1,boost:true})
 assert(g.zone==='ring'&&g.deck===0&&g.pitch===0&&g.ladderDirection===-1)
+assert(atPilotSeat(g))
 g.seatChange(true);t(1.4);assert(g.carrier&&!g.walk&&!g.inRanger)
+const helmHeight=toPlan(g.walkPos).h
+assert(helmHeight>1.1&&helmHeight<eyeHeight,'Command seat eye height above deck: '+helmHeight)
 let p=g.pos.clone()
 t(3,{drive:1});assert(g.pos.distanceTo(p)>1e-11)
 g.viewAs(2);g.go(3);g.sleep();t(.3);assert(g.carrier&&g.arrival===3)
@@ -207,7 +210,7 @@ globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(
 const events=[]
 g.say=id=>events.push(id)
 g.viewAs(1)
-const drawDeck=deck(new Scene(),{array(){}})
+const deckScene=new Scene(),drawDeck=deck(deckScene,{array(){}})
 drawDeck(g)
 assert(g.deckMove)
 g.seatChange(false);t(1.4);t(6.5,{drive:1});assert(!g.inRanger)
@@ -328,6 +331,45 @@ for(let j=0;j<12;j++){
  crew.useLadder();advance(30,{brake:true})
  assert(crew.ladderMove&&crew.crewRise===0,'Grabbing the ladder cancels free movement')
  console.log('Endurance sprint jumps, floating, drift, gravity recovery and ladder grabs passed.')
+}
+{
+ const h=new Flight()
+ h.lock();h.board();h.teleport(0)
+ h.walkPos.z=1.8
+ assert(atPilotSeat(h))
+ for(const sit of [true,false,true]){
+  drawDeck(h)
+  deckScene.updateMatrixWorld(true)
+  // Trace the eye path in the deck's starting frame, excluding station spin.
+  const deckEye=()=>h.walkPos.clone().applyMatrix4(deckScene.children[0].matrixWorld)
+  let last=deckEye()
+  h.seatChange(sit)
+  for(let i=0;i<84;i++){
+   h.step(1/60,idle)
+   const height=toPlan(h.walkPos).h
+   assert(height>1.1&&height<1.9,'Stay inside Command throughout the seat transition')
+   if(i%6===5){
+    const eye=deckEye(),delta=eye.clone().sub(last)
+    if(delta.lengthSq()>1e-10){
+     const ray=new Raycaster(last,delta.clone().normalize(),0,delta.length())
+     assert(!ray.intersectObject(deckScene,true).some(r=>r.object.visible),'Eye clears the headrest')
+    }
+    last=eye
+   }
+  }
+  assert.equal(h.walk,!sit)
+  if(!sit){assert(atPilotSeat(h));continue}
+  drawDeck(h)
+  deckScene.updateMatrixWorld(true)
+  const eye=h.walkPos.clone().applyQuaternion(h.stationQ).addScaledVector(h.body[1],U)
+  const fwd=V(0,0,-1).applyQuaternion(euler(-cockpitPitch,0,0)).applyQuaternion(frameAt(h.walkPos,h.zone)).applyQuaternion(h.stationQ)
+  const firstHit=dir=>new Raycaster(eye,dir).intersectObject(deckScene,true).find(r=>r.object.visible)
+  const cushion=firstHit(V(1,0,0).applyQuaternion(h.stationQ))
+  assert(cushion&&cushion.distance>.55&&cushion.distance<.95,'Eye over pilot cushion')
+  const hit=firstHit(fwd)
+  assert(hit?.object.material.transparent&&hit.distance>2.8&&hit.distance<3.1,'The first surface ahead is the Command window')
+ }
+ console.log('Command pilot seat, forward visibility, standing and sitting again passed.')
 }
 for(let n=0;n<3;n++){g.helm();g.teleport(0);g.helm();g.ranger();g.board()}
 assert(!events.includes('helm')&&!events.includes('boardback')&&events.filter(k=>k==='board').length===0)
@@ -823,6 +865,18 @@ import {burnCost} from './transfers'
  stored.set(old,'invalid')
  const again=new Flight();logbook(again)
  assert(again.walkPos.equals(cabin.walkPos)&&again.deck===6)
+ aboard.helm();aboard.yaw=.28
+ aboard.walkPos.set(25.563,0,-.163)
+ record(true)
+ const seated=new Flight(),saveSeat=logbook(seated)
+ assert(seated.carrier&&!seated.walk&&seated.yaw===.28&&Math.abs(toPlan(seated.walkPos).h-helmHeight)<1e-6)
+ seated.seatChange(false);seated.seatMove.chair.copy(aboard.walkPos)
+ seated.walkPos.copy(aboard.walkPos)
+ saveSeat(true)
+ const rising=new Flight();logbook(rising)
+ assert(rising.seatMove&&rising.walkPos.equals(rising.seatMove.chair)&&toPlan(rising.walkPos).h>1.1)
+ for(let i=0;i<84;i++)rising.step(1/60,idle)
+ assert(rising.walk&&atPilotSeat(rising))
  aboard.practice(4)
  for(let i=0;i<31*60;i++)aboard.step(1/60,idle)
  surfaceAct(aboard,'exit')

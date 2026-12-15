@@ -9,8 +9,8 @@ import {beginLanding,surfaceStep} from './landing'
 import {passageFrame,solarPlan} from './solar'
 import {coast,velocity,orbitalFrame} from './orbit'
 import {metresPerM,thrustPerMs2,energyOf} from './geodesic'
-import {rangerEye,commandEye,transom} from './airframe'
-import {rooms,roomAt,toPlan,toStation,walkHub,pitch,eyeHeight,spokeZ,spokeEnd,hub,hubEye,hubFloor,landing,floorR,roomScale,gravity} from './layout'
+import {rangerEye,transom} from './airframe'
+import {rooms,roomAt,toPlan,toStation,walkHub,pitch,eyeHeight,spokeZ,spokeEnd,hub,hubEye,hubFloor,landing,floorR,roomScale,gravity,commandEye} from './layout'
 import {chatter} from './chatter'
 import {atPost,shipCrew} from './companion'
 import * as T from 'three'
@@ -240,7 +240,7 @@ export class Flight{
   this.resetCrewMotion()
   this.ladderMove=null;this.ladderStopped=0
   this.inRanger=false;this.aboardWalk=this.walk=false;this.view=1;this.pitch=this.yaw=0
-  this.zone='ring';this.walkPos.set(...commandEye)
+  this.zone='ring';this.deck=0;this.walkPos.copy(commandEye)
  }
  ranger(){
   if(!this.carrier||this.fall)return
@@ -348,7 +348,7 @@ export class Flight{
   const r=this.inRanger
   if(!sit)this.view=1
   this.walk=this.aboardWalk=true
-  const chair=r?V(...rangerEye):V(...commandEye)
+  const chair=r?V(...rangerEye):commandEye.clone()
   const aisle=r?V(...rangerAisle):V(floorR-eyeHeight,0,.91)
   if(!r)this.zone='ring'
   this.seatMove={sit,time:0,chair,aisle:sit?this.walkPos.clone():aisle,yaw:sit?Math.atan2(Math.sin(this.yaw),Math.cos(this.yaw)):Math.PI,pitch:sit?this.pitch:-.079,start:sit?0:this.yaw,tilt:sit?0:this.pitch}
@@ -363,6 +363,9 @@ export class Flight{
   if(!this.inRanger){
    // Command sits at the top of the ring: +Y runs along the floor, -X is up.
    const around=m.aisle.y<0?-1:1
+   // Clear the headrest sideways before moving aft, even from the far
+   // edge of the seat prompt by the ladder.
+   if(m.aisle.z>m.chair.z)this.walkPos.z=T.MathUtils.lerp(m.chair.z,m.aisle.z,T.MathUtils.smootherstep(t,.12,1))
    this.walkPos.y+=around*.469*roomScale*Math.sin(Math.PI*t)
    this.walkPos.x-=.205*Math.sin(Math.PI*t)
   }
