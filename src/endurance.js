@@ -2,7 +2,7 @@ import * as T from 'three'
 import {receiver} from './rendezvous'
 import {deckCollisions} from './collision'
 import {chair,knobs,breakers,dial,moveParts} from './panels'
-import {rooms,floorR,roomScale,pitch,spokeZ,spokeRadius,hub,hubFloor,opening,bend,bendAngle,pieceFrame,windowRooms,windows,hull} from './layout'
+import {rooms,commandSeat,floorR,roomScale,pitch,spokeZ,spokeRadius,hub,hubFloor,opening,bend,bendAngle,pieceFrame,windowRooms,windows,hull} from './layout'
 import {group,batch,dark,metal,white,black,amber} from './model'
 import {cutMaterials} from './hullfit'
 import {fractureReach} from './impacts'
@@ -81,7 +81,7 @@ function module(plan,i,av,solids){
   sign(grp,'Spoke   ↑   Hub',-1.25,2.3,3.38,1.8,.3,'#ffcb89',Math.PI)
   box(dark,0,.476,-2.61,4.59,.898,.84,-.12,0,0,.085)
   box(black,0,.911,-2.66,4.57,.14,.98,0,0,0,.044)
-  chair(rack,0,.105,-.18)
+  chair(rack,...commandSeat)
   for(let s of [-1,1]){
    chair(rack,s*1.48,.105,-.417)
    box(dark,s*.79,1.428,-1.68,.321,1.99,.445,0,0,0,.042)

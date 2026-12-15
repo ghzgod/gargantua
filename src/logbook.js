@@ -1,6 +1,7 @@
 import {Quaternion,Vector2,Vector4,Euler,CatmullRomCurve3} from 'three'
 import {V} from './render'
 import {U} from './flight'
+import {commandEye} from './layout'
 import {contactRange,rangerFace,receiver} from './rendezvous'
 // An active course is persisted. Rebuild the arc from the departure
 // point and integrate the unsimulated time. The same clock applies during docking.
@@ -107,6 +108,16 @@ export function logbook(g,prefs={}){
    if(!f.pos?.isVector3||!f.q?.isQuaternion||!Number.isFinite(f.t)||!f.vel?.isVector3)throw Error('Invalid flight')
    for(const [k,val] of Object.entries(f))if(!(k in Object.getPrototypeOf(g))&&k!=='say'&&k!=='chat')g[k]=val
    restoreTanks(g,f)
+   // Older saves placed the Command chair below the ring floor.
+   // Preserve the flight, look direction and progress of a seat change.
+   if(g.linked&&!g.inRanger&&!g.eva){
+    if(g.seatMove){
+     g.seatMove.chair.copy(commandEye)
+     g.moveSeat(0)
+    }else if(!g.aboardWalk){
+     g.walkPos.copy(commandEye);g.deck=0;g.zone='ring'
+    }
+   }
    g.freeSpeed=0;g.fastCamera=false
    if(g.docked||g.seal){g.thrust=g.liftPower=0;g.translation.set(0,0,0)}
    if(g.surface?.entry)g.surface.local=g.surface.entry
