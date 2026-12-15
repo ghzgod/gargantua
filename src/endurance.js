@@ -49,6 +49,8 @@ function module(plan,i,av,solids){
     const hab=rooms[i].includes('Habitat')
     box(hab?0x24474f:soft,...pt(3.69,1.53),1.01,3.19,.15,0,-a)
     for(let b=0;b<3;b++)box(hab?((k+b)%4===0?0xe4e2d8:0x2f5f6a):(k+b)%4===0?bone:light,...pt(3.56,.54+b*.98),.893,.878,.122,0,-a,0,.041)
+    // Fit one padded wall facet beside the ladder, facing into Command.
+    if(i===0&&k===14)sign(grp,'Spoke ↑ Hub',...pt(3.45,2.44),.79,.19,'#ffcb89',-a)
     for(let b=0;b<2;b++)box(gray,...pt(3.489,.78+b*.98),.21,.073,.043,0,-a)
    }else{
     box(dark,...pt(3.56,.38),1.04,.76,.27,0,-a)
@@ -74,9 +76,13 @@ function module(plan,i,av,solids){
   for(const s of [-1,1])box(gray,s*(hw+.03),(y0+y1)/2,-(z0+face)/2,.06,y1-y0,face-z0)
  }
  for(let s of [-1,1])sign(grp,tag((i+s+12)%12)+' / '+rooms[(i+s+12)%12],s*3.2,2.73,0,2.25,.285,'#94ebd3',-s*Math.PI/2)
+ // Suspend the room name above the lockers and ahead of the drive drums.
+ const labelZ=kind.includes('Main')?-1.49:i===0?-3.07:-2.77
+ box(dark,0,2.71,labelZ-.044,2.44,.32,.068)
+ for(const s of [-1,1])box(metal,s*.81,2.95,labelZ-.044,.06,.2,.05)
+ sign(grp,i===0?'Endurance   /   01':tag(i)+'  /  '+kind,0,2.71,labelZ,2.13,.275,
+  i===0?'#9edfdc':i===6?'#97e6ff':'#ffce87')
  if(i===0){
-  sign(grp,'Endurance   /   01',0,2.71,-3.27,2.15,.275)
-  sign(grp,'Spoke   ↑   Hub',-1.25,2.3,3.38,1.8,.3,'#ffcb89',Math.PI)
   box(dark,0,.476,-2.61,4.59,.898,.84,-.12,0,0,.085)
   box(black,0,.911,-2.66,4.57,.14,.98,0,0,0,.044)
   chair(rack,...commandSeat)
@@ -111,7 +117,6 @@ function module(plan,i,av,solids){
    emits(k%4?cyan:glow,x,1.092,-1.707,.039,.011,.01)
   }
   }else{
-  sign(grp,tag(i)+'  /  '+kind,0,2.54,-2.95,2.35,.35,i===6?'#97e6ff':'#ffce87')
   for(let s of [-1,1]){
    if(kind.includes('Main')){
     cyl(metal,s*1.59,1.37,-2.4,.74,2.68,0)

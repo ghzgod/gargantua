@@ -231,6 +231,25 @@ assert(g.deck===12&&g.ladderDirection===1&&!g.ladderMove)
 drawDeck(g)
 deckScene.updateMatrixWorld(true)
 {
+ // Check the face and both edges of each label against its own room.
+ // A sign can be fully textured and still disappear behind a curved wall.
+ let signs=0
+ deckScene.traverse(o=>{
+  if(!o.userData.sign)return
+  signs++
+  const {width,height}=o.geometry.parameters
+  const normal=o.getWorldDirection(V())
+  for(const x of [-.49,-.25,0,.25,.49])for(const y of [-.48,0,.48]){
+   const face=o.localToWorld(V(x*width,y*height,0))
+   const ray=new Raycaster(face.addScaledVector(normal,.65),normal.clone().negate(),0,.651)
+   const first=ray.intersectObject(o.parent,true).find(hit=>hit.object.visible)
+   assert(first?.object===o,'Obscured sign '+signs+' at '+x+', '+y)
+  }
+ })
+ assert.equal(signs,40)
+ console.log('Endurance wall, door and hub sign clearances passed for',signs,'signs.')
+}
+{
  // Ray tests alone miss holes made by the fragment shader. Check the
  // material attached to the actual rail, rung and ceiling triangles.
  const shaft=drawDeck.guide.parent
