@@ -21,6 +21,10 @@ export const gravity=(radius,rate)=>radius*rate*rate
 export const placeName=g=>g.deck===13?'Spoke · '+(gravity(g.walkPos.x,g.ringRate)/9.80665).toFixed(2)+' g':rooms[g.deck]||'Ring corridor'
 // Plan coordinates unroll the ring: u along the floor (arc length), h above the floor, w axial.
 export function toStation(u,h,w,out=V()){const a=u/floorR,r=floorR-h;return out.set(r*Math.cos(a),r*Math.sin(a),w)}
+// The chair is built in module coordinates. Eye level sits just forward
+// of the headrest, toward the ring axis from the floor.
+export const commandSeat=[0,.105,-.18]
+export const commandEye=toStation(commandSeat[0]*roomScale,(commandSeat[1]+1.425)*roomScale,(commandSeat[2]-.04)*roomScale)
 export function toPlan(p){
  let a=Math.atan2(p.y,p.x)
  if(a<-Math.PI/12)a+=2*Math.PI

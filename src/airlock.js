@@ -3,6 +3,7 @@ import {atPost,crewRoute,order} from './companion'
 import {gravity} from './gravity'
 import {MathUtils} from 'three'
 import {deckY,transom,rangerEye} from './airframe'
+import {commandEye} from './layout'
 export {deckY}
 export const sill=transom, tip=11.74
 export function onHull(s,x,z){
@@ -34,7 +35,7 @@ export function atPilotSeat(g){
  }
  if(g.view!==1)return false
  const {x,z}=g.walkPos
- if(!g.inRanger)return g.zone==='ring'&&g.deck===0&&Math.hypot(g.walkPos.y,z+.16)<2.05
+ if(!g.inRanger)return g.zone==='ring'&&g.deck===0&&Math.hypot(g.walkPos.y-commandEye.y,z-commandEye.z)<2.05
  return z<=2.45&&Math.abs(x)<.68
 }
 export function boarding(g){
