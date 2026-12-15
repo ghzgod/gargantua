@@ -94,7 +94,7 @@ export function setup(){
  <footer>
  ${btn('tars','<span class="vox">'+icon('wave',23)+'</span><span>TARS</span><i></i>'+key('E'),'Talk to TARS (E)','tars')}
  <div id="flightKeys" class="legend">${keys('W S','Thrust')+keys('A D','Roll')+keys('← ↑ ↓ →','Steer')+keys('Shift','Boost')+keys('Space','Brake')}</div>
- <div id="cameraKeys" class="legend" hidden>${keys('W A S D','Move')+keys('Shift','Speed')+keys('Drag','Look')}</div>
+ <div id="cameraKeys" class="legend" hidden>${keys('W A S D','Move')+keys('Space','Up')+keys('Shift','Speed')+keys('Drag','Look')}</div>
  <div class="buildStamp">v${build.version} · Updated <time datetime="${new Date(build.time).toISOString()}">${buildDate}</time></div>
  <button id="gameUpdate" hidden type="button" title="Update and resume from this position"></button>
  ${btn('map',icon('orbit',21)+'<span class="fullMap">System map</span><span class="smallMap">Map</span>'+key('G'),'Open system map (G)','map')}
