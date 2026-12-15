@@ -201,7 +201,8 @@ g.reset();g.go(1);const dockTime=g.auto.duration
 }
 console.log('Real-time rendezvous, final closing speed and capture passed in',Math.round(dockTime),'seconds.')
 import {deck} from './endurance'
-import {pitch as bay,toPlan,toStation,eyeHeight,hub,hubFloor,landing,windowRooms,frameAt,glazing,windows,floorR,spokeZ} from './layout'
+import {pitch as bay,toPlan,toStation,eyeHeight,hub,hubFloor,landing,windowRooms,frameAt,glazing,windows,floorR,spokeZ,commandEye} from './layout'
+import {linkedActions} from './hud'
 import {Scene,PerspectiveCamera} from 'three'
 import {followEndurance,followRelease} from './chase'
 // Exercise the actual pre-batch wall, furniture and tunnel geometry in Node.
@@ -1158,6 +1159,35 @@ import {burnCost} from './transfers'
  console.log('Saved throttle, rendezvous reload, older schedule migration and departure passed.')
 }
 
+{
+ const h=new Flight()
+ const actions=()=>Array.from(linkedActions(h).matchAll(/data-do="([^"]+)"/g),m=>m[1])
+ const ranger=['toHelm','undock']
+ assert.deepEqual(actions(),[])
+ h.helm();assert(h.inRanger&&!h.linked)
+ h.lock()
+ for(const view of [1,2,3,7]){
+  h.viewAs(view)
+  assert.deepEqual(actions(),ranger)
+ }
+ h.helm()
+ assert(h.carrier&&!h.inRanger&&!h.walk&&!h.aboardWalk&&h.view===1&&h.walkPos.equals(commandEye))
+ assert.deepEqual(actions(),['toRanger'])
+ h.teleportToRanger()
+ assert(h.walk&&h.inRanger)
+ assert.deepEqual(actions(),ranger)
+ h.seatChange(true);assert(h.seatMove)
+ h.helm()
+ assert(!h.seatMove&&!h.walk&&h.walkPos.equals(commandEye))
+ h.teleportToRanger();h.go(2)
+ const course=h.auto
+ assert(course&&h.inRanger&&h.carrier)
+ assert.deepEqual(actions(),ranger)
+ h.helm()
+ assert(h.auto===course&&h.view===1&&!h.inRanger)
+ assert.deepEqual(actions(),['toRanger'])
+ console.log('Docked Ranger to Endurance pilot seat, return, camera modes and course retention passed.')
+}
 {
  const messages=[],h=new Flight(id=>messages.push(id))
  const advance=(ticks,drive=0)=>{for(let i=0;i<ticks;i++)h.step(1/60,{...idle,drive})}

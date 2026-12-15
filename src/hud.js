@@ -22,6 +22,11 @@ export const $=s=>document.getElementById(s)
 export const rangerLabel=g=>g.inRanger?'Undock Ranger':'Teleport to Ranger'
 export const key=k=>'<kbd>'+k+'</kbd>'
 export const btn=(act,body,title='',klass='')=>`<button class="${klass}" data-do="${act}"${title?` title="${title}" aria-label="${title}"`:''}>${body}</button>`
+export function linkedActions(g){
+ if(!g.linked||g.fall||g.dead||g.eva)return ''
+ const helm=g.inRanger?btn('toHelm','<span>Teleport to<br>Endurance pilot seat</span>'+key('O'),'Teleport to Endurance pilot seat','rangerAction'):''
+ return helm+btn(g.inRanger?'undock':'toRanger',rangerLabel(g)+' '+key('U'),rangerLabel(g),'rangerAction')
+}
 const tool=(a,i,t)=>btn(a,icon(i,20),t,'tool')
 const label=(i,txt)=>icon(i,15)+'<span>'+txt+'</span>'
 const keys=(k,t)=>'<span>'+k.split(' ').map(key).join('')+'<em>'+t+'</em></span>'
@@ -506,8 +511,7 @@ export function updateHud(g,camera,sound){
    a+='<button data-do="ladder" aria-keyshortcuts="L">'+action+' '+key('L')+'</button>'
   }
  }
- if(g.linked&&!g.fall&&!g.dead&&!g.eva)
-  a+=btn(g.inRanger?'undock':'toRanger',rangerLabel(g)+' '+key('U'),rangerLabel(g),'rangerAction')
+ a+=linkedActions(g)
  document.body.classList.toggle('walking',g.walk)
  if(a!==old){
   // Live telemetry can change between pointerdown and click. Keep the

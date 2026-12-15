@@ -120,6 +120,8 @@ If you see a key in the instructions, tap the corresponding action on screen.
 | Ctrl + drag in chase view | Orbit the ship. Release to ease back behind it |
 | V or double-click | Recenter the seated view |
 | F | Stand up or take the pilot seat |
+| O | Teleport from the docked Ranger to the Endurance pilot seat |
+| U | Teleport to the Ranger from Endurance, or undock from the Ranger pilot seat |
 | WASD, drag, Shift | Walk, look around and run |
 | WASD in free cam | Move at 100 m/s initially. Hold Space to rise along the camera’s up axis. Tap Shift to cycle travel speeds or hold it for a temporary boost |
 | G, E | System map, TARS |
