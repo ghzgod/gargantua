@@ -500,11 +500,39 @@ export function makeLander(parent){
  finish()
  return craft
 }
+// One draw call for all twelve bells. Each plume starts at the lip and
+// expands into a faint blue exhaust that fades along the thrust axis.
+function stationExhaust(station,drives){
+ const jet=new T.CylinderGeometry(1.42,.77,1,24,12,true).translate(0,.5,0).rotateX(-Math.PI/2)
+ const colors=[],vertices=jet.attributes.position
+ for(let i=0;i<vertices.count;i++){
+  const u=-vertices.getZ(i)
+  colors.push(.12+.68*(1-u)**5,.48+.47*(1-u)**3,1,(1-u)**2)
+ }
+ jet.setAttribute('color',new T.Float32BufferAttribute(colors,4))
+ const geometry=mergeGeometries(drives.map(({position:p})=>jet.clone().translate(p.x,p.y,0)))
+ const exhaust=new T.Mesh(geometry,new T.MeshBasicMaterial({vertexColors:true,transparent:true,
+  side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false}))
+ exhaust.name='Endurance exhaust'
+ exhaust.position.z=drives[0].position.z
+ station.add(exhaust)
+ return (thrust,boost)=>{
+  const power=Math.sqrt(Math.max(0,thrust))
+  exhaust.visible=power>.01
+  exhaust.scale.z=power*(boost?15:9)
+  exhaust.material.opacity=power*(boost?.78:.6)
+  for(const light of drives){
+   light.visible=exhaust.visible
+   light.material.opacity=power
+   light.scale.setScalar(3.22+power*(boost?3.5:2))
+  }
+ }
+}
 export function makeStation(scene){
  const portOpen={value:0}
  let station=group(scene),{box,cyl,tor,rod,add,finish}=batch(station)
  // Twelve distinct pressure modules, one radial access spine and four main drives.
- const drives=[],jets=attitudeJets(station,true)
+ const drives=[]
  let dim=0x32353a,pale=0xd6d2c7,gray=0x858587
  for(let i=0;i<12;i++){
   let a=i*Math.PI/6,co=Math.cos(a),si=Math.sin(a)
@@ -673,6 +701,11 @@ export function makeStation(scene){
   b.finish();hooks.push(arm)
  }
  face.finish()
+ finish()
+ // Attach animated jets after cutting the hull. The cut pass clones
+ // materials, which would disconnect the live RCS shader uniforms.
+ cutMaterials(station,{frame:station,uniforms:{portOpen},declare:'uniform float portOpen;',key:'ring',test:ringCut})
+ const drive=stationExhaust(station,drives),jets=attitudeJets(station,true),reverse=V()
  station.userData.actuate=g=>{
   portOpen.value=g.openPort>.01?1:0
   const sec=g.docked||g.carrier?12:g.seal
@@ -682,13 +715,11 @@ export function makeStation(scene){
    arm.position.x=.21*(1-t)
    arm.position.z=-draw*T.MathUtils.smoothstep(sec,3.4,6.6)
   }
-  for(const light of drives)light.material.opacity=g.carrier?Math.abs(g.thrust)*.99:0
-  jets(g.t,g.carrier&&!g.fall?g.omega:null,null,g.roll)
+  const active=g.carrier&&!g.fall,thrust=active?g.thrust:0
+  drive(thrust,g.boosting||g.auto?.boost)
+  reverse.z=Math.min(0,thrust)
+  jets(g.t,active?g.omega:null,reverse,g.roll,true)
  }
- finish()
- // One station: wherever the walkable interior is, the hull is cut away, so the rooms, the spoke shaft
- // and the hub are the inside of the hull plates seen from outside, and the windows look both ways.
- cutMaterials(station,{frame:station,uniforms:{portOpen},declare:'uniform float portOpen;',key:'ring',test:ringCut})
  return station
 }
 

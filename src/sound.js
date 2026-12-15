@@ -327,7 +327,8 @@ export function audio(){
   }
   latch=sec
   master.gain.setTargetAtTime(s.muted?0:s.volume,t,.04)
-  motor.gain.setTargetAtTime((g.view===1||g.surface)?g.spool*.011+Math.max(Math.abs(g.thrust),g.liftPower)*.64:0,t,.15)
+  const power=Math.max(Math.abs(g.thrust),g.liftPower)
+  motor.gain.setTargetAtTime(g.enduranceChase?power*.38:(g.view===1||g.surface)?g.spool*.011+power*.64:0,t,.15)
 
   score.gain.setTargetAtTime((g.surface?.impact?0:g.surface?.32:1)*s.music*(s.caption?.45:1),t,.19)
   pan.pan.setTargetAtTime(clamp(panX,-1,1)*.68,t,.06)

@@ -188,8 +188,10 @@ Reloading restores your position and viewing direction aboard ship.
 
 The Ranger is attached ahead of the hub, with its aft hatch facing the ring.
 The ring and Ranger exhausts point in the same direction. Press 2 for
-Chase. While docked, Chase follows Endurance from behind and seated
-flight controls steer Endurance. On release, Chase faces the Ranger
+Chase. After the hard seal, stay in the Ranger seat and use W or S to
+fly Endurance. Hold Shift with W for boost. The local speed readout
+shows motion relative to your orbit. Arrows or dragging steer the ring.
+On release, Chase faces the Ranger
 head-on. The Ranger keeps the ring's spin for three seconds, then its
 thrusters ease it level. Manual steering overrides the leveling maneuver.
 Apply forward thrust with W. After 70 meters of separation, Chase begins
