@@ -239,10 +239,11 @@ export class Flight{
   this.zone='ring';toStation(i*pitch,eyeHeight,i===0?spokeZ:0,this.walkPos)
  }
  helm(){
-  if(!this.carrier||this.fall)return
+  if(!this.linked||this.fall||this.dead||this.eva||this.incapacitated)return
+  if(this.docked)this.board()
   this.resetCrewMotion()
-  this.ladderMove=null;this.ladderStopped=0
-  this.inRanger=false;this.aboardWalk=this.walk=false;this.view=1;this.pitch=this.yaw=0
+  this.seatMove=this.ladderMove=null;this.ladderStopped=0;this.scope=-1
+  this.inRanger=false;this.aboardWalk=this.walk=false;this.viewAs(1)
   this.zone='ring';this.deck=0;this.walkPos.copy(commandEye)
  }
  ranger(){
@@ -450,7 +451,7 @@ export class Flight{
    this.seatMove=null
    if(m.sit){
     if(this.inRanger)this.resumeSeat()
-    else{if(this.docked)this.board();this.helm()}
+    else this.helm()
    }
   }
  }
