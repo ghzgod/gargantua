@@ -91,7 +91,7 @@ function main(){
  const locked=()=>g.assisting&&!g.aboardWalk&&!g.walk&&(g.view!==3||g.surface||g.entry)
  let throttle=false,boosted=false
  options.clearDrive=()=>{throttle=false;boosted=false}
- const manualDrive=()=>!g.assisting&&!g.freeCamera&&!g.walk&&!g.aboardWalk&&!g.eva&&(!g.docked||g.dockedChase)&&!g.seal&&!g.fall&&!g.surface?.out&&g.scope<0&&g.engine==='ready'
+ const manualDrive=()=>!g.assisting&&!g.freeCamera&&!g.walk&&!g.aboardWalk&&!g.eva&&(!g.docked||g.enduranceChase)&&!g.seal&&!g.fall&&!g.surface?.out&&g.scope<0&&g.engine==='ready'
  function toggleDrive(code){
   if(!manualDrive())return false
   if(code==='KeyW'&&options.throttleToggle){

@@ -305,7 +305,10 @@ export class Flight{
  get ringRate(){return this.stationSpin-(this.carrier?this.omega.z:0)}
  get weightless(){return Math.abs(this.ringRate)<1e-5}
  get rangerSeated(){return this.inRanger&&!this.aboardWalk&&!this.walk&&!this.seatMove}
- get dockedChase(){return this.docked&&this.view===2&&!this.aboardWalk}
+ get enduranceChase(){return this.linked&&this.view===2&&!this.aboardWalk&&!this.assisting&&!this.fall}
+ // Velocity in the local orbital frame. The Solar System and the gate
+ // already use the close-range scale instead of gravitational radii.
+ get maneuverSpeed(){return this.docked?0:this.vel.length()*(this.sol||this.gateZone?U:metresPerM)}
  teleportToRanger(){
   if(!this.linked||this.inRanger||this.fall||this.dead||this.eva)return
   this.resetCrewMotion()
@@ -1085,7 +1088,7 @@ export class Flight{
    if(req.released>.45)req.prompt=true
   }
   // In Chase the first flight input transfers control to the connected stack.
-  if(this.dockedChase&&(drive||x||y||z||brake))this.board()
+  if(this.docked&&this.enduranceChase&&(drive||x||y||z||brake))this.board()
   if(this.docked){
    this.q.copy(this.stationQ).multiply(aft)
    this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U)
@@ -1148,7 +1151,9 @@ export class Flight{
     const accel=this.thrust*flightPower(boost)*thrustPerMs2
     if(this.r>isco(this.spin))this.vel.clampLength(0,.0019)
     if(this.vel.lengthSq()>0||this.r<isco(this.spin)||accel)coast(this.pos,this.vel,this.frame,dt,accel?{accel,dir:forward}:null)
-    if(brake&&this.vel.length()<1e-12)this.vel.set(0,0,0)
+    // Finish matching the local orbit even when gravity adds a small
+    // drift each frame as the brakes taper off.
+    if(brake&&this.vel.length()<(this.carrier?.5/metresPerM:1e-12))this.vel.set(0,0,0)
     if(!this.carrier&&!this.stationSol&&!this.liftAxis&&this.range>=4000&&this.pos.distanceTo(this.body[1])*U<4000)
      this.vel.multiplyScalar(metresPerM/U)
    }

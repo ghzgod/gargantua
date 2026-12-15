@@ -97,7 +97,7 @@ export function touchDeck(g,tapLift,toggleGear){
  }
  function sync(){
   if(!enabled.matches)return
-  const next=g.walk?'foot':g.view===3&&!g.surface&&!g.entry?'camera':g.aboardWalk||g.docked&&!g.dockedChase||g.seal?'linked':g.surface||g.entry||g.liftAxis?'air':!g.linked&&g.sol===g.stationSol&&g.range<4000?'dock':'space'
+  const next=g.walk?'foot':g.view===3&&!g.surface&&!g.entry?'camera':g.aboardWalk||g.docked&&!g.enduranceChase||g.seal?'linked':g.surface||g.entry||g.liftAxis?'air':!g.linked&&g.sol===g.stationSol&&g.range<4000?'dock':'space'
   const trim=root.children[1],power=root.children[2]
   if(mode!==next){
    // The stick, roll, main and reverse controls keep pointer capture across
