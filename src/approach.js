@@ -39,14 +39,16 @@ function advise(g,entry,id,alignment,target){
  const desired=90-noseTarget(id,entry.alt)*180/Math.PI
  const min=Math.max(16,target*.52),max=target*1.012
  const rate=entry.sink
- const warning=rate>max?'hotentry':rate<min?'lowentry':pitch>desired+10?'steep':pitch<desired-10?'shallow':''
- entry.band={pitch,desired,min,max,rate,warning}
+ const angle=pitch>desired+10?'steep':pitch<desired-10?'shallow':''
+ const warning=rate>max?'hotentry':rate<min?'lowentry':angle
+ entry.band={pitch,desired,min,max,rate,warning,angle}
  if(!warning||g.guided)return
  const critical=rate>1.45*max
  if(g.t<(entry.nextCall||0)&&(!critical||entry.critical))return
  entry.critical=critical;entry.nextCall=g.t+(critical?5:9)
  g.say(warning)
- const action=warning==='steep'?'Raise nose':warning==='shallow'?'Lower nose':rate>max?'Brake':'Increase descent'
+ const pitchAction=angle==='steep'?'Raise nose':angle?'Lower nose':''
+ const action=[rate>max?'Brake':rate<min?'Increase descent':'',pitchAction].filter(Boolean).join(' · ')
  g.message((critical?'Critical · ':'')+action+' · Aim for '+Math.round(desired)+'° down, '+Math.round(target)+' m/s descent',4)
 }
 export function entryInputs(g,id,radius,dt){

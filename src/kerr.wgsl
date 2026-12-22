@@ -16,7 +16,9 @@ fn distant(n0: vec3f)->vec3f{
  let y=dot(bg,vec3f(.3,.5,.2));
  let dust=pow(y,2.1)*vec3f(.36,.44,.60)+bg*bg*bg*vec3f(.5,.4,.32);
  let star=textureSampleLevel(points,smpLinearRepeat,tex,0.).rgb;
- return dust*.6+star*star*.96+pow(y,6.)*.33;
+ let offset=normalize(n0)-hole.transient.xyz;
+ let peak=hole.transient.w*exp(-dot(offset,offset)*135000.);
+ return dust*.6+star*star*.96+pow(y,6.)*.33+peak*vec3f(2.4,2.25,2.1);
 }
 fn field(v: vec2f)->f32{return textureSampleLevel(grain,smpLinearRepeat,v/512.,0.).r;}
 //BLACKBODY

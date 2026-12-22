@@ -208,7 +208,7 @@ hr{border:none;border-top:1px solid var(--line);margin:18px 0}
 @media(max-width:380px){.brand b{font-size:10px}.tele output{font-size:13px}.clock b{font-size:9px}.clock small{font-size:8px}.grid{gap:4px}.choice{font-size:12px}}
 @media(max-height:550px){
  :root{--bottom:48px}header{top:9px}.brand b{display:none}nav{top:0;height:35px}
- #location{top:65px}body:not(.atmo) #location span#class,.instruments,#marker,#ball{display:none!important}
+ #location{top:65px}body:not(.atmo) #location span#class,.instruments,#ball{display:none!important}
  .camera span{display:none}.tools{gap:0}.tool{width:28px}
  #actions{bottom:27%}#notice{top:17%}#subtitle{bottom:22%}
  .guidance{font-size:9px}#panel{padding:8px}.window{padding:15px}
@@ -770,3 +770,114 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
 #hud #notice.hullAlert{top:45%;width:max-content;min-height:0;color:#ffaba3;border-color:#ef534d;background:#391217ed;animation:hullAlert 1.65s ease-out forwards}
 @keyframes hullAlert{0%,78%{left:50%}100%{left:calc(100% - min(120px,30vw))}}
 @media(prefers-reduced-motion:reduce){#hud #notice.hullAlert{animation:none}}
+
+/* Thumb controls and expandable flight instruments. */
+#trimToggle,#mobilePilot,#flightBrief{display:none}
+@media(any-pointer:coarse),(max-width:600px){
+ :root{--buildRow:0px;--bottom:48px;--home:max(5px,env(safe-area-inset-bottom));--pad:clamp(84px,22vw,98px);--deck:110px}
+ #hud footer{border:0;gap:4px;padding:0;justify-content:center;z-index:3;pointer-events:none}
+ #hud footer button{pointer-events:auto;min-height:44px;font:600 13px Barlow;border-radius:22px;padding:0 12px}
+ #hud footer .tars{margin-right:auto;padding-left:4px}
+ #hud footer .map{margin-left:auto}
+ #hud footer .buildStamp{display:none}
+ #hud footer #gameUpdate{top:auto;bottom:100%;right:50%;transform:translateX(50%)}
+ #hud #mobilePilot,#hud #trimToggle{display:flex;align-items:center;gap:5px;border:1px solid #bfcee94d;background:#0a121ccc}
+ #hud #mobilePilot{color:var(--gold);border-color:#ffc88066}
+ #hud #trimToggle:after{content:'';width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:translateY(2px) rotate(-45deg)}
+ #hud #trimToggle[aria-expanded=true]{color:#a1f2dc;border-color:#8aeace}
+ #hud #trimToggle[aria-expanded=true]:after{transform:translateY(-1px) rotate(135deg)}
+ #hud #actions [data-do=autopilot],#hud #actions:not(:has(>:not([data-do=autopilot]))){display:none}
+ #hud #touchDeck{bottom:calc(var(--base) + 6px);align-items:end}
+ #hud #touchDeck.assisted{display:none}
+ #hud #touchDeck #trim{display:none;margin:0}
+ #hud #touchDeck.expanded #trim{display:grid;position:absolute;bottom:0;left:calc(var(--pad) + 8px);grid-template-columns:repeat(2,44px);gap:5px;pointer-events:auto}
+ #hud #trim:before{display:none}
+ #hud #trim [data-hold=ArrowRight] svg{transform:scaleX(-1)}
+ #hud #trim button{background:#101a27ed}
+ #hud #powerPad{width:110px;height:110px}
+ #hud #touchDeck #powerPad [data-hold=KeyW]{width:60px;height:60px}
+ #hud #touchDeck #powerPad :is([data-hold=KeyB],[data-hold=Space]){bottom:7px;right:66px}
+ #hud #touchDeck #powerPad [data-hold=KeyS]{bottom:55px;right:55px}
+ #hud #touchDeck[data-mode=air] #powerPad [data-hold=Space],#hud #powerPad [data-hold=ShiftLeft]{bottom:66px;right:7px}
+ #hud #touchDeck:is([data-mode=camera],[data-mode=foot]) #powerPad{width:auto;height:auto;display:flex;flex-flow:row;gap:6px}
+ #hud #touchDeck:is([data-mode=camera],[data-mode=foot]) #powerPad button{width:48px;height:48px}
+ #hud #touchDeck button:not(.held):not([aria-pressed=true]):not(#stick){background-color:#0a121c8c;box-shadow:none}
+ #hud #touchDeck #stick{background:#0a121c48;border:1px solid #d5e2ee66}
+ #hud #stick span{background:#1d2b3c99}
+ #hud #stick b{font-size:11px;text-shadow:0 1px 3px #000}
+ #hud #flightData:has(#flightBrief:not([hidden])){top:auto;bottom:calc(var(--edge) + 4px);left:var(--side);width:max-content;max-width:calc(100vw - 2*var(--side));padding:0;background:#07101bd9;pointer-events:auto;z-index:3;line-height:1.4;border:1px solid #d5e2ee40;border-radius:9px}
+ #hud #flightBrief{display:flex;min-height:44px;padding:6px 12px;gap:10px;font:600 12px/1.35 Barlow;text-align:left;white-space:pre;color:#b9efe4;font-variant-numeric:tabular-nums}
+ #hud #flightBrief:after{content:'+';color:#d2dfeb;font-size:16px}
+ #hud #flightBrief[aria-expanded=true]:after{content:'−'}
+ #hud #flightBrief.caution{color:var(--gold)}
+ #hud #flightBrief[aria-expanded=false]:not([hidden])~*{display:none}
+ #hud #flightBrief[aria-expanded=true]~*{margin:0 10px 8px;width:210px}
+ #hud #meters.planetTime .right{width:auto;background:transparent;border:0;text-shadow:0 1px 4px #000}
+ #hud #meters.planetTime .clock:not(.ratio){display:none}
+ #hud #meters.planetTime .ratio{display:none}
+ #hud #meters.planetTime #localHour{font:600 11px Barlow}
+ #hud #meters.planetTime{left:auto;width:auto}
+ #hud #mobileSleep{color:#a1f2dc;border:1px solid #8aeace66;background:#0a1c20d9}
+ #hud:has(#mobileSleep:not([hidden])) footer :is(.tars,.map){width:44px;padding:0}
+ #hud:has(#mobileSleep:not([hidden])) footer :is(.smallMap,.tars>span:nth-child(2)){display:none}
+ #hud #warp:not([hidden])~#actions:has(.docking){max-height:calc(100dvh - var(--cap) - 260px)}
+}
+@media(max-width:365px){
+ #hud footer .tars>span:nth-child(2),#hud footer .smallMap{display:none}
+ #hud footer :is(.map,.tars){width:44px;padding:0}
+ #hud #touchDeck.expanded #trim{bottom:0;left:calc(var(--pad) + 3px);gap:2px}
+}
+@media(any-pointer:coarse) and (orientation:landscape),(max-width:600px) and (orientation:landscape){
+ #hud footer{left:calc(var(--side) + 102px);right:calc(var(--side) + 119px);justify-content:center;bottom:var(--home)}
+ #hud footer :is(.tars,.map){margin:0}
+ #hud #touchDeck{bottom:var(--home)}
+ #hud #touchDeck.expanded #trim{bottom:49px;left:calc(var(--pad) + 6px);grid-template-columns:repeat(4,44px)}
+ #hud #flightData:has(#flightBrief:not([hidden])){bottom:calc(var(--home) + 105px)}
+ #hud:has(.expanded) #flightData:has(#flightBrief:not([hidden])){bottom:calc(var(--home) + 108px)}
+ #hud #touchDeck:is([data-mode=camera],[data-mode=foot]) #powerPad{display:grid;grid-template-columns:repeat(2,46px)}
+ #hud #touchDeck:is([data-mode=camera],[data-mode=foot]) #powerPad button{width:46px;height:46px}
+ #hud #warp:not([hidden])~#actions:has(.docking){top:calc(var(--cap) + 82px);bottom:auto;max-height:calc(100dvh - var(--cap) - 142px);overflow-y:auto}
+ #hud #actions:has(.guidance):not(:has(.rangerAction)){bottom:calc(var(--home) + 52px)}
+}
+
+#sightTarget{position:absolute;top:31%;left:50%;transform:translateX(-50%);color:#e5efef;font:600 13px Barlow;min-height:44px;text-shadow:0 1px 5px #000;padding:0 10px}
+#sightTarget:before{content:'';border:1px solid #a1f2dc;border-radius:50%;width:7px;height:7px;margin-right:8px}
+.system .pin{width:26px;height:26px;padding:0;justify-content:center;overflow:visible}
+.system .pin span{position:absolute;top:100%;font-size:11px;text-shadow:0 1px 4px #000}
+.system .pin[data-do=select1] span,.system .pin[data-do=select3] span{top:auto;bottom:100%}
+.system .pin.selected{z-index:1}
+.system .pin:not(.selected):has(~.selected:hover) span{visibility:hidden}
+@media(min-width:900px){
+ .window.itineraryWindow{width:min(920px,92vw)}
+ .itineraryWindow .routes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-content:start;padding-right:10px}
+ .itineraryWindow .routeOpt{margin:0;align-content:space-between}
+ .itineraryWindow .routeOpt button{min-height:44px}
+}
+@media(max-width:899px){
+ .itineraryWindow .routes{height:auto;overflow:visible;flex:none;padding:0}
+ .itineraryWindow .routeOpt button{min-height:44px}
+}
+@media(any-pointer:coarse),(max-width:600px){
+ #hud footer #gameUpdate{width:auto;top:auto;bottom:calc(100% + 118px);right:0;transform:none}
+ #hud #meters.planetTime{padding:0}
+ #hud #meters.planetTime .right{padding:0}
+ #hud #location span#class{min-height:0}
+ #hud #actions:has([data-do=scan]){bottom:calc(var(--edge) + 77px)}
+}
+@media(max-width:600px) and (orientation:landscape){
+ #hud footer .tars>span:nth-child(2),#hud footer .smallMap{display:none}
+ #hud footer :is(.map,.tars){width:44px;padding:0}
+}
+
+@media(any-pointer:coarse),(max-width:600px){
+ #hud:has(#arrivalPrompt:not([hidden])) :is(#actions,#touchDeck,#trimToggle,#notice,#leaveSeat,#centerHead,#mobilePilot,#flightData){display:none}
+ #hud:has(#flightBrief[aria-expanded=true]:not([hidden])) :is(#location,#expedition){visibility:hidden}
+ #hud:has(#flightBrief[aria-expanded=true]:not([hidden])) #notice:not(.hullAlert){top:calc(var(--cap) + 52px);min-height:0;padding:5px 8px}
+ #hud #touchDeck[data-mode=air] #powerPad button:not(.held):is([data-hold=KeyW],[data-hold=Space]){background:#352515ab}
+}
+@media(any-pointer:coarse) and (orientation:landscape),(max-width:600px) and (orientation:landscape){
+ #hud:has(#flightBrief[aria-expanded=true]:not([hidden])) #notice:not(.hullAlert){left:calc(var(--side) + 240px);transform:none;width:min(34vw,calc(100vw - 250px - 2*var(--side)))}
+ #hud:has(.planetTime) #notice:not(.hullAlert){top:calc(var(--cap) + 52px);width:min(36vw,280px);font-size:11px;min-height:0;padding:5px 8px}
+ #hud:has(.planetTime):has(#notice:not(:empty)) #expedition{visibility:hidden}
+ #hud #flightData:has(#flightBrief[aria-expanded=true]:not([hidden])){top:calc(var(--cap) + 50px);bottom:auto;max-height:calc(100dvh - var(--cap) - var(--home) - 155px);overflow-y:auto;touch-action:pan-y}
+}

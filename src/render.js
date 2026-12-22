@@ -13,6 +13,18 @@ export function isco(a){
  const z=1+Math.cbrt(1-a*a)*(Math.cbrt(1+a)+Math.cbrt(1-a)),b=Math.sqrt(3*a*a+z*z)
  return 3+b-Math.sqrt((3-z)*(3+z+2*b))
 }
+// An illustrative distant stellar outburst, timed at light arrival.
+// No dependence on heading, distance from the hole or the local frame rate.
+export function stellarTransient(seconds){
+ const days=seconds/86400
+ const era=Math.floor(days/(365.25*120))
+ const fraction=Math.sin(era*83.17+12.47)*43758.5453
+ const age=days-(era*120+15+90*(fraction-Math.floor(fraction)))*365.25
+ if(age<=0||age>=460)return [0,0,0,0]
+ const angle=era*2.4+.68,y=.11*Math.sin(era*17+2),r=Math.sqrt(1-y*y)
+ const light=age<18?(age/18)**2:Math.exp(-(age-18)/64)
+ return [r*Math.cos(angle),y,r*Math.sin(angle),light]
+}
 let vertexShader='out vec2 uv0; void main(){ uv0=uv; gl_Position=vec4(position.xy,0.,1.); }'
 export function flightRenderer(canvas){
  let renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'})
@@ -35,7 +47,7 @@ export function flightRenderer(canvas){
  grit.wrapS=grit.wrapT=T.RepeatWrapping;grit.magFilter=grit.minFilter=T.LinearFilter;grit.needsUpdate=true
  const tex=(count=1)=>new T.WebGLRenderTarget(1,1,{count,type:T.HalfFloatType,depthBuffer:false})
  let map=tex(2),rgb=tex(),mips=Array.from({length:6},()=>[tex(),tex()])
- let common={basis:{value:new T.Matrix3()},size:{value:new T.Vector2()},a:{value:.94},r0:{value:22},elev:{value:.08},inner:{value:2},time:{value:0},stepAngle:{value:.082}}
+ let common={transient:{value:[0,0,0,0]},basis:{value:new T.Matrix3()},size:{value:new T.Vector2()},a:{value:.94},r0:{value:22},elev:{value:.08},inner:{value:2},time:{value:0},stepAngle:{value:.082}}
  function quad(fragmentShader,extra){
   let uniforms={...common};for(let k in extra) uniforms[k]={value:extra[k]}
   let m=new T.ShaderMaterial({glslVersion:T.GLSL3,vertexShader,fragmentShader,uniforms,depthWrite:false,depthTest:false})
@@ -97,7 +109,8 @@ export function flightRenderer(canvas){
  }
  function pass(q,out){renderer.setRenderTarget(out);renderer.render(q,camera)}
  let stable=0
- function render(t,r,a,el,orientation,exposure=1,force=false,sol=false,accelerated=false){
+ function render(t,r,a,el,orientation,exposure=1,force=false,sol=false,accelerated=false,earthSeconds=0){
+  const transient=common.transient.value=stellarTransient(earthSeconds)
   if(dpr!==devicePixelRatio)resize()
   let basis=common.basis.value;basis.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(orientation))
   common.r0.value=r;common.elev.value=el;common.a.value=a
@@ -116,7 +129,7 @@ export function flightRenderer(canvas){
   }
   if(gpu){
    try{
-    gpu.render(W,H,basis,common.size.value,r,a,el,isco(a),t,exposure,fraction,profile)
+    gpu.render(W,H,basis,common.size.value,r,a,el,isco(a),t,exposure,fraction,profile,transient)
     if(gpu.canvas.dataset.ready==='yes'){
      active='WebGPU'
      renderer.setRenderTarget(null);renderer.clear();ships(exposure);prev=key;return

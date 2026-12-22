@@ -80,11 +80,9 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
   }
   end.addScaledVector(direction,off/scale)
  }
- const length=start.distanceTo(end)*scale
  // Match the player's boost and top speed. A triangular velocity profile
  // fits short runs. Longer ones coast only after hitting the speed limit.
  // Keep fuel for an equal braking pulse, station keeping and final closure.
- const budget=Math.max(0,fuel-dockCost({legs})-1.6)
  const accel=portDrive(scale,true)
  const initial=inbound?speed:0
  // Integrate the same exponential throttle rise as portMotion. Cut the
@@ -106,6 +104,33 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
   }
   leg(point(to),top,top,'Coasting',{drive:0,coast:true})
  }
+ // On an oblique approach, intercept the extended port axis upstream.
+ // Brake while turning for the straight run so the pitch-over and final
+ // closure are axial. Short and fuel-limited approaches keep the direct run.
+ let intercept=null
+ const gate=at(Math.min(260,forward*.75))
+ const along=gate.distanceTo(start)*scale
+ const available=fuel-dockCost({legs})-1.6
+ if(!manual&&!bypass&&!inbound&&attitude&&forward>200&&side.length()>Math.max(3,.03*forward)&&available>20){
+  const dir=gate.clone().sub(start).normalize()
+  const nose=dir.clone().set(0,0,-1).applyQuaternion(attitude)
+  const pointing=attitude.clone().setFromUnitVectors(nose,dir).multiply(attitude)
+  const turnStart=duration,turnSeconds=.5+slewTime(nose.angleTo(dir))
+  const origin=start.clone()
+  const point=d=>origin.clone().addScaledVector(dir,d/scale)
+  const peak=Math.min(speedLimit*scale,Math.sqrt(along*accel),available/(4*fuelPerDeltaV))
+  wait(turnSeconds,'Turning to intercept')
+  const cutoff=along-peak/brakeRate
+  burnAndCoast(point,peak,cutoff)
+  const brakeStart=duration
+  legs.push({start,end:gate,length:along-cutoff,time:duration,seconds:3,rate0:peak,rate1:0,
+   brake:true,damping:true,label:'Aligning with port'})
+  start=gate;duration+=3
+  intercept={pointing,turnStart,turnSeconds,brakeStart,peak}
+  attitude=pointing
+ }
+ const length=start.distanceTo(end)*scale
+ const budget=Math.max(0,fuel-dockCost({legs})-1.6)
  const cap=Math.min(speedLimit*scale,Math.sqrt(length*accel+initial**2),budget/(2*fuelPerDeltaV)+initial/2)
  // Starting on short final with the nose still toward the hub also calls
  // for a pitch-over. A ship already backing in just trims on the jets.
@@ -116,8 +141,8 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
   const point=d=>p.clone().addScaledVector(dir,d/scale)
   const current=attitude&&dir.clone().set(0,0,-1).applyQuaternion(attitude)
   const pointing=current&&attitude.clone().setFromUnitVectors(current,dir).multiply(attitude)
-  const turnStart=duration,turnSeconds=inbound?0:current?Math.max(1.5,.5+slewTime(current.angleTo(dir))):21
-  if(turnSeconds)wait(turnSeconds,'Aligning for burn')
+  const turnStart=intercept?.brakeStart??duration,turnSeconds=inbound?0:current?Math.max(1.5,.5+slewTime(current.angleTo(dir))):21
+  if(turnSeconds>duration-turnStart)wait(turnSeconds-(duration-turnStart),'Aligning for burn')
   // Intersect the actual approach line with the 100 m sphere around the
   // receiver. On short runs reserve some distance for a nose-first burn.
   const axial=-align*dir.dot(axis),radius=100+contactRange
@@ -151,7 +176,7 @@ export function rendezvous(from,target,axis,scale,manual=false,velocity=null,att
   // The throttle tail carries the ship from cutoff to stand-off.
   start=end
   wait(2.6,'Settling',{drive:0,boost:true})
-  cruise={rapid:true,dir,pointing,turnStart,turnSeconds,flipStart,flipSeconds,peak:top,entry,
+  cruise={rapid:true,intercept,dir,pointing,turnStart,turnSeconds,flipStart,flipSeconds,peak:top,entry,
    rollStart:flipStart+flipSeconds*.35,rollEnd:duration,finish:duration-2.6}
  }else if(burn){
   // Shed cruise speed nose-first. Reserve the entire pitch, throttle lag

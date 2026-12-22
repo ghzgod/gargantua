@@ -268,6 +268,27 @@ export function worlds(scene){
    }`
  }))
  objs[6].add(rings);rings.rotation.x=Math.PI/2
+ // Resolve the brightest clumps of ring ice only on close passes.
+ // Circular angular motion uses Saturn's mass parameter and real radii.
+ const ice=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshStandardMaterial({color:0xbdb7a5,roughness:.92}),512)
+ const shard=new T.Object3D()
+ const particles=Array.from({length:ice.count},(_,i)=>{
+  const r=(i%3?1.54:2.05)+((i*73)%509)/509*(i%3?.38:.16)
+  return {r,rate:Math.sqrt(3.79312e7/(60268*r)**3),phase:i*2.39996323}
+ })
+ ice.visible=false;ice.frustumCulled=false;rings.add(ice)
+ function resolveIce(t,near){
+  ice.visible=near
+  if(!near)return
+  for(let i=0;i<particles.length;i++){
+   const {r,phase,rate}=particles[i],angle=phase+rate*t
+   shard.position.set(r*Math.cos(angle),r*Math.sin(angle),.00003*Math.sin(phase*11))
+   shard.rotation.set(phase+.007*t,angle,phase)
+   shard.scale.set(.000024,.000017,.000012).multiplyScalar(.5+i%5*.25)
+   shard.updateMatrix();ice.setMatrixAt(i,shard.matrix)
+  }
+  ice.instanceMatrix.needsUpdate=true
+ }
  let used=-1
  return (g,cam)=>{
   time.value=g.t
@@ -339,6 +360,7 @@ export function worlds(scene){
      o.position.copy(cam.position).addScaledVector(vector,compression)
      o.scale.setScalar(solarRadius(idx)*compression)
     }
+    resolveIce(g.t,idx===5&&!viewing&&o.position.distanceTo(cam.position)<3*o.scale.x)
     if(idx===5||idx===4)o.scale.y*=idx===5?54364/60268:.935
    }
   }

@@ -89,7 +89,8 @@ function main(){
  const canOrbit=()=>g.view===2&&(!g.departure||g.departure.orbit===1)&&!g.surface?.out&&!g.eva&&!(g.sol&&g.scope>=0)
  const pad=touchDeck(g,tapLift,()=>dispatch('KeyL'))
  const flightKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','KeyZ','KeyJ','KeyK','KeyU','KeyN','KeyB'])
- const locked=()=>g.assisting&&!g.aboardWalk&&!g.walk&&(g.view!==3||g.surface||g.entry)
+ const surfaceFree=()=>g.surface&&g.view===3
+ const locked=()=>g.assisting&&!g.aboardWalk&&!g.walk&&(g.view!==3||g.entry)
  let throttle=false,boosted=false
  options.clearDrive=()=>{throttle=false;boosted=false}
  const manualDrive=()=>!g.assisting&&!g.walk&&!g.aboardWalk&&!g.eva&&(!g.docked||g.enduranceChase)&&!g.seal&&!g.fall&&!g.surface?.out&&g.scope<0&&g.engine==='ready'
@@ -104,7 +105,7 @@ function main(){
  }
  $('touchDeck').addEventListener('pointerdown',e=>{
   if(toggleDrive(e.target.closest('[data-hold]')?.dataset.hold)){e.preventDefault();e.stopPropagation();return}
-  if(locked()){e.preventDefault();e.stopPropagation();cueTakeControl()}
+  if(locked()&&!surfaceFree()){e.preventDefault();e.stopPropagation();cueTakeControl()}
  },true)
  let pressed=k=>Number(keys.has(k)||pad.down(k))
  function resetInputs(){options.clearDrive();shiftTap=null;look.release();pad.reset();lastSpace=-Infinity;pendingLift=pendingJump=false;keys.clear();pointers.clear();dx=dy=pinch=0;document.querySelectorAll('.held').forEach(el=>el.classList.remove('held'))}
@@ -133,7 +134,7 @@ function main(){
   if(g.dockCountdown&&(k==='KeyY'||k==='KeyN')){ui.act(k==='KeyY'?'dockYes':'dockNo');return true}
   if(k==='KeyO'&&g.linked&&g.inRanger){ui.act('toHelm');return true}
   if(k==='KeyX'&&g.surface&&!g.surface.out&&g.aboardWalk&&g.walk&&g.walkPos.z>=6.5){ui.act('exit');return true}
-  if(g.freeCamera&&!g.walk&&['KeyI','KeyJ','KeyK','KeyL','KeyU','KeyN'].includes(k))return
+  if((surfaceFree()||g.freeCamera&&!g.walk)&&['KeyI','KeyJ','KeyK','KeyL','KeyU','KeyN'].includes(k))return
   if(k==='KeyU'&&g.linked){ui.act(g.inRanger?'undock':'toRanger');return true}
   if(k==='KeyL'&&g.walk&&!g.inRanger){ui.act('ladder');return true}
   if(g.assisting&&(k==='KeyX'||k==='KeyI'||k==='KeyL'||locked()&&flightKeys.has(k))){
@@ -267,7 +268,7 @@ function main(){
   if(!foot&&!vacuum)y-=Number(pad.down('ArrowLeft'))-Number(pad.down('ArrowRight'))
   if(vacuum)y=g.freeCamera?0:pressed('KeyJ')-pressed('KeyK')
   if(foot&&drive&&side){y-=side;side=0}
-  if(axes&&!g.freeCamera){
+  if(axes&&!g.freeCamera&&!surfaceFree()){
    drive=clamp(drive+axes.drive,-1,1);side=clamp(side+axes.side,-1,1)
    x+=axes.x;y+=axes.y
   }
@@ -286,16 +287,25 @@ function main(){
   }
   if((seatedLook||g.walk||g.view===3)&&(dx||dy)){
    const f=.0038*options.sense/100
-   if((g.surface||g.entry)&&g.view===3){
+   if(surfaceFree()){
+    g.surface.orbitYaw-=dx*f;g.surface.orbitPitch=clamp(g.surface.orbitPitch+dy*f,-1.54,1.54)
+   }else if(g.entry&&g.view===3){
     const rig=g.surface||g
     rig.orbitYaw-=dx*f;rig.orbitPitch=clamp(rig.orbitPitch+dy*f,-1.25,1.35)
    }else if(g.walk){g.yaw-=dx*f;g.pitch=clamp(g.pitch-dy*f,-g.walkTilt,g.walkTilt)}
    else g.freeQ.multiply(euler(-dy*f,-dx*f,0))
   }
+  if(surfaceFree()){
+   const s=g.surface
+   const vector=V(pressed('KeyL')-pressed('KeyJ')+(axes?.side||0),0,pressed('KeyK')-pressed('KeyI')-(axes?.drive||0))
+   vector.applyQuaternion(euler(-s.orbitPitch,s.orbitYaw,0))
+   vector.y+=pressed('KeyU')-pressed('KeyN')+pressed('CameraUp')-pressed('CameraDown')
+   s.cameraTravel=vector.clampLength(0,1).multiplyScalar(dt*(pressed('ShiftLeft')||pressed('ShiftRight')?48:s.cameraRate||12))
+  }
   dx=dy=0
   const movement={x:clamp(x,-1,1)*steer,y:clamp(y,-1,1)*steer,drive,side,boost:boosted||pressed('ShiftLeft')||pressed('ShiftRight')}
-  if(g.freeCamera&&!g.walk)movement.camera={drive:(axes?.drive||0)+pressed('KeyI')-pressed('KeyK'),side:(axes?.side||0)+pressed('KeyL')-pressed('KeyJ'),ascend:pressed('CameraUp')+pressed('KeyU')-pressed('KeyN'),boost:movement.boost,crewRate:1}
-  const lateral=vacuum?side:g.freeCamera?0:pressed('KeyK')-pressed('KeyJ')
+  if(g.freeCamera&&!g.walk)movement.camera={drive:(axes?.drive||0)+pressed('KeyI')-pressed('KeyK'),side:(axes?.side||0)+pressed('KeyL')-pressed('KeyJ'),ascend:pressed('CameraUp')-pressed('CameraDown')+pressed('KeyU')-pressed('KeyN'),boost:movement.boost,crewRate:1}
+  const lateral=vacuum?side:g.freeCamera||surfaceFree()?0:pressed('KeyK')-pressed('KeyJ')
   const localLift=(g.surface&&!g.surface.out||g.entry||g.liftAxis)&&!g.walk&&!g.aboardWalk
   return {vtol:!!localLift&&!!pressed('Space'),precision:pressed('KeyZ')||axes?.precision,strafe:clamp(lateral+(axes?.strafe||0),-1,1),lift:g.freeCamera?0:clamp(pressed('KeyU')-pressed('KeyN')+(axes?.lift||0),-1,1),...movement,z:foot?0:roll,brake:localLift?pressed('KeyB'):pressed('Space')||pendingJump&&g.walk&&!g.inRanger}
  }
@@ -311,6 +321,7 @@ function main(){
   const scale=Math.max(1,.74/camera.aspect)
   const chaseY=(pad.enabled.matches&&camera.aspect<1?(innerHeight<730?2.16:3.18):5.57)+Math.sin(g.t*.5)*.077
   if(g.surface){
+   camera.near=nearPlane();camera.updateProjectionMatrix()
    if(model.ready()&&$('boot'))$('boot').remove()
    view.surfaceSize(true)
    if(!local){
@@ -555,7 +566,7 @@ function main(){
    scene.background=blackout
    view.renderer.setRenderTarget(null);view.renderer.clear();view.ships()
    scene.background=null
-  }else view.render(g.t,r,a,el,o,g.sol?1:T.MathUtils.smoothstep(r-horizon(a),0,1.5),false,g.sol,g.warp>1)
+  }else view.render(g.t,r,a,el,o,g.sol?1:T.MathUtils.smoothstep(r-horizon(a),0,1.5),false,g.sol,g.warp>1,g.far)
   canvas.style.opacity=String(1-T.MathUtils.smoothstep(g.spag,.97,1))
   for(const other of canvas.parentNode.querySelectorAll('canvas[data-ready]'))if(other!==canvas)other.style.visibility=g.fall?'hidden':'' 
   updateHud(g,camera,sound)
@@ -596,8 +607,9 @@ function main(){
    const counting=g.dockCountdown
    if(g.auto){
     if(counting)dt=Math.min(dt,.1)
-    const scale=g.auto.type==='dive'?1:g.warp
-    if(!counting&&(g.auto.curve||g.auto.legs||g.auto.type==='tour')&&lastGap>dt){
+    const capturing=g.auto.legs&&g.auto.elapsed>=g.auto.spinStart
+    const scale=capturing||g.auto.type==='dive'?1:g.warp
+    if(!capturing&&!counting&&(g.auto.curve||g.auto.legs||g.auto.type==='tour')&&lastGap>dt){
      g.sleep((lastGap-dt)*scale)
      if(!counting&&g.dockCountdown)return
     }

@@ -162,12 +162,15 @@ export function astronaut(scene){
   const air=clamp(s.jumpHeight*4,0,1)
   const phase=s.gait||0,w=(s.effort||0)*(1-air),run=clamp((s.move-2)/1.7,0,1)
   root.position.set(s.x,height+s.jumpHeight,s.z);root.rotation.y=yaw
-  pelvis.position.y=.905-.105*s.landFlex-w*(.044+.022*Math.cos(phase*4*Math.PI))
+  // Bend at the knees and hips under the pressure sleeve. Keep the
+  // boots planted with the same leg solver used on uneven terrain.
+  const duck=s.inPassage?T.MathUtils.smootherstep(s.depth,5.25,6.83)*(1-T.MathUtils.smootherstep(s.depth,8.35,9.78)):0
+  pelvis.position.y=.905-.34*duck-.105*s.landFlex-w*(.044+.022*Math.cos(phase*4*Math.PI))
   pelvis.position.x=.027*w*Math.sin(phase*Math.PI*2)
   pelvis.rotation.y=-.078*Math.cos(phase*2*Math.PI)*w
   body.rotation.y=-2*pelvis.rotation.y
   body.rotation.z=-.048*w*Math.sin(phase*2*Math.PI)
-  body.rotation.x=-.044*s.move
+  body.rotation.x=-.044*s.move-.45*duck
   body.position.y=.015+.003*Math.sin(s.t*2)
   for(const {arm,elbow,leg,knee,ankle,side} of joints){
    const u=(phase+(side===1?.5:0))%1

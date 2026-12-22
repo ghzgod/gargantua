@@ -3,7 +3,7 @@ import {actuate,aimInputs,dockInputs,portMotion,alpha,slewRate} from './controls
 import {engineStep} from './power'
 import {spoolLift} from './poweredFlight'
 import {entryInputs,approachPlanet,altitude,frame} from './approach'
-import {rendezvous,approach,spinRamp,sealTime,contactRange,receiver,rangerFace,slewFraction} from './rendezvous'
+import {rendezvous,approach,spinRamp,sealTime,contactRange,receiver,rangerFace,slewFraction,speedLimit} from './rendezvous'
 import {route,travel,flightPower,burnCost,dockCost,assistRoute} from './transfers'
 import {beginLanding,surfaceStep} from './landing'
 import {passageFrame,solarPlan} from './solar'
@@ -16,6 +16,7 @@ import {atPost,shipCrew} from './companion'
 import * as T from 'three'
 import {V,horizon,isco,clamp} from './render'
 const TAU=Math.PI*2
+const cruiseLimit=.0019
 export const timeFactors=[1,2,4,8,16,32,64,100,500]
 export const dockDecisionSeconds=10
 const rangerAisle=[0,1.575,1.47]
@@ -156,6 +157,7 @@ export class Flight{
  }
  reset(){
   this.resetCrewMotion()
+  this.lastLanding=null
   this.spinRisk=null
   this.spinReportUntil=0
   this.ladderMove=null;this.ladderStopped=0;this.boosting=false;this.departure=null;this.freeSpeed=0;this.cameraRate=0;this.fastCamera=false
@@ -384,6 +386,11 @@ export class Flight{
  // Velocity in the local orbital frame. The Solar System and the gate
  // already use the close-range scale instead of gravitational radii.
  get maneuverSpeed(){return this.docked?0:this.vel.length()*(this.sol||this.gateZone?U:metresPerM)}
+ get atSpeedLimit(){
+  if(this.surface||this.entry||this.docked||this.fall||this.seal)return false
+  if(!this.carrier&&!this.liftAxis&&this.sol===this.stationSol&&this.range<4000)return this.vel.length()>=speedLimit-1e-10
+  return !this.auto&&!this.sol&&!this.gateZone&&this.r>isco(this.spin)&&this.vel.length()>=cruiseLimit-1e-10
+ }
  teleportToRanger(){
   if(!this.linked||this.inRanger||this.fall||this.dead||this.eva)return
   this.resetCrewMotion()
@@ -671,6 +678,26 @@ export class Flight{
   this.t+=dt;this.local+=dt;this.far+=dt*this.rate
   // Keep the same ring phase through time skips as through normal flight.
   this.spinBias+=dt*(this.stationSpin-spinRate)
+ }
+ get canSleep(){
+  if(this.surface||this.entry||this.dead||this.eva||this.fall||this.incapacitated||this.walk||this.seatMove||this.ladderMove)return false
+  const a=this.auto
+  return !!(this.seal||a?.curve||a?.legs&&a.type!=='approach')
+ }
+ // Only explicit crew sleep consents to docking. Ordinary elapsed time
+ // stops at the decision, even if the browser skipped a whole frame.
+ sleepToArrival(){
+  if(!this.canSleep)return
+  while(this.canSleep){
+   const a=this.auto
+   if(this.dockCountdown)this.acceptDock()
+   if(this.seal)this.step(Math.max(.000001,sealTime-this.seal),{})
+   else this.sleep(a.duration-a.elapsed)
+   // Follow a queued transfer or a rendezvous after a solar return.
+   // A missed capture or new sightseeing orbit ends the skip.
+   if(this.auto===a&&!this.dockCountdown&&!this.seal)break
+  }
+  this.warp=1
  }
  sleep(seconds=Infinity){
   const a=this.auto
@@ -960,8 +987,10 @@ export class Flight{
    const line=a.cruise
    if(line&&a.elapsed<=a.spinStart){
     const toward=line.pointing||look(line.dir,Math.abs(line.dir.dot(up))>.97?V(1,0,0):up)
-    const source=fromQ
-    if(line.rapid&&a.elapsed>line.flipStart){
+    const source=line.intercept?.pointing||fromQ
+    if(line.intercept&&a.elapsed<=line.turnStart){
+     aim.slerpQuaternions(fromQ,source,slewFraction(a.elapsed-line.intercept.turnStart,fromQ.angleTo(source)))
+    }else if(line.rapid&&a.elapsed>line.flipStart){
      const t=T.MathUtils.smoothstep(a.elapsed,line.flipStart,line.flipStart+line.flipSeconds)
      const roll=T.MathUtils.smoothstep(a.elapsed,line.rollStart,line.rollEnd)
      // Pitch over the nose and twist about the moving fuselage. Keep the
@@ -1211,7 +1240,10 @@ export class Flight{
    if(this.seal>=sealTime){
     const next=this.auto?.next
     this.stopAuto(true);this.lock()
-    if(next)this.go(next.id,next.type,next.via)
+    if(next){
+     this.go(next.id,next.type,next.via)
+     if(this.auto&&next.tourAfter)this.auto.tourAfter=true
+    }
    }
    return
   }
@@ -1275,7 +1307,8 @@ export class Flight{
     if(x||y||z)delete d.elapsed
     else input.rollRate=this.releaseRoll(d,dt)
    }
-   input.coastRotation=steer&&!this.carrier&&!planet&&!this.entry&&!d&&!this.guided
+   input.coastRotation=steer&&!this.carrier&&!this.entry&&d?.elapsed==null&&!this.guided
+   if(!near&&!planet&&input.drive&&this.atSpeedLimit&&V(0,0,-Math.sign(input.drive)).applyQuaternion(this.q).dot(this.vel)>0)input.drive=0
    actuate(this,dt,input,near)
    if(d){
     if(drive>0&&this.thrust>0)d.powered=true
@@ -1311,7 +1344,7 @@ export class Flight{
     if(brake){this.vel.multiplyScalar(Math.exp(-4.4*dt));this.thrust=0}
     if(!brake)this.vel.addScaledVector(V(this.translation.x,this.translation.y,0).applyQuaternion(this.q),dt*.08/metresPerM)
     const accel=this.thrust*flightPower(boost)*thrustPerMs2
-    if(this.r>isco(this.spin))this.vel.clampLength(0,.0019)
+    if(this.r>isco(this.spin))this.vel.clampLength(0,cruiseLimit)
     if(this.vel.lengthSq()>0||this.r<isco(this.spin)||accel)coast(this.pos,this.vel,this.frame,dt,accel?{accel,dir:forward}:null)
     // Finish matching the local orbit even when gravity adds a small
     // drift each frame as the brakes taper off.

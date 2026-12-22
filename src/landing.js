@@ -29,6 +29,25 @@ export function beginLanding(g,entry=null){
 export function surfaceAct(g,k){
  const s=g.surface
  if(!s)return
+ if(k==='retryLanded'){
+  const saved=g.lastLanding
+  if(!g.dead||saved?.id!==s.id)return
+  g.resumeSeat();g.dead=false;g.entry=g.surface=g.liftJet=null
+  g.arrival=s.id;g.warp=1;g.alarm='';g.resumeClimb=false
+  g.t=saved.time;g.local=saved.local;g.far=saved.far;g.spinBias=saved.spinBias
+  g.pos.copy(saved.pos);g.q.copy(saved.q);g.vel.set(0,0,0)
+  g.gear=saved.gear;g.gearTravel=saved.gearTravel
+  g.integrity=saved.integrity;g.tanks.ranger=saved.fuel
+  g.engine=saved.engine;g.spool=saved.spool;g.thrust=g.liftPower=0
+  beginLanding(g)
+  Object.assign(g.surface,{local:saved.frame,phase:'landed',guided:false,h:0,sink:0,
+   heave:saved.heave,shipX:saved.x,shipZ:saved.z,yaw:saved.yaw,gearHeight:.32*g.gearTravel,
+   sample:saved.sample,t:saved.elapsed})
+  g.surface.attitude.setFromEuler(new Euler(0,saved.yaw,0,'YXZ'))
+  g.scans=saved.scans.slice();g.altitude=saved.heave
+  weather(g,g.surface);g.message('Restored last touchdown')
+  return
+ }
  if(k==='recover'&&s.phase==='landed'&&!s.out&&s.flood&&s.flood!=='ready'){
   s.recovering=true;g.message('Intake recovery engaged');return
  }
@@ -58,7 +77,8 @@ export function surfaceAct(g,k){
  }else if(k==='launch'&&!s.out){
   if(s.hatch||!s.crewInside){g.message('Waiting for airlock seal');return}
   if(g.engine!=='ready'){s.launchQueued=true;g.message('Launch queued · Starting engines');return}
-  s.heave=0;s.phase='up';s.free=s.manualLift=false;s.abort=false;s.guided=false;s.run=0;g.say('vtol')
+  s.h=Math.max(0,s.heave);s.heave=s.heaveRate=0
+  s.phase='up';s.free=s.manualLift=false;s.abort=false;s.guided=false;s.run=0;g.say('vtol')
  }else if(k==='collect'&&s.out&&sampleRange(s)<3&&!s.sample){
   s.sample=true;if(!g.scans.includes(s.id))g.scans.push(s.id)
   g.message('Flight recorder recovered',4)
@@ -70,7 +90,10 @@ export function surfaceStep(g,dt,c){
  if(s.phase==='landed'){
   crewStep(g,s,dt,c)
   if(s.recovering){
-   if(s.flood==='ready'||s.out||!g.fuel)s.recovering=false
+   if(s.flood==='ready'||s.out||!g.fuel||s.flood==='purge'&&g.fuel<.75){
+    s.recovering=false
+    if(s.flood!=='ready'&&!s.out)g.message('Recovery stopped · Insufficient propellant',4)
+   }
    else if(s.flood!=='purge'||s.charge>.99)service(g,s,recoveryAction(g))
   }
   if(s.launchQueued&&!s.out&&!s.hatch){
@@ -105,9 +128,10 @@ export function surfaceStep(g,dt,c){
   const gravity=localGravity[s.id]
   if(drive||x||y||side||brake)s.guided=false
   const auto=s.id===3&&s.guided?guidance(s):null
-  const target=Math.min(96,Math.sqrt(4.65*s.h),.52+s.h*.83)
+  const agl=Math.max(0,s.h-contactFloor(s))
+  const target=Math.min(96,Math.sqrt(4.65*agl),.52+agl*.83)
   // Arrest above the tallest breaker until both its crest and wake pass.
-  const wave=s.id===2&&(s.left<58||s.left>period-71)
+  const wave=s.id===2&&(s.left<58||s.left>period-94)
   if(wave&&!s.avoiding)g.message('Wave crossing · Holding above crest',5)
   s.avoiding=wave
   const survey=s.explore&&!auto?.hold
@@ -128,7 +152,7 @@ export function surfaceStep(g,dt,c){
   s.h=Math.max(0,s.h-s.sink*dt)
   if(brake&&Math.abs(s.sink)<.05)s.sink=0
   s.hover=brake||auto?.hold
-  const authority=clamp(s.h/8,0,1)
+  const authority=clamp((returning?Math.max(8,s.h):s.h)/8,0,1)
   // Angular inertia and lateral thrust are integrated in body axes.
   s.yawRate+=(y*.37*authority-s.yawRate)*(1-Math.exp(-dt*2.7))
   s.yaw+=dt*s.yawRate
@@ -155,11 +179,19 @@ export function surfaceStep(g,dt,c){
 
   g.thrust=survey&&!wave?.5:0;g.liftPower=lift/(gravity+17)
   if(s.h>=1800&&s.sink<0){s.phase='up';s.abort=true;s.manualLift=true;s.run=0}
-  if(!s.explore&&!wave&&s.h<=.001&&s.sink>(g.gearTravel>.96?5:2.4)){
-   s.crash='Hard landing';s.impact=.01;g.thrust=g.liftPower=0
-   g.message('Impact · Insufficient braking distance',3)
-  }else if(!s.explore&&!wave&&s.h<=.001){
+  const floor=contactFloor(s)
+  if(!s.explore&&!wave&&s.h<=floor+.001&&s.sink>0){
+   const excess=Math.max(0,s.sink-(g.gearTravel>.96?5:2.4))
+   if(excess>0){
+    g.integrity=Math.max(0,g.integrity-8*excess**1.25)
+    if(!g.integrity||excess>5){
+     s.crash=s.id===2?'Water impact':'Terrain collision';s.impact=.01;g.thrust=g.liftPower=0
+     g.message(s.crash,3);return
+    }
+    g.alarm='Hull damage';g.message('Warning · Hull damage',2)
+   }
    g.resumeClimb=false;s.waveOrigin=s.shipZ;s.phase='landed';s.abort=false;s.touch=s.t;s.run=0;s.h=0;s.sink=0;s.vx=s.vz=0;s.pitch=s.bank=0;g.liftPower=g.thrust=0
+   s.heave=contactFloor(s)
    g.say(s.id===2?'wet':'ground')
   }
  }else{
@@ -228,6 +260,12 @@ export function surfaceStep(g,dt,c){
  const radial=V(s.shipX,radius*scale,s.shipZ).applyQuaternion(basis).normalize()
  g.pos.copy(g.body[s.id]).addScaledVector(radial,radius+(s.h+s.heave)/scale)
  g.altitude=s.h+s.heave
+ if(flying&&s.phase==='landed'&&!s.impact&&s.flood!=='riding'&&s.touch===s.t){
+  g.lastLanding={id:s.id,frame:s.local,time:g.t,local:g.local,far:g.far,spinBias:g.spinBias,
+   pos:g.pos.clone(),q:g.q.clone(),gear:g.gear,gearTravel:g.gearTravel,integrity:g.integrity,
+   fuel:g.tanks.ranger,engine:g.engine,spool:g.spool,x:s.shipX,z:s.shipZ,yaw:s.yaw,
+   heave:s.heave,elapsed:s.t,sample:s.sample,scans:g.scans.slice()}
+ }
  if(s.phase==='up'&&s.h>=1800){
   g.descentStart=null;g.surface=null;g.omega.set(0,0,0)
   const velocity=radial.clone().multiplyScalar(-s.sink)

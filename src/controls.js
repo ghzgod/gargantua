@@ -113,7 +113,9 @@ export function portMotion(g,dt,c,scale){
   g.fuel=Math.max(0,g.fuel-dt*accel.length()*fuelPerDeltaV)
   // The frame reaching cruise contains the last impulse. Its final state,
   // including a save taken on this exact boundary, already has closed valves.
-  const cruise=g.auto?.drive===1?g.auto.cruise?.peak/scale:speedLimit
+  const line=g.auto?.cruise
+  const peak=line?.intercept&&g.auto.elapsed<=line.turnStart?line.intercept.peak:line?.peak
+  const cruise=g.auto?.drive===1?peak/scale:speedLimit
   if(g.thrust&&g.vel.length()>=cruise-1e-10&&g.vel.dot(accel)>0){
    g.thrust=0;g.translation.z=0
   }

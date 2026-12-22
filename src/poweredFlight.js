@@ -65,6 +65,7 @@ export function driftBrake(speed,limit,lift){
  return Math.min(speed*1.6,16,Math.sqrt(Math.max(0,limit*limit-lift*lift)))
 }
 export function poweredFlight(g,s,dt,c){
+ const initialFloor=contactFloor(s)
  const {drive=0,brake=false,x=0,y=0,side=0,boost=false}=c
  const weight=gravity[s.id]/(1+s.h/(s.local.radius*s.local.scale))**2
  const air=Math.exp(-s.h/4200),limit=gravity[s.id]+17
@@ -124,15 +125,19 @@ export function poweredFlight(g,s,dt,c){
  if(agl<=0){
   s.h=level
   const gear=g.gearTravel>.96
-  const excess=Math.max(0,s.sink-(gear?5:2.4),(speed-(gear?13:7))*.34,
-   (Math.abs(s.pitch)-.32)*17,(Math.abs(s.bank)-.4)*12)
+  // Contact damage follows closing speed into the slope. A grazing pass
+  // can scrape the skids without losing all forward momentum.
+  const normalSpeed=Math.max(0,s.sink+(level-initialFloor)/dt)
+  const tilted=Math.abs(s.pitch)>.32||Math.abs(s.bank)>.4
+  const excess=Math.max(0,normalSpeed-(gear&&!tilted?5:2.4),(speed-(gear?13:7))*.06)
   if(excess>0)g.integrity=Math.max(0,g.integrity-8*excess**1.25)
   if(!g.integrity||excess>5){
-   s.crash='Hard landing';s.impact=.01;g.thrust=g.liftPower=0
-   g.message('Impact · Excess speed or bank',3)
+   s.crash=s.id===2?'Water impact':'Terrain collision';s.impact=.01;g.thrust=g.liftPower=0
+   g.message(s.crash,3)
   }else{
-   g.resumeClimb=false;s.heave=level;s.h=0;s.phase='landed';s.hold=null;s.free=s.manualLift=false
-   s.sink=s.vx=s.vz=s.pitch=s.bank=s.pitchRate=s.rollRate=s.yawRate=0
+   g.resumeClimb=false;s.h=0;s.phase='landed';s.hold=null;s.free=s.manualLift=false
+   s.sink=s.pitch=s.bank=s.pitchRate=s.rollRate=s.yawRate=0
+   s.heave=contactFloor(s)
    s.touch=s.t;s.run=0;s.waveOrigin=s.shipZ;s.abort=false
    g.liftJet=null;g.thrust=g.liftPower=0;if(excess>0){g.alarm='Hull damage';g.message('Warning · Hull damage',2)}
    else g.message(g.gear?'Touchdown · Engines idle':'Belly landing · Engines idle')

@@ -8,6 +8,18 @@ export function touchDeck(g,tapLift,toggleGear){
  root.innerHTML='<button id="stick" aria-label="Steer"><span></span><b>Steer</b></button><div id="trim"></div><div id="powerPad"></div>'
  document.getElementById('hud').appendChild(root)
  const stick=root.firstChild,knob=stick.firstChild
+ const toggle=document.getElementById('trimToggle'),brief=document.getElementById('flightBrief')
+ function expand(button,open){
+  button.setAttribute('aria-expanded',String(open))
+  if(button===toggle)root.classList.toggle('expanded',open)
+ }
+ for(const button of [toggle,brief]){
+  button.onclick=()=>expand(button,button.getAttribute('aria-expanded')!=='true')
+ }
+ document.addEventListener('pointerdown',e=>{
+  if(!e.target.closest('#trim,#trimToggle,#stick,#powerPad'))expand(toggle,false)
+  if(!e.target.closest('#flightData'))expand(brief,false)
+ })
  const contacts=new Map(),pending=new Set()
  let axisX=0,axisY=0,pointer=null,mode='',fine=false,rcs=false
  const enabled=matchMedia('(any-pointer:coarse),(max-width:600px)')
@@ -29,6 +41,7 @@ export function touchDeck(g,tapLift,toggleGear){
   if(!down(cmd.button.dataset.hold))cmd.button.classList.remove('held')
  }
  function reset(){
+  expand(toggle,false);expand(brief,false)
   pending.clear()
   for(const id of contacts.keys())release(id)
   center()
@@ -97,9 +110,10 @@ export function touchDeck(g,tapLift,toggleGear){
  }
  function sync(){
   if(!enabled.matches)return
-  const next=g.walk?'foot':g.view===3&&!g.surface&&!g.entry?'camera':g.aboardWalk||g.docked&&!g.enduranceChase||g.seal?'linked':g.surface||g.entry||g.liftAxis?'air':!g.linked&&g.sol===g.stationSol&&g.range<4000?'dock':'space'
+  const next=g.view===3&&!g.entry?'camera':g.walk?'foot':g.aboardWalk||g.docked&&!g.enduranceChase||g.seal?'linked':g.surface||g.entry||g.liftAxis?'air':!g.linked&&g.sol===g.stationSol&&g.range<4000?'dock':'space'
   const trim=root.children[1],power=root.children[2]
   if(mode!==next){
+   expand(toggle,false)
    // The stick, roll, main and reverse controls keep pointer capture across
    // the atmosphere boundary. Space changes meaning there and must release.
    const flying=m=>m==='dock'||m==='space'||m==='air'
@@ -118,7 +132,7 @@ export function touchDeck(g,tapLift,toggleGear){
    if(!sameDeck){trim.replaceChildren();power.replaceChildren()}
    if(next==='foot'||next==='camera'){
     if(next==='foot')button(power,'Space','Jump')
-    else button(power,'CameraUp','Up')
+    else{button(power,'CameraUp','Up');button(power,'CameraDown','Down')}
     button(power,'ShiftLeft',next==='foot'?'Run':'Fast')
    }else if(next!=='linked'){
     if(!sameDeck){button(trim,'ArrowLeft','roll','Roll left');button(trim,'ArrowRight','roll','Roll right')}
@@ -137,6 +151,9 @@ export function touchDeck(g,tapLift,toggleGear){
    }
   }
   root.hidden=next==='linked'||!!g.fall||!!g.dead||!!(g.surface?.flood&&g.surface.flood!=='ready')
+  toggle.hidden=root.hidden||!['dock','air','space'].includes(mode)||g.assisting
+  if(toggle.hidden&&root.classList.contains('expanded'))expand(toggle,false)
+  root.classList.toggle('assisted',g.assisting&&mode!=='foot'&&mode!=='camera')
   // Crossing the port does not change touch mode. Keep Run under the same thumb.
   const floating=mode==='foot'&&!g.inRanger&&g.weightless
   if(mode==='foot'){
