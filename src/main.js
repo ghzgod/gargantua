@@ -16,7 +16,7 @@ import {asset} from './assets'
 import * as T from 'three'
 import {flightRenderer,V,clamp,horizon} from './render'
 import {makeStation,makeShip} from './model'
-import {Flight,U,euler,cockpitPitch,aft} from './flight'
+import {Flight,U,euler,cockpitPitch,stationPitch,aft} from './flight'
 import {setup,updateHud,cueTakeControl,$} from './hud'
 import {deck} from './endurance'
 import {instruments} from './panels'
@@ -132,7 +132,7 @@ function main(){
    return
   }
   if(g.dockCountdown&&(k==='KeyY'||k==='KeyN')){ui.act(k==='KeyY'?'dockYes':'dockNo');return true}
-  if(k==='KeyO'&&g.linked&&g.inRanger){ui.act('toHelm');return true}
+  if(k==='KeyO'&&g.linked&&(g.inRanger||g.aboardWalk)){ui.act('toHelm');return true}
   if(k==='KeyX'&&g.surface&&!g.surface.out&&g.aboardWalk&&g.walk&&g.walkPos.z>=6.5){ui.act('exit');return true}
   if((surfaceFree()||g.freeCamera&&!g.walk)&&['KeyI','KeyJ','KeyK','KeyL','KeyU','KeyN'].includes(k))return
   if(k==='KeyU'&&g.linked){ui.act(g.inRanger?'undock':'toRanger');return true}
@@ -436,7 +436,7 @@ function main(){
    frameAt(g.walkPos,g.zone,camera.quaternion).premultiply(station.quaternion)
    camera.position.copy(g.walkPos).applyQuaternion(station.quaternion).add(station.position)
    if(g.walk&&!g.seatMove&&!reducedMotion.matches)camera.translateY(g.headBob)
-   camera.quaternion.multiply(euler(g.walk?g.pitch:g.pitch-cockpitPitch,g.yaw,0))
+   camera.quaternion.multiply(euler(g.walk?g.pitch:g.pitch-stationPitch,g.yaw,0))
   }else{
    const frame=model.ship
    camera.quaternion.copy(frame.quaternion)

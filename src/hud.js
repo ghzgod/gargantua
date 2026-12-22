@@ -24,7 +24,7 @@ export const key=k=>'<kbd>'+k+'</kbd>'
 export const btn=(act,body,title='',klass='')=>`<button class="${klass}" data-do="${act}"${title?` title="${title}" aria-label="${title}"`:''}>${body}</button>`
 export function linkedActions(g){
  if(!g.linked||g.fall||g.dead||g.eva)return ''
- const helm=g.inRanger?btn('toHelm','<span>Take Endurance helm</span>'+key('O'),'Take Endurance helm','rangerAction'):''
+ const helm=g.inRanger||g.aboardWalk?btn('toHelm','<span>Teleport to helm</span>'+key('O'),'Teleport to Endurance pilot seat','rangerAction'):''
  return helm+btn(g.inRanger?'undock':'toRanger',rangerLabel(g)+' '+key('U'),rangerLabel(g),'rangerAction')
 }
 const tool=(a,i,t)=>btn(a,icon(i,20),t,'tool')
@@ -318,8 +318,10 @@ export function updateHud(g,camera,sound){
   else if(g.range>=125||e||g.manualEntry||g.guided){
    put('status',e?(g.guided?'TARS · Descent':'Local flight'):'Planetary orbit')
    put('class',Math.max(0,g.altitude/1000).toFixed(2)+' km above surface')
-   put('speedLabel','Local speed');put('speedUnit','m/s')
-   put('speed',(e?.velocity.length()??g.maneuverSpeed).toFixed(1))
+   const local=g.maneuverSpeed,km=local>=1000
+   const velocity=(km?local/1000:local).toFixed(km?2:1)
+   put('speedLabel','Local speed');put('speedUnit',km?'km/s':'m/s')
+   put('speed',velocity)
    let rate=e?Math.abs(e.sink).toFixed(1)+' m/s '+(e.sink<0?'climb':'descent'):'Aim at the planet · Hold W'
    let stage=e?(e.departing?'Ascent to orbit':e.braking?'Entry braking':e.density>0?'Atmospheric entry':'Orbital approach'):destinations[st][0]
    let band=''
@@ -468,7 +470,8 @@ export function updateHud(g,camera,sound){
   const level=s?s.h:g.altitude
   const alt=level>=10000?(level/1000).toFixed(1)+' km':Math.round(level)+' m'
   const alert=s?.unsafe?'Brake':current.band?.warning?({steep:'Pitch up',shallow:'Pitch down',hotentry:'Brake',lowentry:'Thrust'})[current.band.warning]:''
-  put('flightBrief',(alert?alert+' · ':'')+alt+'  '+(current.sink<0?'↑':'↓')+Math.abs(current.sink).toFixed(1)+' m/s\nGround '+speed.toFixed(1)+' m/s · Gear '+gear.toLowerCase())
+  const thrust=g.assisting?'Gear '+gear.toLowerCase():'Main '+Math.round(g.thrust*100)+'%  Lift '+Math.round(g.liftPower*100)+'%'
+  put('flightBrief',(alert?alert+' · ':'')+alt+'  '+(current.sink<0?'↑':'↓')+Math.abs(current.sink).toFixed(1)+' m/s\nGround '+speed.toFixed(1)+' m/s · '+thrust)
   $('flightBrief').classList.toggle('caution',!!alert)
   const mode=current.hold!=null?'HOLD  '+current.hold.toFixed(1)+' m':g.assisting?'TARS':s?.phase==='landed'?'ON SURFACE':s?.support>.97?'FORWARD FLIGHT':s?.support>.03?'TRANSITION':'MANUAL'
   const warning=s?.unsafe?'PULL UP · BRAKE':mode
@@ -535,7 +538,8 @@ export function updateHud(g,camera,sound){
    a+='<button id="talkPrompt" data-do="tars" aria-keyshortcuts="E">Talk to TARS '+key('E')+'</button>'
   const ladder=g.ladderDirection
   if(ladder||g.ladderMove){
-   const action=g.ladderMove?'Stop climbing':g.ladderStopped?'Resume climb':ladder>0?'Ladder down':'Ladder up'
+   if(g.canFloatSpoke)a+=btn('floatSpoke',ladder>0?'Float to Command':'Float to hub')
+   const action=g.spokeDrift?'Climb ladder':g.ladderMove?'Stop climbing':g.ladderStopped?'Resume climb':ladder>0?'Ladder down':'Ladder up'
    a+='<button data-do="ladder" aria-keyshortcuts="L">'+action+' '+key('L')+'</button>'
   }
  }

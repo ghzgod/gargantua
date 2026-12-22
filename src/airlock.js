@@ -82,7 +82,7 @@ function moveSeat(g,dt){
  const shift=lead?MathUtils.smoothstep(travel,0,Math.min(.33,lead)):0
  const a=onHull(s,-.86+(x*(1-shift)+.86)*MathUtils.smoothstep(k,0,.68),.451+(z-travel*1.56-.451)*MathUtils.smoothstep(k,.55,1))
  s.x=a.x;s.z=a.z;s.depth=localXZ(s,s.x,s.z)[1]
- s.eye=rangerEye[1]+.324*k;s.inPassage=true;g.yaw=s.yaw+Math.atan2(Math.sin(yaw-s.yaw),Math.cos(yaw-s.yaw))*k
+ s.eye=MathUtils.lerp(rangerEye[1],1.628,k);s.inPassage=true;g.yaw=s.yaw+Math.atan2(Math.sin(yaw-s.yaw),Math.cos(yaw-s.yaw))*k
  g.pitch=-.052-.08*k
  if(f===1){
   s.seatMotion=0;s.eye=1.628
@@ -139,12 +139,8 @@ export function crewStep(g,s,dt,c){
   if(c.brake&&!s.jumpHeld&&!s.inPassage&&!s.jumpHeight&&!s.landFlex)s.jumpSpeed=3.12
   s.jumpHeld=!!c.brake
   s.landFlex=Math.max(0,s.landFlex-dt*4.5)
-  if(s.jumpHeight>0||s.jumpSpeed>0){
-   s.jumpHeight+=s.jumpSpeed*dt-.5*gravity[s.id]*dt*dt
-   s.jumpSpeed-=gravity[s.id]*dt
-   if(s.jumpHeight<=0){s.jumpSpeed=s.jumpHeight=0;s.landFlex=1;s.landEvent=s.t}
-  }
-  const accel=dt*(s.jumpHeight?1.15:s.id===3?5:9)
+  const airborne=s.jumpHeight>0||s.jumpSpeed>0
+  const accel=dt*(airborne?1.15:s.id===3?5:9)
   s.strideVel??=V()
   s.strideVel.add(dir.sub(s.strideVel).clampLength(0,accel))
   const v=s.strideVel.clone().multiplyScalar(dt)
@@ -153,6 +149,21 @@ export function crewStep(g,s,dt,c){
   else s.strideVel.x=0
   if(allowed(s,s.x,b+v.z))s.z=clamp(b+v.z,Math.min(0,s.shipZ)-120,Math.max(0,s.shipZ)+120)
   else s.strideVel.z=0
+  if(airborne){
+   // Follow the ballistic arc in world space, even over changing terrain.
+   const height=(x,z)=>deckHeight(s,x,z,terrain(x,z,s.id)+floor(s))
+   const fall=s.jumpHeight+height(a,b)-height(s.x,s.z),gLocal=gravity[s.id]
+   const speed=s.jumpSpeed
+   s.jumpHeight=fall+speed*dt-.5*gLocal*dt*dt
+   s.jumpSpeed-=gLocal*dt
+   if(s.jumpHeight<=0){
+    // At equal launch and landing heights gravity changes flight time,
+    // not impact speed. Account for weight during knee compression too.
+    const impact=Math.sqrt(Math.max(0,speed*speed+2*gLocal*fall))
+    s.landFlex=clamp((impact*impact+.24*gLocal)/(3.12**2+.24*9.80665),.25,1.55)
+    s.jumpSpeed=s.jumpHeight=0;s.landEvent=s.t
+   }
+  }
   const [u,z]=localXZ(s,s.x,s.z)
   s.depth=z;s.inPassage=Math.abs(u)<1.1&&z>.5&&z<tip
   s.reverse=drive<0

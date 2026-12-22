@@ -1,5 +1,5 @@
 import {astronaut} from './suit'
-import {deckY,seatX,seatZ,floorPort,transom} from './airframe'
+import {deckY,seatX,seatZ,pilotRiser,floorPort,transom} from './airframe'
 import {floorInterface,pressureFace} from './model'
 import {fitInside} from './hullfit'
 import {walker} from './sable'
@@ -13,11 +13,12 @@ export function cabin(scene,av){
  const room=group(scene),rack=batch(room),{box,rod,cyl,finish}=rack
  const seats=[]
  function seat(x,z){
-  const pivot=group(room,x,.34,z),b=batch(pivot)
+  const rise=z===seatZ?pilotRiser:0
+  const pivot=group(room,x,.34+rise,z),b=batch(pivot)
   chair(b,0,-.34,0);b.finish();seats.push(pivot)
   box(black,x,.082,z,.645,.11,.563,0,0,0,.033)
-  cyl(metal,x,.173,z,.23,.118,0,0,0,24)
-  for(const a of [-1,1])cyl(0xa6a7a5,x+.281*a,.268,z,.084,.093,0,0,Math.PI/2)
+  cyl(metal,x,.173+rise/2,z,.23,.118+rise,0,0,0,24)
+  for(const a of [-1,1])cyl(0xa6a7a5,x+.281*a,.268+rise,z,.084,.093,0,0,Math.PI/2)
  }
  const lit=(x,y,z,w,h,d)=>box(0xffedd6,x,y,z,w,h,d,0,0,0,0,1)
  const aluminum=0xa9a89f,gunmetal=0x323640
@@ -124,7 +125,7 @@ export function cabin(scene,av){
    rod(0x656765,[s*1.443,2.023,z],[s*1.443,2.023,z+.436],.026)
   }
   // Pale welded window reveals, broad at the shoulder and tight at the keel.
-  const rail=[[.495,1.661,-1.14],[1.197,1.661,-1.14],[1.292,1.572,-1.23],[1.37,1.038,-1.58],[.423,1.038,-1.58]]
+  const rail=[[.495,1.763,-1.14],[1.197,1.763,-1.14],[1.292,1.692,-1.23],[1.37,1.32,-1.58],[.423,1.32,-1.58]]
   // Tie the glazing to the overhead panel, shoulder post and center stack.
   // The return behind the seal blocks the sliver of sky outside the frame.
   const reveal=[[.16,2.1,-1.08],[1.52,2.04,-1.08],[1.77,1.55,-1.16],[1.69,.89,-1.42],[.16,.89,-1.42]]
@@ -138,7 +139,7 @@ export function cabin(scene,av){
    for(const f of [.15,.85])cyl(metal,s*(u+(u1-u)*f),v+(v1-v)*f,w+(w1-w)*f+.069,.009,.009,Math.PI/2,0,0,8)
   }
   for(const z of [-.54,.02,.58,1.14]){
-   const y=1.782+.055*(z+.54)
+   const y=1.852+.055*(z+.54)
    box(0x514f48,x,y,z,.938,.058,.079,0,0,0,.017)
    lit(x,y-.032,z,.721,.01,.028)
    for(const a of [-1,1])box(metal,x+a*.384,y-.018,z,.041,.067,.11)

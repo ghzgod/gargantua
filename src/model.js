@@ -57,31 +57,29 @@ export function glow(par,x,y,z,w,h,col,op=1){
  par.add(s);s.position.set(x,y,z);s.scale.set(w,h,1);return s
 }
 // Uploaded obj_1_Ranger2.stl. The print bed's +Y is the nose, +Z is dorsal.
-// Register the modeled canopy with the seats. Rake the glass through
-// eye level and continue the sill into the foredeck. Both seats look
-// through the same individual triangles visible from outside.
 // Widen the outboard panels to the 11.2 m span without moving the cabin.
 function wingX(x){
  return x+Math.sign(x)*.702/shellScale*T.MathUtils.smoothstep(Math.abs(x)*shellScale,3,4.898)
 }
 export function shapeProw(values){
- // The print also tags isolated shoulder and vent facets as glass.
- // Exclude them before extracting the shared pane and trim boundaries.
+ const forward=new Set()
+ const point=j=>values[j]+','+values[j+1]+','+values[j+2]
+ // The glass attribute covers the 22 complete recessed pane surfaces.
  for(let j=0;j<values.length;j+=24){
   if(values[j+7]<.5)continue
   const outboard=Math.max(Math.abs(values[j]),Math.abs(values[j+8]),Math.abs(values[j+16]))
-  if(outboard>21.8||outboard>20&&values[j+1]<105)values[j+7]=values[j+15]=values[j+23]=0
+  // The printed panes sit at the bottom of deep rebates. Seat the
+  // glazing just under the lip, moving the adjoining seal vertices too.
+  if(outboard>3.1&&outboard<15&&values[j+1]>136&&values[j+1]<146)
+   for(let k=j;k<j+24;k+=8)forward.add(point(k))
  }
  for(let j=0;j<values.length;j+=8){
   values[j]=wingX(values[j])
   const y=values[j+1]
-  const rake=T.MathUtils.smoothstep(y,135,147)
-  const nose=T.MathUtils.smoothstep(y,162,217)
-  // Compress the glazed slope around the sightline. Share the remap
-  // with the surrounding shell so its gasket edges remain watertight.
-  const taper=T.MathUtils.smoothstep(y,110,133)*(1-T.MathUtils.smoothstep(y,147,178))
-  values[j+1]+=taper*(140-y)*.31
-  values[j+2]-=rake*(6.8+1.9*nose)
+  // Keep the print's planform and the belly fixed. Blend the upper
+  // foredeck down 16 cm to clear the horizon from the raised chairs.
+  if(y>136&&y<146&&forward.has(point(j)))values[j+2]+=.7
+  values[j+2]-=.16/shellScale*T.MathUtils.smoothstep(y,135,148)*T.MathUtils.smoothstep(values[j+2],7,15)
  }
  const a=V(),b=V(),c=V()
  for(let j=0;j<values.length;j+=24){
@@ -160,7 +158,8 @@ export function makeShip(scene){
  let ship=group(scene),body=group(ship),scale=shellScale,ready=false,out={}
  // keyLight carries the live light color and strength (relative to the old fixed sun); starlight scales the cool fill.
  let engines=[],light={value:V(-.54,.88,.53).normalize()},lighting={dir:V(-.57,.96,.46).normalize(),keyLight:{value:V(1,.79,.58)},starlight:{value:1},diskWrap:{value:0}}
- const loaded=fetch(asset('ship.bin')).then(r=>r.arrayBuffer()).then(buf=>{
+ const hullUrl=asset('ship.bin')
+ const loaded=fetch(hullUrl==='assets/ship.bin'?hullUrl+'?panes=22':hullUrl).then(r=>r.arrayBuffer()).then(buf=>{
   let values=new Float32Array(buf)
   if(values.length!==25846*24)throw new Error('Ranger geometry is incomplete.')
   shapeProw(values)

@@ -76,7 +76,7 @@ void main(){
  gl_Position=projectionMatrix*modelViewMatrix*vec4(P,1.);
 }`
 const groundFrag=patchShader+shared+`
-uniform float detail;
+uniform float detail,craftY,gear;
 varying vec3 P,N;
 varying float swell;
 uniform vec4 hullPlane;
@@ -160,11 +160,20 @@ void main(){
   color=mix(soil,cap,layer)*(.42+a*.49+b*.46+strata)*(.35+max(dot(n,sun),0.)*1.18);
   color+=lightColor*pow(max(dot(reflect(-v,n),sun),0.),35.)*.32;
  }
- vec2 projected=p-craft+sun.xz*(alt+1.4)/max(.18,sun.y);
- vec2 oriented=mat2(cos(hullYaw),sin(hullYaw),-sin(hullYaw),cos(hullYaw))*projected;
- vec2 footprintUV=oriented/(vec2(5.3,9.4)+alt*.07);
- float shadow=1.-smoothstep(.72,1.17,length(footprintUV));
- color*=1.-.75*shadow*exp(-alt*.045)*smoothstep(-.03,.15,sun.y);
+ float above=max(0.,craftY-P.y);
+ vec2 projected=p-craft+sun.xz*above/max(.075,sun.y);
+ mat2 localAxes=mat2(cos(hullYaw),sin(hullYaw),-sin(hullYaw),cos(hullYaw));
+ vec2 oriented=localAxes*projected;
+ float width=5.5-.31*abs(oriented.y);
+ float edge=max(abs(oriented.x)-width,abs(oriented.y+.95)-9.25);
+ float blur=.12+above*.043;
+ float shadow=(1.-smoothstep(-blur,blur,edge))*exp(-above*.017);
+ color*=1.-.75*shadow*smoothstep(-.03,.15,sun.y);
+ if(world>2.5&&gear>.0&&above<4.){
+  vec2 foot=abs(abs(localAxes*(p-craft))-vec2(${skidX},${skidZ}));
+  float occlusion=1.-smoothstep(-.02,.37,max(foot.x-.345,foot.y-1.05));
+  color*=1.-.78*occlusion*gear*exp(-max(0.,above-1.56)*4.);
+ }
  vec2 footprint=(p-boots)*vec2(1.7,2.4);
  color*=1.-.84*exp(-dot(footprint,footprint)*2.1);
  color*=1.-.43*exp(-dot(p-boots,p-boots)*1.8);
@@ -175,7 +184,8 @@ void main(){
  gl_FragColor=vec4(color*(.106+.894*smoothstep(-.13,.14,sun.y)),1.);
  #include <colorspace_fragment>
 }`
-import {terrain,grid,divisions,rockField} from './terrain'
+import {terrain,grid,divisions,rockField,rockGeometry,skidX,skidZ,skidStroke} from './terrain'
+import {cockpitPitch} from './flight'
 function landscape(id,uniforms){
  const ocean=id===2
  let geom=new T.PlaneGeometry(1,1,ocean?228:divisions,ocean?512:divisions)
@@ -209,6 +219,7 @@ export function groundRenderer(view,model,interior,clouds){
  const randomField=new T.DataTexture(Uint8Array.from({length:65536},()=>Math.random()*256),256,256,T.RedFormat)
  randomField.wrapS=randomField.wrapT=T.RepeatWrapping;randomField.magFilter=randomField.minFilter=T.LinearFilter;randomField.needsUpdate=true
  const u={};for(let [k,v] of Object.entries({detail:0,randomField,hullPlane:new T.Vector4(),wake:randomField,wakeOrigin:new T.Vector2(),t:0,planing:0,hullYaw:0,stepRate:0,front:0,storm:0,world:2,alt:0,touch:-1,robot:new T.Vector2(),craft:new T.Vector2(),boots:new T.Vector2(),sun:V(),air:new T.Color(),lightColor:new T.Color(),deep:new T.Color()}))u[k]={value:v}
+ u.craftY={value:0};u.gear={value:0};u.pixelHeight={value:0}
  sky.material.uniforms=u
  const sun=new T.DirectionalLight(0xffeed9,2.4)
  const ambient=new T.HemisphereLight(0xe2edff,0x897265,1.65)
@@ -236,24 +247,27 @@ export function groundRenderer(view,model,interior,clouds){
  fabric.box(0x18365b,-.18,2.429,0,.36,.26,.013)
  for(let j=0;j<9;j++)for(let i=0;i<6-j%2;i++)fabric.box(0xffffff,-.03-.06*i-.03*(j%2),2.54-.028*j,0,.012,.012,.018)
  fabric.finish()
- const legs=group(model.ship),rack=batch(legs)
+ const legs=group(model.body),skids=group(legs),struts=group(legs)
+ const rack=batch(skids),supports=batch(struts)
+ legs.name='Landing gear';skids.name='Ranger skids'
  legs.visible=false
  for(let s of [-1,1])for(let f of [-1,1]){
-  const x=s*2.84,z=f*4.6
-  rack.box(0x22262b,x,-.91,z,.84,.12,1.95,0,0,0,.055)
+  const x=s*skidX,z=f*skidZ
+  supports.box(0x22262b,x,-.48,z,.84,.12,1.95,0,0,0,.055)
   for(const side of [-1,1]){
-   rack.rod(0x9b9686,[x+side*.17,-.87,z-.68],[x+side*.13,-1.39,z+.17],.073,10)
-   rack.rod(metal,[x+side*.13,-1.39,z+.17],[x+side*.17,-.97,z+.64],.041,8)
+   supports.rod(0x9b9686,[x+side*.17,-.44,z-.68],[x+side*.13,-1.39,z+.17],.073,10)
+   supports.rod(metal,[x+side*.13,-1.39,z+.17],[x+side*.17,-.46,z+.64],.041,8)
    rack.cyl(0x858179,x+side*.18,-1.31,z,.092,.084,0,0,Math.PI/2,12)
   }
-  rack.rod(metal,[s*1.66,.14,z-.64],[x,-1.42,z],.096)
-  rack.rod(0xa6a7a5,[x,-1.42,z],[s*2.05,-.36,z+.78],.073)
+  supports.rod(metal,[s*1.66,.14,z-.64],[x,-1.42,z],.096)
+  supports.rod(0xa6a7a5,[x,-1.42,z],[s*2.05,-.36,z+.78],.073)
   rack.cyl(black,x,-1.36,z,.147,.46,0,0,Math.PI/2)
   rack.box(black,x,-1.465,z,.69,.19,2.1,0,0,0,.075)
   rack.box(metal,x,-1.38,z-1.11,.69,.13,.49,.43,0,0,.034)
   for(let j=0;j<7;j++)rack.box(metal,x,-1.375,z-.81+j*.28,.51,.027,.05)
  }
  rack.finish()
+ supports.finish()
  const count=1400,points=new Float32Array(count*3),rain=new T.BufferGeometry()
  for(let j=0;j<points.length;j++)points[j]=Math.random()
  rain.setAttribute('position',new T.BufferAttribute(points,3))
@@ -320,25 +334,42 @@ export function groundRenderer(view,model,interior,clouds){
   u.deep.value.set([0,0,0x434d58,0x304966,0x482835][id])
   u.lightColor.value.set(ice?0xccedff:0xffe6c6)
 
-  rocks=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),new T.MeshStandardMaterial({color:ice?0x82a8bb:0x86513b,roughness:.86,flatShading:true}),id===2?0:1000)
+  const fieldRocks=rockField(id)
+  rocks=new T.InstancedMesh(rockGeometry(),new T.MeshStandardMaterial({color:ice?0x82a8bb:0x86513b,roughness:.96}),fieldRocks.length)
+  // Subpixel stones flicker against the terrain during descent. Ease them
+  // into view over the first two screen pixels, at any render resolution.
+  rocks.material.onBeforeCompile=shader=>{
+   shader.uniforms.pixelHeight=u.pixelHeight
+   shader.vertexShader='uniform float pixelHeight;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    float depthToRock=-(modelViewMatrix*instanceMatrix[3]).z;
+    float diameter=length(instanceMatrix[1].xyz)*projectionMatrix[1][1]*pixelHeight/max(.01,depthToRock);
+    transformed*=smoothstep(.45,2.,diameter);
+   `)
+  }
   let obj=new T.Object3D()
   for(let i=0;i<rocks.count;i++){
-   const {x,z,w,a}=rockField(id)[i]
-   obj.position.set(x,terrain(x,z,id)-w*.51,z);obj.rotation.set(.34,a,.21)
-   obj.scale.set(w,w*(ice?1.66:.73),w*1.14);obj.updateMatrix();rocks.setMatrixAt(i,obj.matrix)
+   const {x,y,z,rotation,stretch}=fieldRocks[i]
+   obj.position.set(x,y,z);obj.rotation.copy(rotation)
+   obj.scale.copy(stretch);obj.updateMatrix();rocks.setMatrixAt(i,obj.matrix)
   }
   scene.add(rocks)
  }
  function render(g,sound,dt,chaseHeight,orbit){
   u.detail.value=+view.ultra()
+  u.pixelHeight.value=renderer.domElement.height
   let s=g.surface
   if(s.id!==id)generate(s.id)
   const wet=id===2,h=s.h,time=s.t,hit=s.impact
   // Project the same world light used by the orbital planet shader.
-  u.sun.value.set(-.84,.53,.2).normalize().applyQuaternion(s.local.basis.clone().invert())
+  model.lighting.dir.set(-.84,.53,.2).normalize()
+  u.sun.value.copy(model.lighting.dir).applyQuaternion(s.local.basis.clone().invert())
   sun.position.copy(u.sun.value)
   const day=T.MathUtils.smoothstep(u.sun.value.y,-.13,.14)
   ambient.intensity=.23+1.42*day;sun.intensity=2.4*day
+  model.lighting.keyLight.value.set(sun.color.r,sun.color.g,sun.color.b).multiplyScalar(day)
+  model.lighting.diskWrap.value=0
+  model.lighting.starlight.value=.08+.92*day
   // A separate crew transport crosses the ice field beyond the landing site.
   if(lander){
    if(h<310&&s.phase==='down')s.flybyStart??=time
@@ -362,7 +393,8 @@ export function groundRenderer(view,model,interior,clouds){
   // One Ranger: the hull is drawn from the seat too, its glass the cabin's windows.
   ship.visible=true
   const envelope=T.MathUtils.smoothstep(h,410,1800)
-  ship.position.set(s.shipX,h+(wet?.96:1.24+.32*g.gearTravel)+s.heave+hit*2,s.shipZ)
+  ship.position.set(s.shipX,h+(wet?.96:1.24+s.gearHeight)+s.heave+hit*2,s.shipZ)
+  u.craftY.value=ship.position.y;u.gear.value=s.gearHeight/.32
   ship.quaternion.copy(s.attitude)
   if(g.view===1||g.view>=4)model.body.rotation.set(0,0,0)
   else model.body.rotation.set(-.023*envelope,0,-.057*envelope)
@@ -413,7 +445,7 @@ export function groundRenderer(view,model,interior,clouds){
   }else if(g.view>=4)mounted(camera,g,ship)
   else if(g.view===1){
    interior.eye(camera.position,g).applyQuaternion(interior.room.quaternion).add(interior.room.position)
-   camera.rotation.set(g.walk?g.pitch:g.pitch-.052-.15*(1-envelope)*Math.min(1,h/150),g.yaw,0,'YXZ')
+   camera.rotation.set(g.walk?g.pitch:g.pitch-cockpitPitch,g.yaw,0,'YXZ')
    camera.quaternion.premultiply(interior.room.quaternion)
   }else{
    let offset=V(5,6.6,29).applyAxisAngle(V(0,1,0),s.yaw)
@@ -501,7 +533,10 @@ export function groundRenderer(view,model,interior,clouds){
  }
  render.gear=g=>{
   legs.visible=g.gearTravel>.001
-  legs.scale.y=g.gearTravel
+  skids.position.y=.95-skidStroke(g.gearTravel)
+  // Keep the pads rigid while the linkages fold into their bays.
+  struts.scale.y=1-skids.position.y/.98
+  struts.position.y=-.44*(1-struts.scale.y)
  }
  render.prepare=k=>{if(id!==k)generate(k)}
  render.release=release

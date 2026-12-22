@@ -1,4 +1,5 @@
-import {Flight,U,euler,port,portQ,timeRate,spinRate,millerRate,millerMap,earthTime,localHour,orbitRate,startPlunge,plungeStep,lostHold,cockpitPitch,aft} from './flight'
+import {Flight,U,euler,port,portQ,timeRate,spinRate,millerRate,millerMap,earthTime,localHour,orbitRate,startPlunge,plungeStep,lostHold,cockpitPitch,stationPitch,aft} from './flight'
+import {astronaut} from './suit'
 import {alpha} from './controls'
 import {metresPerM,circularClockRate,geoStep} from './geodesic'
 import {tidalGPerM,tideEigen} from './kerr/tide'
@@ -490,7 +491,7 @@ for(let j=0;j<12;j++){
   drawDeck(h)
   deckScene.updateMatrixWorld(true)
   const eye=h.walkPos.clone().applyQuaternion(h.stationQ).addScaledVector(h.body[1],U)
-  const fwd=V(0,0,-1).applyQuaternion(euler(-cockpitPitch,0,0)).applyQuaternion(frameAt(h.walkPos,h.zone)).applyQuaternion(h.stationQ)
+  const fwd=V(0,0,-1).applyQuaternion(euler(-stationPitch,0,0)).applyQuaternion(frameAt(h.walkPos,h.zone)).applyQuaternion(h.stationQ)
   const firstHit=dir=>new Raycaster(eye,dir).intersectObject(deckScene,true).find(r=>r.object.visible)
   const cushion=firstHit(V(1,0,0).applyQuaternion(h.stationQ))
   assert(cushion&&cushion.distance>.55&&cushion.distance<.95,'Eye over pilot cushion')
@@ -676,6 +677,7 @@ console.log('Full boosted W, flip, main-engine braking, stop and capture passed.
 g.reset();g.go(3);g.sleep(g.auto.duration+.1);g.sleep()
 assert(g.carrier&&g.arrival===3&&!g.surface&&!g.entry)
 g.startDescent(false);const orbitAlt=g.altitude
+assert(Math.abs(g.maneuverSpeed-1.68)<1e-6,'Separation uses port velocity units before manual entry')
 t(12,{drive:1});assert(!g.guided&&g.entry&&g.altitude<orbitAlt-480)
 g.startDescent()
 t(.5,{drive:-1,vtol:true,brake:true});assert(g.assisting&&g.guided&&!g.liftJet)
@@ -916,7 +918,7 @@ import {breakup} from './breakup'
  // A horizontal ray fan from either seat must meet only real glazing.
  // Convert the deck coordinates to the print's nose-forward Y axis.
  const a=V(),b=V(),c=V(),hit=V()
- for(const side of [-1,1])for(const x of [-.12,0,.12])for(const up of [0,.08]){
+ for(const side of [-1,1])for(const x of [-.12,0,.12])for(const up of [0,Math.tan(-cockpitPitch),.08]){
   const eye=V(side*seatX,8.212-rangerEye[2],rangerEye[1]+deckY).divideScalar(shellScale).add(V(0,39.69,10))
   const ray=new Ray(eye,V(x,1,up).normalize())
   let glass=false
@@ -930,6 +932,32 @@ import {breakup} from './breakup'
  for(let i=0;i<shaped.length;i+=8){
   if(shaped[i+1]>200&&Math.abs(shaped[i])<15)assert((shaped[i+2]-10)*shellScale<deckY+rangerEye[1])
  }
+ for(const side of [-1,1]){
+  let center=0,forward=0
+  extent.makeEmpty()
+  for(let i=0;i<shaped.length;i+=24){
+   if(!shaped[i+7]||shaped[i]*side<0||shaped[i+1]<136)continue
+   const x=Math.max(...[0,8,16].map(k=>Math.abs(shaped[i+k])))
+   if(x<3.1){center++;continue}
+   if(x>=15)continue
+   forward++
+   for(const k of [0,8,16]){
+    assert.equal(shaped[i+k+1],stl.readFloatLE((i+k+1)*4),'Preserve the printed pane outline')
+    extent.expandByPoint(v.fromArray(shaped,i+k))
+   }
+  }
+  assert.equal(center,28);assert.equal(forward,28)
+  const pane=extent.getSize(v).multiplyScalar(shellScale)
+  assert(pane.z<.35&&pane.y<1&&pane.x>1.1,'Low trapezoidal forward pane')
+ }
+ const suit=astronaut(new Scene())
+ for(const depth of [4,7,8]){
+  suit.pose({x:0,z:depth,out:true,depth,move:0,landFlex:0,jumpHeight:0,t:0,inPassage:true},{view:2,yaw:0},0,()=>0)
+  suit.root.updateMatrixWorld(true)
+  const head=extent.setFromObject(suit.root,true).max.y
+  assert(depth===4?head>1.8&&head<1.84:head<1.52,'Helmet clears the aft sleeve at full suit scale')
+ }
+ console.log('Ranger pane outlines, both pilot sightlines and helmet height through the aft sleeve passed.')
  const body=new Scene(),room=group(body,0,deckY,0)
  const external=floorInterface(body,false),inside=floorInterface(room,true)
  body.updateMatrixWorld(true)
