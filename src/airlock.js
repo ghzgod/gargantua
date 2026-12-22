@@ -45,9 +45,11 @@ export function boarding(g){
   const [x,z]=localXZ(s,s.x,s.z)
   if(!atPilotSeat(g)){g.message('Walk up the ramp and forward to the pilot seat');return}
   s.seatApproach=Math.max(0,z-1.24)/1.56
+  if(g.view===2||g.view===3)g.crewView=g.view
   s.closing=true;s.seatMotion=-1;s.seatFrom=[x,z,g.yaw];s.seatTime=0
  }else{
   const fromCabin=g.aboardWalk
+  if(fromCabin&&(g.seatMove||g.walkPos.z<6.5)){g.message('Walk aft to the hatch');return}
   s.out=g.walk=true;s.closing=false;s.seatMotion=fromCabin?0:1;s.seatTime=0
   s.x=s.shipX;s.z=s.shipZ;s.bot.copy(onHull(s,g.tars.x,g.tars.z))
   g.called=false;g.tars=atPost()
@@ -83,10 +85,18 @@ function moveSeat(g,dt){
  g.pitch=-.052-.08*k
  if(f===1){
   s.seatMotion=0;s.eye=1.628
-  if(!out){s.out=false;g.resumeSeat()}
+  if(!out){
+   s.out=false;g.resumeSeat()
+   if(g.crewView===2||g.crewView===3)g.viewAs(g.crewView)
+   g.crewView=1
+  }
  }
 }
 function allowed(s,x,z){
+ // Tripod, torn pressure shell, and the outpost behind the recorder.
+ if(!s.sample&&Math.hypot(x-13,z+22)<.83)return false
+ if(Math.abs(x-13)<1.76&&Math.abs(z+23.55)<.71)return false
+ if(s.id===3&&Math.abs(x-13)<2.57&&Math.abs(z+26)<1.64)return false
  const [u,v]=localXZ(s,x,z),d=Math.abs(u)
  if(d>5.13||v< -10.6||v>8.66)return true
  if(v<.95)return false
@@ -146,10 +156,17 @@ export function crewStep(g,s,dt,c){
   s.walkAngle=(s.walkAngle||0)+(aim-(s.walkAngle||0))*(1-Math.exp(-dt*7))
   s.move=Math.hypot(s.x-a,s.z-b)/dt;s.pace+=s.jumpHeight?0:s.move*dt
   s.stepLength=1.32+.46*clamp((s.move-1.6)/2,0,1)
-  s.gait=((s.gait||0)+(s.jumpHeight?0:s.move)*dt/s.stepLength)%1
+  const gait=s.gait||0,next=gait+(s.jumpHeight?0:s.move)*dt/s.stepLength
+  if(Math.floor(next*2)>Math.floor(gait*2))g.footfall=s.inPassage?'cabin':s.id===2?'water':s.id===3?'ice':'gravel'
+  s.gait=next%1
   s.effort=(s.effort||0)+(Math.min(1,s.move/.9)-(s.effort||0))*(1-Math.exp(-dt*12))
  }
  if(s.out||s.hatch)botWalk(s,dt)
+ if(s.order==='recover'&&!s.sample&&Math.hypot(s.bot.x-13,s.bot.z+22)<2){
+  s.sample=true
+  if(!g.scans.includes(s.id))g.scans.push(s.id)
+  order(s,'follow');g.message('TARS · Flight recorder recovered',4)
+ }
  const open=s.out&&!s.closing||!s.crewInside
  const old=s.hatch
  s.hatch=clamp(s.hatch+(open&&(g.engine==='off'||g.engine==='ready'&&!g.thrust)?1:-1)*dt*.48,0,1)

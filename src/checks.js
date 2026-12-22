@@ -12,6 +12,23 @@ function t(sec,cmd={}){
  for(let i=0;i<sec*60;i++)g.step(1/60,{...idle,...cmd})
  for(let n of [...g.pos.toArray(),g.local,g.far,g.r,g.rate])assert(Number.isFinite(n))
 }
+{
+ const ship=new Flight()
+ ship.practice(2,true)
+ ship.go(0,'tour')
+ assert.equal(ship.auto.center.length(),0)
+ ship.stopAuto(true)
+ ship.go(5,'solo')
+ assert(ship.auto.curve&&!ship.auto.legs&&!ship.carrier)
+ ship.auto.tourAfter=true
+ ship.sleep()
+ assert.equal(ship.auto?.world,5)
+ assert(ship.auto.center.equals(ship.body[5]))
+ ship.reset();ship.viewAs(3)
+ ship.step(.1,{drive:1,camera:{side:1}})
+ assert(ship.freeSpeed>0&&ship.thrust>0)
+ console.log('Selected orbit, independent Ranger transfer, wormhole tour and simultaneous camera and flight inputs passed.')
+}
 assert.equal(isco(0),6);assert.equal(horizon(0),2)
 assert(Math.abs(isco(.998)-1.237)<.003)
 assert(timeRate(6,.94)>timeRate(35,.94))
@@ -26,8 +43,11 @@ assert(timeRate(6,.94)>timeRate(35,.94))
  }
  assert(top<=.262+1e-9&&steepest<=a.x+1e-6&&reached>0&&reached<=.262/a.x+.1)
  assert(Math.abs(g.omega.x-.262)<.001)
+ const coastRate=g.omega.clone()
+ t(1)
+ assert(g.omega.distanceTo(coastRate)<1e-8)
  let rest=-1
- for(let i=0;i<150;i++){g.step(1/60,idle);if(rest<0&&g.omega.length()<1e-9)rest=(i+1)/60}
+ for(let i=0;i<150;i++){g.step(1/60,{...idle,brake:true});if(rest<0&&g.omega.length()<1e-9)rest=(i+1)/60}
  assert(rest>0&&rest<=.384/a.z+.1&&g.omega.length()<.001&&before.length()<1e-9)
 }
 t(3,{drive:1});assert(g.thrust>.9);let l=g.vel.length();t(3);assert(g.vel.length()>=l)
@@ -578,7 +598,7 @@ assert(g.auto===protectedPlan&&Math.abs(g.freePos.distanceTo(cameraStart)-50)<.0
 const boostStart=g.freePos.clone();t(.1,{drive:1,boost:true});assert(Math.abs(g.freePos.distanceTo(boostStart)-27)<.001)
 g.viewAs(2);g.interrupt();assert(!g.auto&&g.interrupted.id===3&&!g.interrupted.prompt&&g.warp===1)
 t(.55);assert(g.interrupted.prompt);g.resume();assert(g.auto.next.id===3)
-g.reset();g.practice(2,true);g.go(0,'tour');const initialAltitude=g.altitude,period=g.auto.duration
+g.reset();g.practice(2,true);g.go(2,'tour');const initialAltitude=g.altitude,period=g.auto.duration
 assert(period>4000&&period<7000);g.sleep(period*.5)
 assert(Math.abs(g.altitude-initialAltitude)<.1)
 t(.1,{y:1});assert(g.auto?.type==='tour');g.interrupt();t(.6);g.resume()

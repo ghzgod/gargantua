@@ -55,6 +55,9 @@ export function actuate(g,dt,c,near){
  const {x=0,y=0,z=0,brake=false,precision=false}=c
  const rates=V(clamp(x,-1,1),clamp(y,-1,1),clamp(z,-1,1)).multiply(limit(g))
  const a=alpha(g)
+ if(c.coastRotation&&!brake){
+  for(const axis of ['x','y','z'])if(!rates[axis])rates[axis]=g.omega[axis]
+ }
  if(c.rollRate!=null){
   // A spin inherited from the port can exceed the manual roll limit.
   rates.z=c.rollRate

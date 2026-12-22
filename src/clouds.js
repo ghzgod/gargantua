@@ -19,15 +19,16 @@ export function cloudDeck(){
    void main(){
     vec3 d=normalize(dir),p=vec3(t*.038,h*.0038,t*.048);
     float cover=0.,light=0.;
-    for(int i=0;i<5;i++){
-     vec3 q=p+d*(1.3+float(i)*.83);
+    for(int i=0;i<8;i++){
+     vec3 q=p+d*(1.3+float(i)*.52);
      float n=field(q)*.59+field(q*2.36)*.28+field(q*5.7)*.13;
-     float a=smoothstep(.22,.74,n)*.65;
+     n+=.06*(field(q*11.4)-.5);
+     float a=smoothstep(.23,.72,n)*.48;
      light+=(1.-cover)*a*(.36+1.4*field(q+vec3(-.2,.33,-.1)));
      cover+=(1.-cover)*a;
     }
     vec3 c=shade*(.31+.64*light+.19*d.y);
-    gl_FragColor=vec4(c,clamp(opacity*(.35+.88*cover)+smoothstep(.88,1.,opacity),0.,1.));
+    gl_FragColor=vec4(c,mix(opacity*(.34+.65*cover),1.,smoothstep(.8,1.,opacity)));
     #include <colorspace_fragment>
    }`
  }))
@@ -44,6 +45,8 @@ export function cloudDeck(){
   cloud.scale.setScalar(Math.max(1.65,1.35/camera.aspect))
   cloud.position.copy(camera.position)
   u.t.value=g.t;u.h.value=alt;u.opacity.value=opacity
-  u.shade.value.set([0,0,0x93a4b0,0xa9c3d6,0xc29476][s?.id??e.id])
+  const normal=s?s.local.normal:g.pos.clone().sub(g.body[e.id]).normalize()
+  const day=T.MathUtils.smoothstep(normal.dot(new T.Vector3(-.84,.53,.2).normalize()),-.13,.14)
+  u.shade.value.set([0,0,0x93a4b0,0xa9c3d6,0xc29476][s?.id??e.id]).multiplyScalar(.09+.91*day)
  }
 }

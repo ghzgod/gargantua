@@ -1,5 +1,5 @@
 import {iceField} from './ice'
-import {deckHeight,localXZ} from './airlock'
+import {deckHeight} from './airlock'
 import {mounted} from './mounts'
 import {exhaust} from './power'
 import * as T from 'three'
@@ -36,7 +36,7 @@ vec3 sky(vec3 d){
  c=mix(c,mix(air*1.13,deep*.76,holes),smoothstep(.0,.25,vertical)*.95);
  c+=lightColor*(.5*pow(shine,14.)+pow(shine,105.)+.81*pow(shine,4900.))*(1.-holes*.82);
  c=mix(c,air,.38*(1.-smoothstep(.0,.11,vertical)));
- return mix(c,deep*.76,storm*.52);
+ return mix(c,deep*.76,storm*.52)*(.054+.946*smoothstep(-.13,.14,sun.y));
 }
 `
 const patchShader=`
@@ -160,8 +160,11 @@ void main(){
   color=mix(soil,cap,layer)*(.42+a*.49+b*.46+strata)*(.35+max(dot(n,sun),0.)*1.18);
   color+=lightColor*pow(max(dot(reflect(-v,n),sun),0.),35.)*.32;
  }
- float shadow=exp(-dot((p-craft)*vec2(.19,.109),(p-craft)*vec2(.19,.109))*1.91);
- color*=1.-.88*shadow*exp(-alt*.24);
+ vec2 projected=p-craft+sun.xz*(alt+1.4)/max(.18,sun.y);
+ vec2 oriented=mat2(cos(hullYaw),sin(hullYaw),-sin(hullYaw),cos(hullYaw))*projected;
+ vec2 footprintUV=oriented/(vec2(5.3,9.4)+alt*.07);
+ float shadow=1.-smoothstep(.72,1.17,length(footprintUV));
+ color*=1.-.75*shadow*exp(-alt*.045)*smoothstep(-.03,.15,sun.y);
  vec2 footprint=(p-boots)*vec2(1.7,2.4);
  color*=1.-.84*exp(-dot(footprint,footprint)*2.1);
  color*=1.-.43*exp(-dot(p-boots,p-boots)*1.8);
@@ -169,15 +172,21 @@ void main(){
  color*=1.-.65*exp(-dot(p-vec2(13.,-22.),p-vec2(13.,-22.))*2.);
  float fog=1.-exp(-dist*(world<2.5?.000038:.00158)*(1.+storm*2.15+(world>2.5?pow(storm,5.)*145.:0.)));
  color=mix(color,air*(1.-storm*.4),fog);
- gl_FragColor=vec4(color,1.);
+ gl_FragColor=vec4(color*(.106+.894*smoothstep(-.13,.14,sun.y)),1.);
  #include <colorspace_fragment>
 }`
-import {terrain} from './terrain'
+import {terrain,grid,divisions} from './terrain'
 function landscape(id,uniforms){
  const ocean=id===2
- let geom=new T.PlaneGeometry(1,1,ocean?228:282,ocean?512:282)
+ let geom=new T.PlaneGeometry(1,1,ocean?228:divisions,ocean?512:divisions)
+ const field=ocean?null:grid(id)
  let pos=geom.attributes.position,expand=v=>v*94+v**3*1950+v**15*12500
  for(let i=0;i<pos.count;i++){
+  if(field){
+   const col=i%(divisions+1),row=Math.floor(i/(divisions+1))
+   pos.setXYZ(i,field.axis[col],field.rows[row][col],field.axis[row])
+   continue
+  }
   let a=pos.getX(i)*2,b=-pos.getY(i)*2
   let x=expand(a),z=ocean?b*144+6900*b**3+7700*b**21:expand(b)
   pos.setXYZ(i,x,terrain(x,z,id),z)
@@ -202,16 +211,35 @@ export function groundRenderer(view,model,interior,clouds){
  const u={};for(let [k,v] of Object.entries({detail:0,randomField,hullPlane:new T.Vector4(),wake:randomField,wakeOrigin:new T.Vector2(),t:0,planing:0,hullYaw:0,stepRate:0,front:0,storm:0,world:2,alt:0,touch:-1,robot:new T.Vector2(),craft:new T.Vector2(),boots:new T.Vector2(),sun:V(),air:new T.Color(),lightColor:new T.Color(),deep:new T.Color()}))u[k]={value:v}
  sky.material.uniforms=u
  const sun=new T.DirectionalLight(0xffeed9,2.4)
- scene.add(sun,new T.HemisphereLight(0xe2edff,0x897265,1.65))
+ const ambient=new T.HemisphereLight(0xe2edff,0x897265,1.65)
+ scene.add(sun,ambient)
  let lander
  const beacon=group(scene,13,0,-22),b=batch(beacon)
  b.cyl(metal,0,.7,0,.11,1.7,0);b.box(black,0,1.37,0,.6,.77,.44,0,0,0,.065)
  for(let s of [-1,1])b.rod(metal,[0,1.18,0],[s*.54,.05,0],.057)
  b.cyl(amber,0,1.886,0,.126,.31,0,0,0,12,.126,1)
  b.finish();let lamp=glow(beacon,0,1.98,0,3.8,3.8,0xff9634,1)
- const legs=group(scene),rack=batch(legs)
+ const wreck=group(scene,13,0,-23.55),shell=batch(wreck)
+ shell.box(black,0,.26,0,2.88,.5,.75,.19,0,-.1,.05)
+ for(let i=0;i<6;i++)shell.box(i===2?amber:metal,i*.49-1.23,.56,.05,.465,.098,.81,.07*i,0,(i-2)*.13)
+ shell.rod(metal,[-1.2,.39,0],[-.65,1.3,0],.05)
+ shell.finish()
+ const outpost=group(scene,13,0,-26),base=batch(outpost)
+ base.box(0xc5c8c0,0,1.09,0,4.5,2.32,2.56,0,0,.04,.22)
+ base.box(black,-1.15,.88,1.29,.87,1.8,.12,0,0,0,.08)
+ base.box(0x243b4c,.69,1.52,1.28,1.96,.52,.11,0,0,0,.04)
+ base.box(amber,.69,1.14,1.3,1.96,.065,.09)
+ base.finish()
+ const flag=group(wreck,1.28,0,0),fabric=batch(flag)
+ fabric.rod(metal,[0,0,0],[0,2.6,0],.022)
+ for(let j=0;j<13;j++)fabric.box(j%2?0xeeeeea:0xa42931,-.45,2.54-j*.037,0,.9,.038,.009)
+ fabric.box(0x18365b,-.18,2.429,0,.36,.26,.013)
+ for(let j=0;j<9;j++)for(let i=0;i<6-j%2;i++)fabric.box(0xffffff,-.03-.06*i-.03*(j%2),2.54-.028*j,0,.012,.012,.018)
+ fabric.finish()
+ const legs=group(model.ship),rack=batch(legs)
+ legs.visible=false
  for(let s of [-1,1])for(let f of [-1,1]){
-  const x=s*2.35,z=f*4
+  const x=s*2.84,z=f*4.6
   rack.box(0x22262b,x,-.91,z,.84,.12,1.95,0,0,0,.055)
   for(const side of [-1,1]){
    rack.rod(0x9b9686,[x+side*.17,-.87,z-.68],[x+side*.13,-1.39,z+.17],.073,10)
@@ -221,7 +249,7 @@ export function groundRenderer(view,model,interior,clouds){
   rack.rod(metal,[s*1.66,.14,z-.64],[x,-1.42,z],.096)
   rack.rod(0xa6a7a5,[x,-1.42,z],[s*2.05,-.36,z+.78],.073)
   rack.cyl(black,x,-1.36,z,.147,.46,0,0,Math.PI/2)
-  rack.box(black,x,-1.48,z,.69,.19,2.1,0,0,0,.075)
+  rack.box(black,x,-1.465,z,.69,.19,2.1,0,0,0,.075)
   rack.box(metal,x,-1.38,z-1.11,.69,.13,.49,.43,0,0,.034)
   for(let j=0;j<7;j++)rack.box(metal,x,-1.375,z-.81+j*.28,.51,.027,.05)
  }
@@ -280,6 +308,8 @@ export function groundRenderer(view,model,interior,clouds){
    u.wake.value=wake
   }
   id=k;field=landscape(id,u);scene.add(field)
+  for(const item of [beacon,wreck,outpost])item.position.y=terrain(item.position.x,item.position.z,id)
+  flag.visible=id===4;outpost.visible=id===3
   let ice=id===3
   if(ice){
    shelves=iceField();scene.add(shelves)
@@ -289,8 +319,7 @@ export function groundRenderer(view,model,interior,clouds){
   u.air.value.set([0,0,0xc0c0b9,0xb5cdda,0xe6b386][id])
   u.deep.value.set([0,0,0x434d58,0x304966,0x482835][id])
   u.lightColor.value.set(ice?0xccedff:0xffe6c6)
-  u.sun.value.set(-.43,ice?.34:.24,-.88).normalize()
-  sun.position.copy(u.sun.value)
+
   rocks=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),new T.MeshStandardMaterial({color:ice?0x82a8bb:0x86513b,roughness:.86,flatShading:true}),id===2?0:1000)
   let obj=new T.Object3D()
   for(let i=0;i<rocks.count;i++){
@@ -306,6 +335,11 @@ export function groundRenderer(view,model,interior,clouds){
   let s=g.surface
   if(s.id!==id)generate(s.id)
   const wet=id===2,h=s.h,time=s.t,hit=s.impact
+  // Project the same world light used by the orbital planet shader.
+  u.sun.value.set(-.84,.53,.2).normalize().applyQuaternion(s.local.basis.clone().invert())
+  sun.position.copy(u.sun.value)
+  const day=T.MathUtils.smoothstep(u.sun.value.y,-.13,.14)
+  ambient.intensity=.23+1.42*day;sun.intensity=2.4*day
   // A separate crew transport crosses the ice field beyond the landing site.
   if(lander){
    if(h<310&&s.phase==='down')s.flybyStart??=time
@@ -342,25 +376,25 @@ export function groundRenderer(view,model,interior,clouds){
   sprayU.vent.value=s.vent|| (s.flood==='draining'?.31:0)
   sprayU.lift.value=Math.min(1,g.liftPower*2)*Math.exp(-h*.2)+Math.exp(-Math.abs(time-s.touch))+.5*Math.min(1,s.heave/20)
   spray.visible=wet&&(sprayU.vent.value>0||sprayU.lift.value>.02)
-  legs.visible=ship.visible&&g.gearTravel>.001;legs.scale.y=g.gearTravel;legs.position.copy(ship.position);legs.quaternion.copy(ship.quaternion)
+  render.gear(g)
   interior.update(g,sound,dt)
   interior.room.visible=true;interior.follow(model.body)
   const foot=(x,z)=>deckHeight(s,x,z,terrain(x,z,id)-(wet?.34:0))
   const height=foot(s.x,s.z)
   suit.pose(s,g,height,foot)
   unit.bot.visible=s.out||s.hatch>0;unit.bot.position.copy(s.bot);unit.bot.position.y=foot(s.bot.x,s.bot.z)
-  unit.bot.scale.setScalar(s.inPassage?.87:1)
+  unit.bot.scale.setScalar(1)
   unit.bot.rotation.y=s.heading
   const sampling=/Sampling|Testing/.test(s.botActivity||'')
   unit.bot.rotation.x=sampling?-.16*Math.sin(Math.PI*clamp((s.nextJob-s.t)/10,0,1)):0
   if(s.out)unit.pose(s.stride*3.13,Math.min(1,s.robotSpeed*.48),sound.level,false,s.roll,s.stride);if(s.out)unit.refresh(g,sound)
-  if(unit.bot.visible&&!g.propScale)unit.bot.scale.setScalar(.9+.1*T.MathUtils.smoothstep(localXZ(s,s.bot.x,s.bot.z)[1],8,12))
   lamp.material.opacity=.72+.27*Math.sin(time*6);beacon.visible=!s.sample
   if(s.out){
    const sleeve=s.inPassage?T.MathUtils.smootherstep(s.depth,5.25,6.83)*(1-T.MathUtils.smootherstep(s.depth,8.35,9.78)):0
    const eyeHeight=T.MathUtils.lerp(s.eye||1.628,1.21,sleeve)
-   camera.position.set(s.x,height+(s.jumpHeight||0)-.071*(s.landFlex||0)+eyeHeight+Math.sin(s.pace*4)*.027,s.z)
-   camera.rotation.set(g.pitch,g.yaw,.017*Math.sin(s.pace*2),'YXZ')
+   const phase=(s.gait||0)*2*Math.PI,bob=(s.effort||0)*(s.jumpHeight?0:1)
+   camera.position.set(s.x,height+(s.jumpHeight||0)-.071*(s.landFlex||0)+eyeHeight-Math.cos(phase*2)*.027*bob,s.z)
+   camera.rotation.set(g.pitch,g.yaw,.017*Math.sin(phase)*bob,'YXZ')
    if(g.view!==1){
     const focus=suit.root.position.clone().add(V(0,1.13,0))
     let off=g.view===2?V(.46,.79,3.54).applyEuler(new T.Euler(clamp(g.pitch,-.88,.17),g.yaw,0,'YXZ')):
@@ -443,6 +477,10 @@ export function groundRenderer(view,model,interior,clouds){
     camera.quaternion.premultiply(new T.Quaternion().setFromUnitVectors(offset.normalize(),safe.normalize()))
    }
   }
+  if(g.view===3){
+   const p=camera.position
+   p.y=Math.max(p.y,.62+(wet?water(s,p.x,p.z):terrain(p.x,p.z,id)))
+  }
   if(s.out&&unit.bot.visible){
    const eye=camera.position,ray=V(s.x,height+1.23,s.z).sub(eye)
    const delta=unit.bot.position.clone().add(V(0,1.12,0)).sub(eye)
@@ -455,6 +493,10 @@ export function groundRenderer(view,model,interior,clouds){
   clouds(scene,camera,g)
   renderer.setRenderTarget(null);renderer.clear();renderer.render(scene,camera)
   space.add(ship,interior.room)
+ }
+ render.gear=g=>{
+  legs.visible=g.gearTravel>.001
+  legs.scale.y=g.gearTravel
  }
  render.prepare=k=>{if(id!==k)generate(k)}
  render.release=release

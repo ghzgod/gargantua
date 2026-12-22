@@ -61,7 +61,7 @@ export function astronaut(scene){
   b.add(shape.scale(w,h,d),c,x,y,z)
  }
  round(b,shell,0,.286,0,.254,.344,.168)
- b.box(shell,0,.272,.008,.481,.517,.29,0,0,0,.104)
+ round(b,shell,0,.374,.008,.251,.211,.174)
  round(b,shell,0,.035,0,.227,.162,.148)
  for(let i=0;i<6;i++)b.tor(i%2?shell:binding,0,.087+i*.017,0,.163,.012,Math.PI/2,0,0,24)
  b.box(leather,0,.24,.14,.407,.4,.15,0,0,0,.055)
@@ -147,7 +147,15 @@ export function astronaut(scene){
   joints.push({arm,elbow,leg,knee,ankle,side})
  }
  b.finish()
- return {root,pose(s,g,height,foot){
+ return {root,seated(){
+  // Seat pivot is 34 cm above the cabin deck. Match the seated eye height.
+  root.position.set(0,-.66,.045)
+  body.rotation.x=.055
+  for(const {arm,elbow,leg,knee,ankle,side} of joints){
+   leg.rotation.x=1.48;knee.rotation.x=-1.24;ankle.rotation.x=-.24
+   arm.rotation.set(.52,0,side*.08);elbow.rotation.x=1.06
+  }
+ },pose(s,g,height,foot){
   root.visible=s.out&&g.view!==1
   if(!root.visible)return
   const yaw=g.yaw+(s.walkAngle||0),sn=Math.sin(yaw),cs=Math.cos(yaw)
@@ -156,7 +164,9 @@ export function astronaut(scene){
   root.position.set(s.x,height+s.jumpHeight,s.z);root.rotation.y=yaw
   pelvis.position.y=.905-.105*s.landFlex-w*(.044+.022*Math.cos(phase*4*Math.PI))
   pelvis.position.x=.027*w*Math.sin(phase*Math.PI*2)
-  body.rotation.y=.097*Math.sin(phase*2*Math.PI)*w
+  pelvis.rotation.y=-.078*Math.cos(phase*2*Math.PI)*w
+  body.rotation.y=-2*pelvis.rotation.y
+  body.rotation.z=-.048*w*Math.sin(phase*2*Math.PI)
   body.rotation.x=-.044*s.move
   body.position.y=.015+.003*Math.sin(s.t*2)
   for(const {arm,elbow,leg,knee,ankle,side} of joints){
@@ -177,7 +187,7 @@ export function astronaut(scene){
    knee.rotation.x=-Math.acos(clamp((d*d-.408**2-.399**2)/(2*.408*.399),-1,1))
    ankle.rotation.x=clamp(Math.atan2(floor(z-.1)-floor(z+.1),.2),-.47,.47)-leg.rotation.x-knee.rotation.x-.28*lift
    arm.rotation.z=side*(.14+.034*w+.36*air)
-   arm.rotation.x=1.05*z+.04
+   arm.rotation.x=1.05*z+.04+.02*Math.sin(s.t*2)
    elbow.rotation.x=.18+.28*w+.54*run
   }
  }}

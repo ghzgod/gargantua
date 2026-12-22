@@ -78,7 +78,7 @@ There are no film recordings or soundtrack samples.
 
 SOFTWARE AND TYPE
 
-starfield by DRG Software Solutions LLC, MIT license. GPU, uniform, texture,
+WebGPU rendering modules by DRG Software Solutions LLC, MIT license. GPU, uniform, texture,
 binding and fullscreen rendering modules are used for WebGPU.
 https://github.com/dgreenheck
 The Kerr solver, game logic and compositing passes are specific to Gargantua.

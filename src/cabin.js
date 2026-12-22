@@ -1,3 +1,4 @@
+import {astronaut} from './suit'
 import {deckY,seatX,seatZ,floorPort,transom} from './airframe'
 import {floorInterface,pressureFace} from './model'
 import {fitInside} from './hullfit'
@@ -308,11 +309,14 @@ export function cabin(scene,av){
  bulk.finish()
  const outer=pressureFace(rear,true,true)
  outer.rotation.y=Math.PI;outer.position.set(0,-deckY,-.091)
+ const pilot=astronaut(seats[0])
+ pilot.seated()
  const stationCrew=group(scene),unit=walker(room),bot=unit.bot
  bot.position.set(1.055,0,2.754);bot.rotation.y=Math.PI
 
  let step=0
  function update(g,sound,dt){
+  pilot.root.visible=g.view!==1&&g.inRanger&&!g.walk&&!g.aboardWalk&&!g.surface?.out&&!g.eva
   rear.visible=g.openPort<.01&&!(g.surface?.hatch>0)
   bot.visible=!g.surface?.out&&!g.surface?.hatch
   // Drawn whenever the eye is aboard or close enough to see in through the windows.
@@ -331,7 +335,7 @@ export function cabin(scene,av){
     stationCrew.position.copy(g.body[1]).multiplyScalar(U)
     stationCrew.quaternion.copy(g.stationQ)
     if(b.zone==='ring')toStation(b.x,0,b.z,bot.position)
-    else bot.position.set(b.y+(g.propScale?.76:1),b.x,b.z)
+    else bot.position.set(b.y+1,b.x,b.z)
     frameAt(bot.position,b.zone,bot.quaternion)
     bot.rotateY(b.yaw)
    }else{
@@ -339,7 +343,7 @@ export function cabin(scene,av){
     bot.position.set(b.x,0,b.z);bot.rotation.set(0,b.yaw??Math.PI,0)
    }
    const phase=(b.stride||0)*3.59%(Math.PI*2)
-   if(b.moving&&phase<step&&bot.visible&&bot.position.distanceTo(g.walkPos)<6)sound.clunk(.32)
+   if((g.surface||g.linked&&!g.weightless)&&b.moving&&phase<step&&bot.visible&&bot.position.distanceTo(g.walkPos)<6)sound.clunk(.32)
    step=phase
    unit.pose(phase,b.moving?1:0,sound.level,b.moving)
   }

@@ -56,7 +56,7 @@ export function chaseLook(camera){
  }
  function move(e,sense){
   if(pointer!==e.pointerId)return false
-  if(!e.ctrlKey||!e.buttons){release();return true}
+  if(!e.buttons){release();return true}
   const scale=.005*sense/100
   yaw-=(e.clientX-x)*scale
   yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw))
@@ -69,7 +69,8 @@ export function chaseLook(camera){
   camera.quaternion.multiply(rotation.setFromEuler(angles))
   camera.position.copy(target).add(local.applyQuaternion(camera.quaternion))
  }
- function frame(enabled){
+ function frame(enabled,rear=false){
+  if(enabled&&rear){angles.set(0,Math.PI,0);return orbit}
   if(!enabled){pointer=null;yaw=pitch=0}
   if(!yaw&&!pitch)return null
   if(pointer==null){

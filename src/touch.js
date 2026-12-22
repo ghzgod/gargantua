@@ -106,11 +106,11 @@ export function touchDeck(g,tapLift,toggleGear){
    const sameDeck=flying(next)&&flying(mode)
    if(sameDeck){
     for(const [id,cmd] of contacts){
-     if(!['KeyW','KeyS','KeyA','KeyD'].includes(cmd.keys[0]))release(id)
+     if(!['KeyW','KeyS','ArrowLeft','ArrowRight'].includes(cmd.keys[0]))release(id)
      else cmd.keys.length=1
     }
     for(const el of [...trim.children,...power.children]){
-     if(!['KeyW','KeyS','KeyA','KeyD'].includes(el.dataset.hold))el.remove()
+     if(!['KeyW','KeyS','ArrowLeft','ArrowRight'].includes(el.dataset.hold))el.remove()
      else el.classList.toggle('held',down(el.dataset.hold))
     }
    }else reset()
@@ -121,7 +121,7 @@ export function touchDeck(g,tapLift,toggleGear){
     else button(power,'CameraUp','Up')
     button(power,'ShiftLeft',next==='foot'?'Run':'Fast')
    }else if(next!=='linked'){
-    if(!sameDeck){button(trim,'KeyA','roll','Roll left');button(trim,'KeyD','roll','Roll right')}
+    if(!sameDeck){button(trim,'ArrowLeft','roll','Roll left');button(trim,'ArrowRight','roll','Roll right')}
     if(mode==='air'){
      button(trim,'gear','Gear','Toggle landing gear')
      button(trim,'KeyZ','Drag','Air brake')

@@ -74,6 +74,7 @@ function main(){
  // A cabin-scale near plane costs depth precision on distant hull plates, which then
  // z-fight as the ring turns. Push it out to half the clearance to the nearest hull.
  function nearPlane(){
+  if(g.surface&&!g.surface.out&&[2,3].includes(g.view))return .4
   if(g.entry||g.surface||g.fall||g.eva||!model.ready())return .025
   if(!shipRadius){const s=new T.Box3().setFromObject(model.ship).getBoundingSphere(new T.Sphere());shipRadius=s.radius+s.center.distanceTo(model.ship.position)}
   let gap=camera.position.distanceTo(model.ship.position)-shipRadius
@@ -91,7 +92,7 @@ function main(){
  const locked=()=>g.assisting&&!g.aboardWalk&&!g.walk&&(g.view!==3||g.surface||g.entry)
  let throttle=false,boosted=false
  options.clearDrive=()=>{throttle=false;boosted=false}
- const manualDrive=()=>!g.assisting&&!g.freeCamera&&!g.walk&&!g.aboardWalk&&!g.eva&&(!g.docked||g.enduranceChase)&&!g.seal&&!g.fall&&!g.surface?.out&&g.scope<0&&g.engine==='ready'
+ const manualDrive=()=>!g.assisting&&!g.walk&&!g.aboardWalk&&!g.eva&&(!g.docked||g.enduranceChase)&&!g.seal&&!g.fall&&!g.surface?.out&&g.scope<0&&g.engine==='ready'
  function toggleDrive(code){
   if(!manualDrive())return false
   if(code==='KeyW'&&options.throttleToggle){
@@ -131,6 +132,8 @@ function main(){
   }
   if(g.dockCountdown&&(k==='KeyY'||k==='KeyN')){ui.act(k==='KeyY'?'dockYes':'dockNo');return true}
   if(k==='KeyO'&&g.linked&&g.inRanger){ui.act('toHelm');return true}
+  if(k==='KeyX'&&g.surface&&!g.surface.out&&g.aboardWalk&&g.walk&&g.walkPos.z>=6.5){ui.act('exit');return true}
+  if(g.freeCamera&&!g.walk&&['KeyI','KeyJ','KeyK','KeyL','KeyU','KeyN'].includes(k))return
   if(k==='KeyU'&&g.linked){ui.act(g.inRanger?'undock':'toRanger');return true}
   if(k==='KeyL'&&g.walk&&!g.inRanger){ui.act('ladder');return true}
   if(g.assisting&&(k==='KeyX'||k==='KeyI'||k==='KeyL'||locked()&&flightKeys.has(k))){
@@ -150,7 +153,7 @@ function main(){
   if(k==='KeyX')Array.from($('actions').querySelectorAll('button')).find(b=>b.querySelector('kbd')?.textContent==='X')?.click()
   if(k==='KeyQ')$('actions').querySelector('[data-do="scan"]')?.click()
   if(k==='KeyC')ui.act('view'+(g.view%(g.surface?.out||g.eva?3:g.surface?6:8)+1))
-  let a={Digit1:'view1',Digit2:'view2',Digit3:'view3',Digit4:'view4',Digit5:'view5',Digit6:'view6',Digit7:'view7',Digit8:'view8',KeyR:'reset',KeyP:'pause',KeyF:'stand',KeyE:'tars',KeyG:'map',Slash:'help'}[k]
+  let a={Digit1:'view1',Digit2:'view2',Digit3:'view3',Digit4:'view4',Digit5:'view5',Digit6:'view6',Digit7:'view7',Digit8:'view8',KeyP:'pause',KeyF:'stand',KeyE:'tars',KeyG:'map',Slash:'help'}[k]
   if(a)ui.act(a)
  }
  function toggleHud(){
@@ -167,14 +170,11 @@ function main(){
   if(e.repeat)return
   if(e.code.startsWith('Shift')&&g.freeCamera&&!ui.state.panel)shiftTap={code:e.code,at:e.timeStamp}
   if(dispatch(e.code))return
-  // A held camera control must not become the ship's brake on a view change.
-  if(e.code==='Space'&&g.freeCamera&&!ui.state.panel){keys.add('CameraUp');return}
   if(e.code==='Space'&&g.walk&&!g.inRanger&&!ui.state.panel)pendingJump=true
   if(!ui.state.panel&&!toggleDrive(e.code))keys.add(e.code)
  })
  addEventListener('keyup',e=>{
   keys.delete(e.code)
-  if(e.code==='Space')keys.delete('CameraUp')
   if(shiftTap?.code===e.code){
    if(g.freeCamera&&!ui.state.panel&&e.timeStamp-shiftTap.at<300)g.cycleSpeed()
    shiftTap=null
@@ -191,11 +191,12 @@ function main(){
  canvas.oncontextmenu=e=>e.preventDefault()
  let head=null
  const save=logbook(g,{
-  read:()=>({throttleToggle:!!options.throttleToggle,boostToggle:!!options.boostToggle,profile:options.profile,sense:options.sense,volume:sound.volume,music:sound.music,muted:sound.muted,
+  read:()=>({runInBackground:!!options.runInBackground,pitchUp:!!options.pitchUp,throttleToggle:!!options.throttleToggle,boostToggle:!!options.boostToggle,profile:options.profile,sense:options.sense,volume:sound.volume,music:sound.music,muted:sound.muted,
    hide,panel:ui.state.panel,id:ui.state.id,humor:ui.state.humor,honesty:ui.state.honesty,chase:tracking?chase:null}),
   write:p=>{
    if(p.chase?.isQuaternion){chase.copy(p.chase);tracking=true}
    if(['economy','adaptive','ultra'].includes(p.profile)){options.profile=p.profile;view.profile(p.profile)}
+   options.runInBackground=!!p.runInBackground;options.pitchUp=!!p.pitchUp
    options.throttleToggle=!!p.throttleToggle;options.boostToggle=!!p.boostToggle
    if(p.sense!=null)options.sense=p.sense
    for(const k of ['volume','music','muted'])if(p[k]!=null)sound[k]=p[k]
@@ -214,7 +215,7 @@ function main(){
   if(ui.state.panel){ui.close();return}
   if(g.sol&&g.scope>=0)return
   canvas.setPointerCapture(e.pointerId)
-  if(e.pointerType==='mouse'&&e.ctrlKey&&canOrbit()){
+  if(e.pointerType==='mouse'&&canOrbit()){
    e.preventDefault();look.begin(e);return
   }
   if(locked()&&g.view!==1&&g.view!==3){cueTakeControl();return}
@@ -258,9 +259,15 @@ function main(){
   if(g.sol&&g.scope>=0)return {}
   let drive=(throttle?1:pressed('KeyW'))-pressed('KeyS'),side=pressed('KeyD')-pressed('KeyA')
   if(pointers.size===2&&!pad.enabled.matches)drive=clamp((gap()-pinch)/64,-1,1)
-  let steer=g.walk||g.view===3?1.6:1
+  const foot=g.walk||g.aboardWalk||g.surface?.out||g.eva,steer=foot?1.6:1
   let x=pressed('ArrowUp')-pressed('ArrowDown'),y=pressed('ArrowLeft')-pressed('ArrowRight')
-  if(axes){
+  const vacuum=!foot&&!g.surface&&!g.entry
+  if(!foot&&!options.pitchUp)x=-x
+  const roll=vacuum?y:-side+Number(pad.down('ArrowLeft'))-Number(pad.down('ArrowRight'))
+  if(!foot&&!vacuum)y-=Number(pad.down('ArrowLeft'))-Number(pad.down('ArrowRight'))
+  if(vacuum)y=g.freeCamera?0:pressed('KeyJ')-pressed('KeyK')
+  if(foot&&drive&&side){y-=side;side=0}
+  if(axes&&!g.freeCamera){
    drive=clamp(drive+axes.drive,-1,1);side=clamp(side+axes.side,-1,1)
    x+=axes.x;y+=axes.y
   }
@@ -287,9 +294,10 @@ function main(){
   }
   dx=dy=0
   const movement={x:clamp(x,-1,1)*steer,y:clamp(y,-1,1)*steer,drive,side,boost:boosted||pressed('ShiftLeft')||pressed('ShiftRight')}
-  if(g.freeCamera)return {...movement,ascend:pressed('CameraUp')}
+  if(g.freeCamera&&!g.walk)movement.camera={drive:(axes?.drive||0)+pressed('KeyI')-pressed('KeyK'),side:(axes?.side||0)+pressed('KeyL')-pressed('KeyJ'),ascend:pressed('CameraUp')+pressed('KeyU')-pressed('KeyN'),boost:movement.boost,crewRate:1}
+  const lateral=vacuum?side:g.freeCamera?0:pressed('KeyK')-pressed('KeyJ')
   const localLift=(g.surface&&!g.surface.out||g.entry||g.liftAxis)&&!g.walk&&!g.aboardWalk
-  return {vtol:!!localLift&&!!pressed('Space'),precision:pressed('KeyZ')||axes?.precision,strafe:clamp(pressed('KeyK')-pressed('KeyJ')+(axes?.strafe||0),-1,1),lift:clamp(pressed('KeyU')-pressed('KeyN')+(axes?.lift||0),-1,1),...movement,z:g.view===3?0:-side,brake:localLift?pressed('KeyB'):pressed('Space')||pendingJump&&g.walk&&!g.inRanger}
+  return {vtol:!!localLift&&!!pressed('Space'),precision:pressed('KeyZ')||axes?.precision,strafe:clamp(lateral+(axes?.strafe||0),-1,1),lift:g.freeCamera?0:clamp(pressed('KeyU')-pressed('KeyN')+(axes?.lift||0),-1,1),...movement,z:foot?0:roll,brake:localLift?pressed('KeyB'):pressed('Space')||pendingJump&&g.walk&&!g.inRanger}
  }
  const clouds=cloudDeck()
  let roll=-.058,ground,local=false
@@ -299,7 +307,7 @@ function main(){
   ground.prepare(id)
  }
  function draw(dt){
-  const orbit=look.frame(canOrbit())
+  const orbit=look.frame(canOrbit(),pressed('KeyR'))
   const scale=Math.max(1,.74/camera.aspect)
   const chaseY=(pad.enabled.matches&&camera.aspect<1?(innerHeight<730?2.16:3.18):5.57)+Math.sin(g.t*.5)*.077
   if(g.surface){
@@ -509,6 +517,8 @@ function main(){
   const drift=g.docked||g.carrier?0:T.MathUtils.smoothstep(g.range,50,100)
   if(g.view>=4||g.view===1)model.body.rotation.set(0,0,0)
   else model.body.rotation.set(drift*(-.023+g.omega.x*.22),0,drift*roll)
+  if(g.gearTravel>0)ground??=groundRenderer(view,model,interior,clouds)
+  ground?.gear(g)
   model.update(g.t,exhaust(g),g.carrier||g.docked||g.seal||g.fall||g.eva?null:g.omega,1,null,g.translation,g.liftPower,g.precision,g.openPort)
   interior.follow(model.body)
   if(cockpit)av.update(g)
@@ -552,7 +562,13 @@ function main(){
   if(model.ready()&&view.ready()&&$('boot'))$('boot').remove()
  }
  let last=0,avg=.017,lastSample=0,quality=.95
+ let unfocused=false
+ const suspended=()=>!options.runInBackground&&(document.hidden||unfocused)
+ addEventListener('blur',()=>{unfocused=true;if(suspended())save()})
+ addEventListener('focus',()=>{unfocused=false;if(!options.runInBackground)last=0})
+ document.addEventListener('visibilitychange',()=>{if(!options.runInBackground)last=0})
  function tick(now){
+  if(suspended()&&!$('boot')){last=0;requestAnimationFrame(tick);return}
   let lastGap=last?(now-last)/1000:0,dt=Math.min(.4,lastGap);last=now
   pad.sync()
   let paused=!!$('boot')||ui.state.panel&&ui.state.panel!=='location'
@@ -579,8 +595,9 @@ function main(){
    }
    const counting=g.dockCountdown
    if(g.auto){
+    if(counting)dt=Math.min(dt,.1)
     const scale=g.auto.type==='dive'?1:g.warp
-    if((g.auto.curve||g.auto.legs||g.auto.type==='tour')&&lastGap>dt){
+    if(!counting&&(g.auto.curve||g.auto.legs||g.auto.type==='tour')&&lastGap>dt){
      g.sleep((lastGap-dt)*scale)
      if(!counting&&g.dockCountdown)return
     }
@@ -604,7 +621,7 @@ function main(){
  }
  // Browsers stop animation frames in a hidden tab, so a timer carries the flight until the tab is back.
  setInterval(()=>{
-  if(!document.hidden||!last||$('boot')||ui.state.panel&&ui.state.panel!=='location')return
+  if(!options.runInBackground||!document.hidden||!last||$('boot')||ui.state.panel&&ui.state.panel!=='location')return
   if(g.dockCountdown){last=performance.now();return}
   const now=performance.now();let gap=Math.min(120,(now-last)/1000);last=now
   while(gap>0&&!g.dockCountdown){const d=Math.min(.4,gap);gap-=d;simulate(d,d)}

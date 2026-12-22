@@ -3,7 +3,7 @@ import {manual} from './poweredFlight'
 import {atPilotSeat} from './airlock'
 import {callTars,order} from './companion'
 import {engineToggle} from './power'
-import {beginLanding,surfaceAct} from './landing'
+import {surfaceAct} from './landing'
 import {rendezvous} from './rendezvous'
 import {solarPlan} from './solar'
 import {eta,dockCost} from './transfers'
@@ -117,7 +117,7 @@ export function menus(g,sound,options){
   }else if(panel==='map'&&g.surface){
    title='Surface operations';layout='surface'
    const instructions=g.surface.id===2?'Board through the aft hatch before the wave hits. A sealed Ranger rides the wave. Use X to drain, purge and ignite. Hold Lift or Space to take off.':g.surface.id===3?'Steer between the ice shelves on ascent.':'Survey the highlands at your own pace. Hold Lift or Space to take off.'
-   content='<p>'+instructions+' Approach the amber signal and select Recover sample.</p>'
+   content='<p>'+instructions+' Approach the amber signal and select Recover recorder.</p>'
    footer=row(A('close','Continue',true),A('help','Controls'))
   }else if(panel==='itinerary'){
    const id=state.id,options=g.options(id),p=options[0]
@@ -129,6 +129,14 @@ export function menus(g,sound,options){
     content+='<p>'+(join?'I’ll dock the Ranger first. Allow '+eta(p.dockingTime)+' for approach and pressure checks. Endurance will fly the transfer at 2g.':'The Ranger stays attached to Endurance during the transfer.')+'</p>'
     content+=line('Ranger · docking',g.realisticFuel?p.rangerCost.toFixed(2)+'% of '+g.fuel.toFixed(1)+'% available':'∞')
     content+=line('Endurance · available',g.realisticFuel?g.endFuel.toFixed(2)+'%':'∞')
+    if(!g.realisticFuel&&!g.linked&&!g.aboardWalk){
+     content+='<h3>Ranger · Skip docking</h3>'
+     for(const via of [0,2,3,4]){
+      const flight=g.plan(id,via,true)
+      if(flight)content+=row(A('solo'+via,(via?'Fly by '+destinations[via][0]:'Direct flight')+' · '+eta(flight.duration)))
+     }
+     content+='<h3>Via Endurance</h3>'
+    }
     content+='<div class="routes">'
     if(id===5&&p.allowed)content+=row(A('cross',join?'Dock and fly through to Saturn':'Fly Endurance through to Saturn',true))
     for(const plan of options){
@@ -155,7 +163,7 @@ export function menus(g,sound,options){
    footer=row(A('land','TARS · Guide landing',true),A('manualEntry','Fly manually'))+row(A('close',g.entry?'Continue flight':'Stay in orbit'))
   }else if(panel==='end'&&g.ringLost&&!g.inRanger){
    title='Endurance lost'
-   content='<p>The ring broke apart at '+(Math.abs(g.damage.at(-1).spin)*30/Math.PI).toFixed(1)+' rpm. Counter the spin with A or D when the warning appears.</p>'
+   content='<p>The ring broke apart at '+(Math.abs(g.damage.at(-1).spin)*30/Math.PI).toFixed(1)+' rpm. Counter the spin with ← or → when the warning appears.</p>'
    footer=row(A('confirm','Restart flight',true))
   }else if(panel==='end'&&g.eva){
    title='Oxygen depleted'
@@ -188,7 +196,7 @@ export function menus(g,sound,options){
    ${plan&&!land&&!(g.carrier&&i===1)?'2g transfer · '+eta(plan.duration+plan.dockingTime)+' · '+(g.realisticFuel?(plan.cost+.04*plan.rangerCost).toFixed(2)+' t direct':'Fuel ∞'):''}</div>
    <div class="courseActions">
    ${g.ringLost&&!land?row(A('close','Endurance lost · Resume flight')):i===5&&g.arrival===5&&!g.auto?row(A('transit','TARS · Cross wormhole',true)):land?row(A('landing','Plan descent to '+info[0],true)):row(A('go'+i,(i===1?(g.linked?rangerLabel(g):'Return to Endurance'):i===0?'Return to orbit':'Plan flight to '+info[0])+' '+icon('arrow',17),true))}
-   ${row(A('tour',icon('orbit')+'Scenic tour'))}
+   ${i!==1?row(A('tour',icon('orbit')+'Scenic tour · '+info[0])):''}
    ${i===1&&!g.ringLost&&!g.carrier&&!g.docked?row(A('approach','Start manual approach')):''}
    ${i===0?row(A('location','Spin controls'),A('dive','Cross horizon')):''}
    </div>
@@ -198,22 +206,22 @@ export function menus(g,sound,options){
    content='<small>Rotating Kerr black hole</small>'+line('Mass','100M M☉')+line('Altitude',Math.max(0,(g.r-horizon(g.spin))*147.66).toFixed(1)+'M km')+line('Orbital period',(orbital(g.r,g.spin).period/3600).toFixed(1)+' h')+'<hr>'+slider('Black hole spin','spin',g.spin,.998,.001)+line('Horizon radius','<span id="event">'+horizon(g.spin).toFixed(3)+'</span> GM/c²')+line('Innermost orbit','<span id="isco">'+isco(g.spin).toFixed(3)+'</span> GM/c²')+row(A('tour','Scenic tour',true),A('dive','Cross horizon'))+row(A('close','Back to flight'))
   }else if(panel==='settings'){
    title='Flight settings'
-   content=line('Sky renderer','<span id="engine">'+options.backend()+'</span>')+row(...['Economy','Adaptive','Ultra'].map(n=>A('profile-'+n.toLowerCase(),n,options.profile===n.toLowerCase())))+'<p class="profileNote" aria-live="polite">'+profileNotes[options.profile]+'</p>'+slider('Master volume','volume',Math.round(sound.volume*100))+slider('Music','music',Math.round(sound.music*100))+slider('Steering sensitivity','sense',options.sense,150)+slider('Black hole spin','spin',g.spin,.998,.001)+line('Throttle · W',row(A('throttle-hold','Hold',!options.throttleToggle),A('throttle-toggle','Toggle',options.throttleToggle)))+line('Boost · Shift',row(A('boost-hold','Hold',!options.boostToggle),A('boost-toggle','Toggle',options.boostToggle)))+line('Fuel',row(A('fuel-infinite','Infinite (∞)',!g.realisticFuel),A('fuel-realistic','Realistic',g.realisticFuel)))+line('TARS height',row(A('tall','2.00 m',!g.propScale),A('prop','1.52 m',!!g.propScale)))+row(A('location','Black hole data'),installed?'':A('full',icon('full')+'Fullscreen'))+row(A('hideHud','Hide HUD · H'),A('credits','Credits'),A('reset','Restart flight'))+row(A('close','Back to flight',true))
+   content=line('Sky renderer','<span id="engine">'+options.backend()+'</span>')+row(...['Economy','Adaptive','Ultra'].map(n=>A('profile-'+n.toLowerCase(),n,options.profile===n.toLowerCase())))+'<p class="profileNote" aria-live="polite">'+profileNotes[options.profile]+'</p>'+slider('Master volume','volume',Math.round(sound.volume*100))+slider('Music','music',Math.round(sound.music*100))+slider('Steering sensitivity','sense',options.sense,150)+slider('Black hole spin','spin',g.spin,.998,.001)+line('Throttle · W',row(A('throttle-hold','Hold',!options.throttleToggle),A('throttle-toggle','Toggle',options.throttleToggle)))+line('Boost · Shift',row(A('boost-hold','Hold',!options.boostToggle),A('boost-toggle','Toggle',options.boostToggle)))+line('Fuel',row(A('fuel-infinite','Infinite (∞)',!g.realisticFuel),A('fuel-realistic','Realistic',g.realisticFuel)))+line('Pitch · ↑',row(A('pitch-down','Nose down',!options.pitchUp),A('pitch-up','Nose up',options.pitchUp)))+line('Run in background',row(A('background-off','Off',!options.runInBackground),A('background-on','On',options.runInBackground)))+row(A('location','Black hole data'),installed?'':A('full',icon('full')+'Fullscreen'))+row(A('hideHud','Hide HUD · H'),A('credits','Credits'),A('reset','Restart flight'))+row(A('close','Back to flight',true))
    content+=updated()
   }else if(panel==='credits'){
    title='Credits'
    const portable=!!globalThis.gargantuaFiles
    const local=document.documentElement.hasAttribute('data-local')
-   content='<small>Gargantua · Interstellar Travel</small><p class="disclaimer">Gargantua is a free, non-commercial fan game made by fans of the film Interstellar (2014). It is not affiliated with, sponsored or endorsed by Paramount Pictures, Warner Bros. Pictures, Legendary Pictures, Syncopy or Lynda Obst Productions. Interstellar and its characters, ships, places and designs are the property of their respective owners. All rights reserved.</p><p>Ranger exterior from your supplied v3 STL. TARS uses your 3MF columns and screen inserts. Both flight decks and the Endurance ring are original approximations based on visual references.</p><p>starfield WebGPU passes and a custom Kerr light solver render the sky. Three.js renders the ships. Interplanetary burns use 2g timing and fixed destinations. Local approaches and gravity are simplified. Software graphics can reuse a precomputed sky.</p><p>Planet maps by Solar System Scope, CC BY 4.0. Milky Way © ESO / S. Brunier, CC BY 4.0. Yale Bright Star Catalog via NASA HEASARC. TARS uses Kokoro speech synthesis. '+(sound.musicCredit?' Music: '+sound.musicCredit:'')+'</p>'
+   content='<small>Gargantua · Interstellar Travel</small><p class="disclaimer">Gargantua is a free, non-commercial fan game made by fans of the film Interstellar (2014). It is not affiliated with, sponsored or endorsed by Paramount Pictures, Warner Bros. Pictures, Legendary Pictures, Syncopy or Lynda Obst Productions. Interstellar and its characters, ships, places and designs are the property of their respective owners. All rights reserved.</p><p>Ranger exterior from your supplied v3 STL. TARS uses your 3MF columns and screen inserts. Both flight decks and the Endurance ring are original approximations based on visual references.</p><p>WebGPU passes and a custom Kerr light solver render the sky. Three.js renders the ships. Interplanetary burns use 2g timing and fixed destinations. Local approaches and gravity are simplified. Software graphics can reuse a precomputed sky.</p><p>Planet maps by Solar System Scope, CC BY 4.0. Milky Way © ESO / S. Brunier, CC BY 4.0. Yale Bright Star Catalog via NASA HEASARC. TARS uses Kokoro speech synthesis. '+(sound.musicCredit?' Music: '+sound.musicCredit:'')+'</p>'
    content+='<a class="source" href="'+(portable?asset('CREDITS.txt'):'CREDITS.txt')+'" target="_blank" rel="noopener">Full credits and licenses</a>'
    content='<div class="downloads">'+(portable?'<a download="Gargantua.html" href="'+location.href.split('#')[0]+'">'+icon('download',16)+' Save offline game</a>':'<a download href="Gargantua.html">'+icon('download',16)+' Save offline game</a>')+(!portable&&!local?'<a download href="Gargantua.zip">'+icon('download',16)+' Download source</a>':'')+'</div>'+content
    content+=row(A('settings','Settings'))
   }else if(panel==='help'){
    title='Flight controls'
-   content='<small>Landing and EVA</small><p>G opens the map. Fly to orbit, then choose a guided or manual descent. Hold W for thrust, use X for guidance. On Mann’s Planet, use A and D to clear the frozen cloud shelves. In local flight, W and S control the main engines. Hold Space for lift or double-tap it for altitude hold. B brakes, Z adds drag and L toggles gear. Use the arrows to steer. Release Space when forward flight stabilizes. Unpowered flight loses altitude. At touchdown press F to leave the seat. Hold W to walk down the aisle and out through the open hatch. Follow the amber signal and press X to collect data. Walk back up the ramp and through the cabin to the front seats. Use F to sit, wait for the hatch to seal and hold Space for lift. I starts or shuts down the engines. C cycles helmet, third person and free cam outside. On Miller’s Planet, board before the crest. After the ride, press X to open the drains. Once drained, press X for each oxygen pulse. Wait for 100% pressure between pulses. When dry, wait for at least 78% pressure and press X to ignite. While TARS flies, press T or choose Take control before steering. Choose Fly to orbit under E to request an assisted launch.</p><small>Survey the system</small><p>Open the map, fly to each of the four survey sites and scan in orbit or recover the surface sensor. Return to Endurance and dock to finish.</p>'+[
-    ['W / S · Shift','Thrust / reverse · Boost'],['Arrows','Pitch and yaw · Drag to steer outside'],['Z + W / S','Precision docking thrust'],['J / K · U / N','Docking jets · left / right · up / down'],['Shift in free cam','Tap to cycle speed · Hold for a boost'],['O','Teleport to Endurance pilot seat while docked'],['U','Teleport to Ranger or undock from its pilot seat'],['T','Engage autopilot / Take control'],['Space','Free cam up · Jump on foot · Lift in local flight'],['L / Z / B','Gear / air brake / brake in local flight'],['Drag','Look around while seated'],['Ctrl + drag','Orbit in chase view · Release to return'],['V','Face forward · Or double-click'],['A / D · Space','In space · Roll and brake'],['1 / 2 / 3 · C','Cockpit / Chase / Free · Cycle'],['4 / 5 / 6','Mounted cameras'],['7 / 8','Dock cam / Ranger underside'],['I','Start or shut down engines'],['F · WASD','Stand or sit · Walk'],['G · E','System map · TARS'],['X / Q','Context action / Planet scan'],['M · H','Sound · Hide or show HUD'],['R · Esc','Restart · Pause or back']
-   ].map(([k,t])=>line(t,k.split(' ').map(key).join(' '))).join('')+'<p>For manual capture, reverse with S. Match roll with A/D and approach below 0.15 m/s. Press 7 to watch the seals meet. Once sealed, fly Endurance in Chase or from Command. A reduces the starting spin and D increases it. Release at zero to float or hold through the pause to reverse. Press F to stand. Use WASD to walk, hold Shift to run and press Space to jump. When Endurance stops spinning, press Space to push off and look where you want to float while holding W. Press L at the hub ladder to descend to Command and again behind the Command seat to climb back. Press L during a climb to stop or resume.</p><p>For a manual docking, start the approach from the map. Use short thrust pulses. Aim within 4°, offset under 22 cm, closing speed below 0.15 m/s, roll within 6° and spin within 2°/s.</p><p>On touchscreens, drag to look in the cockpit or steer in chase view and pinch to move. Hold the flight buttons to maneuver.</p>'+row(A('map','System map',true),A('close','Resume'))
-   if(matchMedia('(any-pointer:coarse),(max-width:600px)').matches)content='<small>Touch controls</small><p>Tap Take control before steering with the left stick. Hold Main or Reverse for thrust. Use the curved arrows to roll. Drag the cockpit view to look around. Tap Face forward to recenter.</p><p>Near Endurance, tap Fine for low power. Tap RCS to move sideways or vertically with the stick. Tap it again to steer.</p><p>Hold Lift to climb. Double-tap Lift to hold height. Press again to climb. Slide from Main onto Lift to use both while steering. Tap Gear to deploy or retract. Hold Drag to slow in air or Brake to arrest your motion.</p><p>On foot, walk with the stick and drag the scene to look. Hold Run to sprint. Tap Jump outside or on Endurance. In zero gravity, tap Push off and use the stick to steer. Tap Ladder down in the hub or Ladder up behind the Command seat. Tap the seat prompt to sit.</p><p>Use the top icons for cockpit, chase, free camera and mounted views. Tap the last icon repeatedly to cycle through mounts.</p>'+content
+   content='<small>Landing and EVA</small><p>G opens the map. Fly to orbit, then choose a guided or manual descent. Hold W for thrust, use X for guidance. On Mann’s Planet, use A and D to clear the frozen cloud shelves. In local flight, W and S control the main engines. Hold Space for lift or double-tap it for altitude hold. B brakes, Z adds drag and L toggles gear. Use the arrows to steer. Release Space when forward flight stabilizes. Unpowered flight loses altitude. At touchdown press F to leave the seat. Walk aft and press X to open the hatch. Follow the amber signal and press X to recover the recorder. Walk back up the ramp and through the cabin to the front seats. Use F to sit, wait for the hatch to seal and hold Space for lift. I starts or shuts down the engines. C cycles helmet, third person and free cam outside. On Miller’s Planet, board before the crest. After the ride, press X to open the drains. Once drained, press X for each oxygen pulse. Wait for 100% pressure between pulses. When dry, wait for at least 78% pressure and press X to ignite. While TARS flies, press T or choose Take control before steering. Choose Fly to orbit under E to request an assisted launch.</p><small>Survey the system</small><p>Open the map, fly to each of the four survey sites and scan in orbit or recover the recorder from the wreckage. Return to Endurance and dock to finish.</p>'+[
+    ['W / S · Shift','Thrust / reverse · Boost'],['Arrows','Spaceflight · Pitch and roll'],['A / D','Atmosphere · Bank left / right'],['Z + W / S','Precision docking thrust'],['J / K · U / N','Yaw · Up / down'],['I J K L · U N','Free cam · Move · Rise / lower'],['Shift in free cam','Tap to cycle speed · Hold for a boost'],['O','Take the Endurance helm while docked'],['U','Teleport to Ranger or undock from its pilot seat'],['T','Engage autopilot / Take control'],['Space','Jump on foot · Lift in local flight'],['L / Z / B','Gear / air brake / brake in local flight'],['Drag','Look around while seated'],['Drag','Orbit in chase view · Release to return'],['V','Face forward · Or double-click'],['A / D · Space','In space · Strafe and brake'],['1 / 2 / 3 · C','Cockpit / Chase / Free · Cycle'],['4 / 5 / 6','Mounted cameras'],['7 / 8','Dock cam / Ranger underside'],['I','Start or shut down engines'],['F · WASD','Stand or sit · Walk'],['G · E','System map · TARS'],['X / Q','Context action / Planet scan'],['M · H','Sound · Hide or show HUD'],['R · Esc','Hold to look back · Pause or back']
+   ].map(([k,t])=>line(t,k.split(' ').map(key).join(' '))).join('')+'<p>For manual capture, reverse with S. Match roll with ← and → and approach below 0.15 m/s. Press 7 to watch the seals meet. Once sealed, fly Endurance in Chase or from Command. Use ← to slow the starting spin and → to speed it up. Release at zero to float or hold through the pause to reverse. Press F to stand. Use WASD to walk, hold Shift to run and press Space to jump. When Endurance stops spinning, press Space to push off and look where you want to float while holding W. Press L at the hub ladder to descend to Command and again behind the Command seat to climb back. Press L during a climb to stop or resume.</p><p>For a manual docking, start the approach from the map. Use short thrust pulses. Aim within 4°, offset under 22 cm, closing speed below 0.15 m/s, roll within 6° and spin within 2°/s.</p><p>On touchscreens, drag to look in the cockpit or look around in chase view and pinch to move. Hold the flight buttons to maneuver.</p>'+row(A('map','System map',true),A('close','Resume'))
+   if(matchMedia('(any-pointer:coarse),(max-width:600px)').matches)content='<small>Touch controls</small><p>Tap Take control before steering with the left stick. Hold Main or Reverse for thrust. Use the curved arrows to roll. Drag the cockpit view to look around. Tap Face forward to recenter.</p><p>Near Endurance, tap Fine for low power. Tap RCS to move sideways or vertically with the stick. Tap it again to steer.</p><p>Hold Lift to climb. Double-tap Lift to hold height. Press again to climb. Slide from Main onto Lift to use both while steering. Tap Gear to deploy or retract. Hold Drag to slow in air or Brake to arrest your motion.</p><p>On foot, walk with the stick and drag the scene to look. Hold Run to sprint. Tap Jump outside or on Endurance. In zero gravity, tap Push off and use the stick to steer. Tap Ladder down in the hub or Ladder up behind the Command seat. Tap the seat prompt to sit.</p><p>Use the top icons for cockpit, chase, free camera and mounted views. Tap the fourth icon to cycle through mounts. The fifth opens Dock cam.</p>'+content
   }else if(panel==='tars'){
    title='TARS'
    const crew=g.view===1?row(A('call','Call TARS'),g.called?A('post','Return to post'):''):''
@@ -223,7 +231,7 @@ export function menus(g,sound,options){
     content='<small>Surface team · '+(s.botActivity||'Standing by')+'</small><p>Local readings collected · '+s.readings+'</p>'
     content+=s.returning||s.closing||s.left<24?'<p>TARS is returning to the Ranger.</p>':
      s.leaving||!s.crossed?row(A('bot-call','Call TARS'))+'<p>Survey and follow commands are available once TARS clears the ramp.</p>':
-     row(A('bot-survey','Survey area',s.order==='survey'),A('bot-hold','Hold position',s.order==='hold'))+row(A('bot-follow','Follow me',s.order==='follow'),A('bot-call','Call TARS'))
+     (s.sample?'':row(A('bot-recover','Retrieve recorder',s.order==='recover')))+row(A('bot-survey','Survey area',s.order==='survey'),A('bot-hold','Hold position',s.order==='hold'))+row(A('bot-follow','Follow me',s.order==='follow'),A('bot-call','Call TARS'))
     content+=row(A('talk','Talk'),A('close','Back'))
    }
    const d=sensors(g)
@@ -231,7 +239,8 @@ export function menus(g,sound,options){
    if(d.pressure!=null)status+=line('Water remaining',Math.ceil(d.water*100)+'%')+line('Purge pressure',Math.round(d.pressure*100)+'%')
    if(g.surface&&!g.surface.out||g.entry){
     const landing=g.surface?.phase==='landed'
-    content=d.pressure!=null&&g.surface.flood!=='ready'?'<p>Engine recovery requires manual input. Return to the flight view and follow the X prompts.</p>':!g.assisting?row(A('launch','Fly to orbit'),landing?'':A(g.surface?'icePilot':'land','Guide landing')):row(A('autopilot','Take control',true))
+    content=d.pressure!=null&&g.surface.flood!=='ready'&&!g.surface.recovering?row(A('recover','Recover engines',true)):!g.assisting?row(A('launch','Fly to orbit'),landing?'':A(g.surface?'icePilot':'land','Guide landing')):row(A('autopilot','Take control',true))
+    if(g.surface&&!landing&&!g.assisting)content+=row(A('explore','Explore terrain'))
     content+=row(A('close','Back'))
    }
    content+='<hr><small>Sensor readings</small>'+status
@@ -250,7 +259,7 @@ export function menus(g,sound,options){
    dialog.querySelector(selector+'[data-do="'+focus.dataset.do+'"]')?.focus({preventScroll:true})
   }
   if(panel==='tars'&&$('link'))poll()
-  if(panel==='settings')for(const button of dialog.querySelectorAll('[data-do^="profile-"],[data-do^="fuel-"],[data-do^="throttle-"],[data-do^="boost-"],[data-do=prop],[data-do=tall]'))button.setAttribute('aria-pressed',String(button.classList.contains('primary')))
+  if(panel==='settings')for(const button of dialog.querySelectorAll('[data-do^="profile-"],[data-do^="fuel-"],[data-do^="throttle-"],[data-do^="boost-"],[data-do^="pitch-"],[data-do^="background-"]'))button.setAttribute('aria-pressed',String(button.classList.contains('primary')))
   if(panel==='map'&&!g.surface&&!g.sol)predict()
   if(panel==='tars'&&$('command'))$('command').onsubmit=e=>{e.preventDefault();command(e.target.querySelector('input').value);e.target.reset()}
  }
@@ -313,6 +322,11 @@ export function menus(g,sound,options){
    options[control+'Toggle']=mode==='toggle'
    options.clearDrive();selectSetting(k);return
   }
+  if(/^pitch-(up|down)$/.test(k)||/^background-(on|off)$/.test(k)){
+   if(k.startsWith('pitch-'))options.pitchUp=k==='pitch-up'
+   else options.runInBackground=k==='background-on'
+   selectSetting(k);return
+  }
   if(k==='fuel-infinite'||k==='fuel-realistic'){
    g.setFuelMode(k==='fuel-realistic')
    selectSetting(k)
@@ -343,12 +357,13 @@ export function menus(g,sound,options){
    return
   }
   if(k==='undock'&&g.linked&&!g.rangerSeated){close();g.undock();return}
-  if(g.assisting&&(k.startsWith('solar')||k.startsWith('go')||k.startsWith('depart')||['cancel','manualEntry','manualFlight','flyManual','approach','launch','icePilot','land','dock','tour','fall','transit','undock','engine','gear','cross'].includes(k))){
+  if(g.assisting&&(k.startsWith('solo')||k.startsWith('solar')||k.startsWith('go')||k.startsWith('depart')||['cancel','manualEntry','manualFlight','flyManual','approach','launch','icePilot','land','dock','tour','fall','transit','undock','engine','gear','cross'].includes(k))){
    close();cueTakeControl();return
   }
   if(g.sol&&k.startsWith('planet')){state.planet=Number(k.slice(6));show('map');return}
   if(g.sol&&k.startsWith('solar')){close();g.flySolar(Number(k.slice(5)));return}
   if(k==='cross'){close();g.go(5,'cross');return}
+  if(k.startsWith('solo')){close();g.go(state.id,'solo',+k.slice(4));return}
   if(k.startsWith('depart')){close();g.go(state.id,'fly',+k.slice(6));return}
 
   if(k==='hideHud'){close();options.toggleHud();return}
@@ -365,17 +380,12 @@ export function menus(g,sound,options){
    close()
    if(g.assisting){
     if(g.auto)g.interrupt()
-    else{if(g.surface)g.surface.launchQueued=false;manual(g)}
+    else{if(g.surface)g.surface.launchQueued=g.surface.explore=g.surface.recovering=false;manual(g)}
     g.message('Autopilot off · Manual control',2);return
    }
    if(g.interrupted)g.resume()
-   else if(g.sol)show('map')
-   else if(g.arrival===5)g.transit()
-   else if(g.inPlanetOrbit)g.entryOffer=g.arrival
-   else if(g.surface?.phase==='landed')show('tars')
-   else if(g.surface||g.entry&&g.resumeClimb)act(g.resumeClimb?'launch':'icePilot')
-   else if(g.entry||g.manualEntry||g.arrival>=2&&g.arrival<=4&&!g.linked)g.startDescent()
-   else show('map')
+   else if(g.surface||g.entry)show('tars')
+   else{state.id=g.arrival||0;show('map')}
    return
   }
   if(k==='cancel')return
@@ -399,20 +409,25 @@ export function menus(g,sound,options){
    else{s.hold=null;s.free=s.manualLift=false;s.phase='down';s.guided=true;s.run=0;s.abortAttitude=s.attitude.clone();s.local.attitude.copy(s.attitude)}
   }
   else if(k==='rest'){close();g.sleep()}
-  else if(k==='retrySurface'){close();g.dead=false;const entry=g.surface.entry;g.surface=null;g.updateEnvironment();beginLanding(g,entry)}
+  else if(k==='retrySurface'){close();g.retryApproach()}
   else if(k==='land'){close();g.startDescent()}
   else if(k==='flyManual'){close();g.guided=false;if(g.entry)g.entry.departing=false}
   else if(k==='bail'){close();g.bail()}
   else if(k==='stand'){
    if(g.seatMove||g.ladderMove||g.surface?.seatMotion)return
-   if(g.aboardWalk&&g.view!==1){g.viewAs(1);return}
-   if(g.surface?.out||g.surface?.phase==='landed'&&!g.aboardWalk){
-    close();surfaceAct(g,g.surface.out?'board':'exit');return
+   if(g.aboardWalk&&g.view!==1){
+    const view=g.view
+    g.viewAs(1)
+    if(!atPilotSeat(g))return
+    g.crewView=view
+   }
+   if(g.surface?.out){
+    close();surfaceAct(g,'board');return
    }
    if(g.walk&&!atPilotSeat(g)){g.message(g.inRanger?'Walk forward to the Ranger pilot seat':'Walk to the Command seat');return}
    close();g.seatChange(g.walk)
   }
-  else if(g.surface&&['drain','ignite','purge','exit','collect','launch','board'].includes(k)){close();surfaceAct(g,k)}
+  else if(g.surface&&['recover','explore','drain','ignite','purge','exit','collect','launch','board'].includes(k)){close();surfaceAct(g,k)}
   else if(g.surface&&(k.startsWith('view')||['tour','dock','station','location'].includes(k)||k.startsWith('go'))){
    close()
    if(k.startsWith('view')){
@@ -424,7 +439,6 @@ export function menus(g,sound,options){
   else if(k==='close')close()
   else if(k==='confirm'){g.reset();close()}
   else if(k.startsWith('view')){g.viewAs(+k.slice(-1));close()}
-  else if(k==='prop'||k==='tall'){g.propScale=k==='prop';selectSetting(k,'[data-do=prop],[data-do=tall]')}
   else if(k==='sound'){sound.muted=!sound.muted;syncSound()}
   else if(k.startsWith('profile-')){
    options.profile=k.slice(8);options.setProfile(options.profile)
@@ -440,7 +454,17 @@ export function menus(g,sound,options){
    else{close();g.go(1,'return')}
   }
 
-  else if(k==='tour'||k==='fall'||k==='dock'||k==='approach'){
+  else if(k==='tour'){
+   const id=state.panel==='location'?0:state.id
+   close()
+   if(id===1){show('map');return}
+   if(id===0||id===g.arrival)g.go(id,'tour')
+   else{
+    g.go(id,!g.realisticFuel&&!g.linked&&!g.aboardWalk?'solo':'fly')
+    if(g.auto)(g.auto.next||g.auto).tourAfter=true
+   }
+  }
+  else if(k==='fall'||k==='dock'||k==='approach'){
    close();g.go(k==='dock'||k==='approach'?1:0,k==='fall'?'dive':k)
   }else if(k==='undock'){close();options.resetInputs();g.undock()}
   else if(k==='transit'){close();g.transit()}

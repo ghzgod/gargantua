@@ -178,6 +178,14 @@ export function crewRoute(s,dt,bot,player){
   path.push([0,z]);s.botActivity='Regrouping'
  }
  else if(s.leaving)s.botActivity='Clearing ramp'
+ else if(s.order==='recover'){
+  if(!path.length){
+   // Convert the fixed wreck site into the landed ship frame.
+   const dx=13-s.shipX,dz=-20.8-s.shipZ,c=Math.cos(s.yaw),n=Math.sin(s.yaw)
+   path.push(...outsideRoute(bot,fieldTarget(dx*c-dz*n,dz*c+dx*n)))
+  }
+  s.botActivity='Retrieving flight recorder'
+ }
  else if(s.order==='survey'){
   if(!path.length&&s.t>=s.nextJob){
    const goal=sites[s.jobIndex++%sites.length]

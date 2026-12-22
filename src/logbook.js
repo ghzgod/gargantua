@@ -143,7 +143,7 @@ export function logbook(g,prefs={}){
    prefs.write?.(v.prefs||{})
    // On refresh, preserve the exact frame. When reopening a long cruise
    // later, keep the established real-time travel behavior.
-   if(!handoff&&globalThis.performance?.getEntriesByType?.('navigation')[0]?.type==='navigate'&&g.auto?.curve&&!v.prefs?.panel){
+   if(v.prefs?.runInBackground!==false&&!handoff&&globalThis.performance?.getEntriesByType?.('navigation')[0]?.type==='navigate'&&g.auto?.curve&&!v.prefs?.panel){
     const gap=(Date.now()-v.at)/1000
     if(gap>5)g.sleep(gap)
    }
