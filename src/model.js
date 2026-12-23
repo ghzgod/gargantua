@@ -389,7 +389,6 @@ export function makeShip(scene){
   const sunlight=lighting.dir.clone()
   if(surface){
    sunlight.applyQuaternion(surface.local.basis.clone().invert())
-   sunlight.lerp(V(-.43,.34,-.88).normalize(),1-T.MathUtils.smoothstep(surface.h,370,1800)).normalize()
   }
   sunlight.applyQuaternion(ship.quaternion.clone().invert())
   light.value.set(sunlight.x,-sunlight.z,sunlight.y)

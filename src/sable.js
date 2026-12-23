@@ -75,7 +75,6 @@ export function walker(parent){
   })
  })
  function refresh(g,sound){
-  bot.scale.setScalar(g.propScale?.76:1)
   if(g.t>=last&&g.t-last<.12)return
   last=g.t
   for(let {map,c,i} of displays){
@@ -102,12 +101,11 @@ export function walker(parent){
   // center pair slides down to take the load, then rises between the legs.
   const shift=Math.sin(phase),stride=Math.cos(phase)
   const support=Math.pow(Math.abs(stride),6)
-  const tilt=.066*amount*shift
   for(let i=0;i<4;i++){
    const limb=cols[i],side=i===0?-1:i===3?1:0
    if(paired){
     const a=(i<2?-1:1)*.224*stride
-    limb.rotation.set(a,0,.024*shift)
+    limb.rotation.set(a,0,0)
     limb.position.set((i-1.5)*.251,Math.cos(a)+.126*Math.abs(Math.sin(a))+.118*Math.max(0,shift*(i<2?-1:1)),-.92*Math.sin(a))
     continue
    }
@@ -115,12 +113,12 @@ export function walker(parent){
    const raised=amount*Math.max(0,swing)
    const angle=amount*(side?.335*side*stride:-.044*stride)
    limb.rotation.x=angle
-   limb.rotation.z=tilt+(side?.13*side*raised:0)
+   limb.rotation.z=0
    const c=Math.cos(limb.rotation.z)
    const base=Math.cos(angle)*c+.123*(Math.abs(Math.sin(angle))+Math.abs(Math.sin(limb.rotation.z)))
    const lift=side?.204*raised+.047*amount*support:.127*amount*(1-support)
    limb.position.y=base+lift
-   limb.position.x=(i-1.5)*.251+.095*side*raised
+   limb.position.x=(i-1.5)*.251
    limb.position.z=-.84*Math.sin(angle)+.006*voice
    if(roll>0){
     // Each bar is a rigid spoke between two opposite ends.

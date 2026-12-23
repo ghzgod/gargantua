@@ -9,7 +9,7 @@ import {crewSounds} from './footsteps'
 export function audio(){
  let s={volume:.54,music:.38,musicCredit:'',muted:false,ready:false,caption:'',level:0,failed:false}
  let ac,master,floor,motor,score,voice,ana,pan,until=0,started=false,queue,chosen,token=0
- let wind,sea,roar,pulse,breath,low,texture,stepAt=0,beatAt=0,previous,touched,crashed
+ let wind,sea,roar,pulse,breath,low,texture,beatAt=0,previous,touched,crashed
  let latch=0,playStep
  let meter=new Uint8Array(256)
  // Voice clips: one small file per line, decoded on demand into a small LRU. Warnings are fetched at audio start.
@@ -177,7 +177,7 @@ export function audio(){
  }
  let powerState,hatchState,lastService
  function environment(s,t){
-  if(previous!==s){previous=s;crashed=touched=false;stepAt=beatAt=0}
+  if(previous!==s){previous=s;crashed=touched=false;beatAt=0}
   const out=s?.out,wet=s?.id===2,strength=s?s.wind:0,hit=s?.impact||0
   const factor=s?(out?1:.45)*Math.exp(-hit*1.35):0
   let gust=.79+.08*Math.sin(t*.53)+.13*Math.sin(t*1.92)
@@ -205,11 +205,6 @@ export function audio(){
   }
   if(s.touch>=0&&!touched){touched=true;burst(157,.98,1.3);burst(wet?2400:860,.44,1.53)}
   if(s.landEvent&&out){s.landEvent=0;burst(wet?2400:440,.62,.36);burst(165,.72,.24)}
-  if(s.pace>stepAt&&out&&!s.jumpHeight&&s.move>.1){
-   stepAt=s.pace+.91
-   burst(s.inPassage?1090:wet?3540:s.id===3?2150:1380,.29,s.inPassage?.16:wet?.52:.29,Math.sin(s.pace*3)*.4)
-   burst(216,.69,.32)
-  }
   if(s.left>0&&s.left<40&&t>beatAt&&!hit&&s.h<58){
    beatAt=t+.4+Math.max(0,s.left)*.012
    for(let at of [t,t+.124]){
@@ -282,7 +277,7 @@ export function audio(){
   if(el.paused&&!el.ended&&el.readyState>0)el.play().catch(()=>{})
   if(el.duration>FADE*3&&el.currentTime>el.duration-FADE&&!nextAt){nextAt=1;next()}
  }
- let impactEvent=null
+ let impactEvent=null,nextHullTone=0
  s.update=(g,panX=0)=>{
   // Consume only the latest contact across all physics steps this frame.
   // Pausing, unlocking audio or returning to the tab must never replay it.
@@ -296,6 +291,17 @@ export function audio(){
   if(performance.now()>until)s.caption=''
   if(!ac)return
   let t=ac.currentTime
+  if(g.alarm==='Hull damage'&&t>=nextHullTone&&!halted&&!s.muted){
+   nextHullTone=t+1.6
+   for(let i=0;i<4;i++){
+    const start=t+i*.16,env=gain(0,master),pulse=ac.createOscillator()
+    pulse.frequency.value=278;pulse.type='triangle';pulse.connect(env)
+    env.gain.setValueAtTime(0,start)
+    env.gain.linearRampToValueAtTime(.17,start+.006)
+    env.gain.exponentialRampToValueAtTime(.0001,start+.11)
+    pulse.start(start);pulse.stop(start+.12)
+   }
+  }
   const lastImpact=g.damage?.at(-1)
   if(lastImpact&&lastImpact!==impactEvent&&g.t-lastImpact.t<1){
    impactEvent=lastImpact

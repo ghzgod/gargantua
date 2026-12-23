@@ -62,7 +62,22 @@ function contact(ac,kind){
    amp*=fade
   }
  }
- if(rung){
+ if(kind==='gravel'||kind==='ice'||kind==='water'){
+  const water=kind==='water',ice=kind==='ice'
+  // Multiple independently timed contacts as the sole rolls through loose material.
+  strike(0,water?.19:.45,.48)
+  for(let n=0;n<(water?52:32);n++){
+   const start=Math.floor(rate*Math.random()**1.6*.16)
+   const decay=water?.043:ice?.009:.016
+   let amp=(water?.105:ice?.22:.18)*Math.random(),low=0
+   const fade=Math.exp(-1/(rate*decay))
+   for(let j=start;j<data.length&&amp>.0002;j++){
+    low+=((Math.random()*2-1)-low)*(ice?.94:water?.34:.61)
+    data[j]+=amp*low
+    amp*=fade
+   }
+  }
+ }else if(rung){
   strike(0,kind==='grip'?.59:kind==='up'?.8:1.04,.39)
   strike(kind==='up'?.112:.084,.31,.52)
  }else{

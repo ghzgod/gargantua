@@ -118,7 +118,7 @@ export function flightRenderer(canvas){
    try{
     gpu.render(W,H,basis,common.size.value,r,a,el,isco(a),t,exposure,fraction,profile)
     if(gpu.canvas.dataset.ready==='yes'){
-     active='starfield · WebGPU'
+     active='WebGPU'
      renderer.setRenderTarget(null);renderer.clear();ships(exposure);prev=key;return
     }
    }catch(e){gpu.canvas.remove();gpu=null;force=true;console.warn('WebGL 2 fallback',e)}

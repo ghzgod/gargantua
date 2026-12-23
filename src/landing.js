@@ -3,7 +3,9 @@ import {manual,poweredFlight} from './poweredFlight'
 import {guidance,checkIce} from './ice'
 import {gravity as localGravity} from './gravity'
 import {V,clamp} from './render'
-import {service,floatHull,speed,weather} from './swell'
+import {terrain,contactFloor} from './terrain'
+import {period} from './breaker'
+import {service,recoveryAction,floatHull,speed,weather} from './swell'
 import {Euler,MathUtils} from 'three'
 import {crewStep,boarding,localXZ} from './airlock'
 export {onHull,atPort} from './airlock'
@@ -27,6 +29,15 @@ export function beginLanding(g,entry=null){
 export function surfaceAct(g,k){
  const s=g.surface
  if(!s)return
+ if(k==='recover'&&s.phase==='landed'&&!s.out&&s.flood&&s.flood!=='ready'){
+  s.recovering=true;g.message('Intake recovery engaged');return
+ }
+ if(k==='explore'&&s.phase!=='landed'){
+  s.explore=true;s.guided=true;s.phase='down';s.free=s.manualLift=false
+  s.hold=s.abortAttitude=g.liftJet=null
+  g.message('Terrain survey · Take control to end');return
+ }
+ if(k==='launch')s.explore=false
  if(k==='launch'&&s.phase==='up'){
   if(s.manualLift){s.hold=null;s.free=s.manualLift=false;g.message('TARS · Climbing to orbit')}
   else{manual(g);g.message('Manual flight')}
@@ -50,7 +61,7 @@ export function surfaceAct(g,k){
   s.heave=0;s.phase='up';s.free=s.manualLift=false;s.abort=false;s.guided=false;s.run=0;g.say('vtol')
  }else if(k==='collect'&&s.out&&sampleRange(s)<3&&!s.sample){
   s.sample=true;if(!g.scans.includes(s.id))g.scans.push(s.id)
-  g.message('Surface sample secured',4)
+  g.message('Flight recorder recovered',4)
  }
 }
 export function surfaceStep(g,dt,c){
@@ -58,6 +69,10 @@ export function surfaceStep(g,dt,c){
  s.t+=dt;s.run+=dt;s.gearHeight=.32*g.gearTravel;weather(g,s)
  if(s.phase==='landed'){
   crewStep(g,s,dt,c)
+  if(s.recovering){
+   if(s.flood==='ready'||s.out||!g.fuel)s.recovering=false
+   else if(s.flood!=='purge'||s.charge>.99)service(g,s,recoveryAction(g))
+  }
   if(s.launchQueued&&!s.out&&!s.hatch){
    if(g.engine==='off')g.engine='start'
    if(g.engine==='ready'){s.launchQueued=false;surfaceAct(g,'launch')}
@@ -91,9 +106,21 @@ export function surfaceStep(g,dt,c){
   if(drive||x||y||side||brake)s.guided=false
   const auto=s.id===3&&s.guided?guidance(s):null
   const target=Math.min(96,Math.sqrt(4.65*s.h),.52+s.h*.83)
+  // Arrest above the tallest breaker until both its crest and wake pass.
+  const wave=s.id===2&&(s.left<58||s.left>period-71)
+  if(wave&&!s.avoiding)g.message('Wave crossing · Holding above crest',5)
+  s.avoiding=wave
+  const survey=s.explore&&!auto?.hold
+  const distance=Math.hypot(s.shipX,s.shipZ)
+  const returning=!s.explore&&distance>18
+  const ahead=terrain(s.shipX+4*s.vx,s.shipZ+4*s.vz,s.id)
+  const minimum=Math.max(terrain(s.shipX,s.shipZ,s.id),ahead)+70
+  const cruise=survey?Math.max(108,minimum,terrain(s.shipX,s.shipZ+(s.surveyReturn?85:-85),s.id)+70):returning?minimum:0
   const climb=drive<-.05
-  const goal=brake||auto?.hold?0:climb?-Math.min(55,6+.12*s.h)*Math.abs(drive):
-     Math.min(110,target*(1+Math.max(0,drive)*.36))
+  let goal=Math.min(110,target*(1+Math.max(0,drive)*.36))
+  if(wave||survey||(returning&&!auto?.hold))goal=clamp(.65*(s.h-(wave?1310:cruise)),-49,target)
+  else if(brake||auto?.hold)goal=0
+  else if(climb)goal=-Math.min(55,6+.12*s.h)*Math.abs(drive)
   const drag=.00051*s.sink*Math.abs(s.sink)*Math.exp(-s.h/3200)
   const weight=gravity/(1+s.h/(s.local.radius*s.local.scale))**2
   const lift=clamp(weight-drag+(s.sink-goal)*3.2,0,gravity+17)
@@ -106,11 +133,14 @@ export function surfaceStep(g,dt,c){
   s.yawRate+=(y*.37*authority-s.yawRate)*(1-Math.exp(-dt*2.7))
   s.yaw+=dt*s.yawRate
   const sn=Math.sin(s.yaw),cs=Math.cos(s.yaw)
-  const fwd=clamp(-1.6*s.shipZ-1.6*s.vz,-14,14)
-  const lateral=clamp(auto?(auto.lateral*cs-fwd*sn)/7:side-y,-1,1)*authority*7
-  const fore=clamp(auto?(auto.lateral*sn+fwd*cs)/8:x,-1,1)*authority*8
-  s.vx+=dt*(lateral*cs+fore*sn-s.vx*1.1)
-  s.vz+=dt*(fore*cs-lateral*sn-s.vz*1.1)
+  if(s.shipZ< -4000)s.surveyReturn=true
+  else if(s.shipZ>0)s.surveyReturn=false
+  const fwd=survey&&!wave?(s.surveyReturn?8:-8):clamp(-1.6*s.shipZ-1.6*s.vz,-14,14)
+  const right=auto?.lateral??clamp(-s.shipX*.85-s.vx,-11,11)
+  const lateral=clamp(right*cs-fwd*sn,-7,7)*authority
+  const fore=clamp(right*sn+fwd*cs,-8,8)*authority
+  s.vx+=dt*(lateral*cs+fore*sn-s.vx*(returning&&!auto?.hold ? .33 : 1.1))
+  s.vz+=dt*(fore*cs-lateral*sn-s.vz*((survey||returning)&&!wave ? .38 : 1.1))
   s.shipX+=s.vx*dt;s.shipZ+=s.vz*dt
   // Keep the beacon and its collection zone clear of the landing footprint.
   const dx=s.shipX-13,dz=s.shipZ+22,d=Math.hypot(dx,dz)
@@ -118,20 +148,17 @@ export function surfaceStep(g,dt,c){
    s.shipX=13+14*dx/Math.max(.001,d);s.shipZ=-22+14*dz/Math.max(.001,d)
   }
   s.waveOrigin=s.shipZ
-  if(s.id!==2){
-   const r=Math.hypot(s.shipX,s.shipZ)
-   const limit=31+Math.min(90,s.h*.22);if(r>limit){s.shipX*=limit/r;s.shipZ*=limit/r}
-  }
-  s.bank+=(clamp(-lateral*.049,-.4,.4)-s.bank)*Math.min(1,dt*2.8)
-  const dive=MathUtils.smoothstep(s.h,65,1800)
-  s.pitch+=(-1.32*dive-.095*authority+fore*.032-s.pitch)*Math.min(1,dt*3)
 
-  g.thrust=0;g.liftPower=lift/(gravity+17)
+  s.bank+=(clamp(-lateral*.049,-.4,.4)-s.bank)*Math.min(1,dt*2.8)
+  const dive=wave||survey||returning?0:MathUtils.smoothstep(s.h,65,1800)
+  s.pitch+=(-.4*dive-.045*authority+fore*.009-s.pitch)*Math.min(1,dt*3)
+
+  g.thrust=survey&&!wave?.5:0;g.liftPower=lift/(gravity+17)
   if(s.h>=1800&&s.sink<0){s.phase='up';s.abort=true;s.manualLift=true;s.run=0}
-  if(s.h<=.001&&s.sink>(g.gearTravel>.96?5:2.4)){
+  if(!s.explore&&!wave&&s.h<=.001&&s.sink>(g.gearTravel>.96?5:2.4)){
    s.crash='Hard landing';s.impact=.01;g.thrust=g.liftPower=0
    g.message('Impact · Insufficient braking distance',3)
-  }else if(s.h<=.001){
+  }else if(!s.explore&&!wave&&s.h<=.001){
    g.resumeClimb=false;s.waveOrigin=s.shipZ;s.phase='landed';s.abort=false;s.touch=s.t;s.run=0;s.h=0;s.sink=0;s.vx=s.vz=0;s.pitch=s.bank=0;g.liftPower=g.thrust=0
    g.say(s.id===2?'wet':'ground')
   }
@@ -167,6 +194,28 @@ export function surfaceStep(g,dt,c){
  }else if(!s.out&&(!s.flood||s.flood==='ready')&&g.engine==='ready'&&!s.hatch){
   g.thrust+=clamp((g.fuel?drive:0)-g.thrust,-3.8*dt,3.8*dt)
   g.fuel=Math.max(0,g.fuel-dt*.065*Math.abs(g.thrust))
+  const water=s.id===2,gear=g.gearTravel>.96
+  const moving=Math.hypot(s.vx,s.vz)
+  if(!vtol&&(g.thrust||moving>.001)){
+   s.yaw+=dt*y*.42
+   const force=g.thrust*(boost?25:16)
+   const damping=Math.exp(-dt*(brake?3:water?0:gear?.38:1.45))
+   s.vx=(s.vx-dt*force*Math.sin(s.yaw))*damping
+   s.vz=(s.vz-dt*force*Math.cos(s.yaw))*damping
+   if(!water){
+    s.shipX+=s.vx*dt;s.shipZ+=s.vz*dt
+    const floor=contactFloor(s)
+    const rise=(floor-s.heave)/dt
+    s.heave=floor
+    const scrape=(!gear?moving*.17:0)+Math.max(0,rise-3)*2
+    if(scrape>0){
+     g.integrity=Math.max(0,g.integrity-scrape*dt)
+     g.alarm='Hull damage'
+     if(s.t>=(s.nextImpact||0)){g.message('Warning · Hull damage',2);s.nextImpact=s.t+2}
+     if(!g.integrity||rise>16){s.crash='Terrain impact';s.impact=.01}
+    }
+   }
+  }
  }else g.thrust=0
  checkIce(s,g)
  s.wind=s.flood==='riding'?1:s.id!==2?.12:clamp(1-s.left/78,0,1)*clamp((s.left+34)/22,0,1)
@@ -180,7 +229,7 @@ export function surfaceStep(g,dt,c){
  g.pos.copy(g.body[s.id]).addScaledVector(radial,radius+(s.h+s.heave)/scale)
  g.altitude=s.h+s.heave
  if(s.phase==='up'&&s.h>=1800){
-  g.surface=null;g.omega.set(0,0,0)
+  g.descentStart=null;g.surface=null;g.omega.set(0,0,0)
   const velocity=radial.clone().multiplyScalar(-s.sink)
   if(s.manualLift)velocity.add(V(s.vx,0,s.vz).applyQuaternion(basis).projectOnPlane(radial))
   g.entry={id:s.id,alt:g.altitude,sink:s.sink,heat:0,velocity,departing:!s.manualLift,climbed:true,manualLift:!!s.manualLift,hold:s.hold}

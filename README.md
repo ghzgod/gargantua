@@ -105,8 +105,8 @@ If you see a key in the instructions, tap the corresponding action on screen.
 | 4, 5, 6 | Ranger wing, aft, nose or Endurance rim, berth, drives |
 | I | Start or shut down the Ranger when landed or in free flight |
 | W, S, Shift | Forward thrust, reverse thrust, boost |
-| Arrows or drag | Pitch and yaw |
-| A, D | Roll or strafe on foot |
+| Arrows | Down raises the nose by default. Left and right roll in space and turn in atmosphere |
+| A, D | Strafe in space, bank in atmosphere, turn while walking forward |
 | 7 | Watch the seals and hooks during docking |
 | 8 | Inspect the sealed underside port in space |
 | T | Take control during assisted flight or select an autopilot task |
@@ -115,15 +115,16 @@ If you see a key in the instructions, tap the corresponding action on screen.
 | B | Brake and arrest sink in local flight, or show the deck map aboard Endurance |
 | L | Extend or retract the landing gear |
 | Z | Add aerodynamic drag or use precision thrust near a docking port |
-| J, K, U, N | Left, right, up and down translation near the port |
+| J, K, U, N | Yaw left or right in space, translate up or down |
 | Drag in cockpit | Look around from a pilot seat |
-| Ctrl + drag in chase view | Orbit the ship. Release to ease back behind it |
+| Drag in Chase | Orbit the ship. Release to ease back behind it |
 | V or double-click | Recenter the seated view |
 | F | Stand up or take the pilot seat |
 | O | Teleport from the docked Ranger to the Endurance pilot seat |
 | U | Teleport to the Ranger from Endurance, or undock from the Ranger pilot seat |
 | WASD, drag, Shift | Walk, look around and run |
-| WASD in free cam | Move at 100 m/s initially. Hold Space to rise along the camera’s up axis. Tap Shift to cycle travel speeds or hold it for a temporary boost |
+| Free Cam | WASD flies the ship. Move the camera with I, J, K, L and rise or descend with U and N. Tap Shift to cycle camera speed |
+| Hold R in Chase | Look behind the ship |
 | G, E | System map, TARS |
 | Q, X | Planet scan, contextual action |
 | M, H | Mute sound, hide instruments |
@@ -162,8 +163,8 @@ Press 7 to watch the jaws close. After contact the hooks
 engage in sequence, the collar tightens and pressure equalizes. These 12 seconds
 are included in the estimate. The hatch stays locked until this finishes.
 
-For a manual approach use S in short pulses to back toward the port. D rolls
-with the initial spin of 5.6 rpm. Use A to match a reversed ring.
+For a manual approach use S in short pulses to back toward the port. Right arrow rolls
+with the initial spin of 5.6 rpm. Use left arrow to match a reversed ring.
 Aim for less than 0.15 m/s closing speed, 22 cm lateral offset, 4 degrees
 of aim error, 6 degrees of roll error and 2 degrees per second of spin error.
 A missed latch keeps the hatch closed and pushes the Ranger away.
@@ -194,18 +195,17 @@ The Ranger is attached ahead of the hub, with its aft hatch facing the ring.
 The ring and Ranger exhausts point in the same direction. Press 2 for
 Chase. After the hard seal, stay in the Ranger seat and use W or S to
 fly Endurance. Hold Shift with W for boost. The local speed readout
-shows motion relative to your orbit. Arrows or dragging steer the ring.
+shows motion relative to your orbit. Use the arrows for pitch and roll, J and K for yaw.
 On release, Chase faces the Ranger
 head-on. The Ranger keeps the ring's spin for three seconds, then its
 thrusters ease it level. Manual steering overrides the leveling maneuver.
 Apply forward thrust with W. After 70 meters of separation, Chase begins
 a five-second swing behind the Ranger.
-Use arrows to aim. In docked Chase or at the Endurance helm, A reduces
-the signed spin rate and D increases it. Release to keep the current rate.
+Use arrows to aim. In docked Chase or at the Endurance helm, left arrow reduces
+the signed spin rate and right arrow increases it. Release to keep the current rate.
 The ring pauses for one second at zero. Release there to float or keep
 holding to reverse. Both directions produce gravity. The chase camera
-follows pitch and yaw while leaving axial spin visible. Free camera controls
-move the camera alone. To see the Command cockpit from outside, look
+follows pitch and yaw while leaving axial spin visible. In Free Cam, WASD still flies the ship. To see the Command cockpit from outside, look
 at the engine side of the ring where the ladder spoke meets the rim.
 The wide window has two dark posts and an amber light at either end.
 Use C to return to a piloting view.
@@ -356,8 +356,7 @@ times. Economy lowers rendering resolution. Ultra traces finer rays near Gargant
 uses shadow maps up to 4096 pixels and improves reflections. It uses native
 viewport pixels up to 4K, with a lower cap on constrained devices.
 The settings page shows the current drawing resolution. Device caps still apply. Switch back to Adaptive if you experience slow controls.
-On compatible hardware starfield
-runs the WebGPU sky passes, including numerical Kerr photon tracing, temporal
+On compatible hardware the sky uses WebGPU passes, including numerical Kerr photon tracing, temporal
 accumulation, sharpening and bloom. Three.js draws the vessels, interiors and
 worlds in WebGL 2. The WebGL sky solver uses the same photon equations with
 separate geometry and lighting passes. Software graphics normally reproject

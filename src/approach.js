@@ -41,9 +41,13 @@ function advise(g,entry,id,alignment,target){
  const rate=entry.sink
  const warning=rate>max?'hotentry':rate<min?'lowentry':pitch>desired+10?'steep':pitch<desired-10?'shallow':''
  entry.band={pitch,desired,min,max,rate,warning}
- if(!warning||g.guided||g.t<(entry.nextCall||0)||entry.previous===warning)return
- entry.previous=warning;entry.nextCall=g.t+11
+ if(!warning||g.guided)return
+ const critical=rate>1.45*max
+ if(g.t<(entry.nextCall||0)&&(!critical||entry.critical))return
+ entry.critical=critical;entry.nextCall=g.t+(critical?5:9)
  g.say(warning)
+ const action=warning==='steep'?'Raise nose':warning==='shallow'?'Lower nose':rate>max?'Brake':'Increase descent'
+ g.message((critical?'Critical · ':'')+action+' · Aim for '+Math.round(desired)+'° down, '+Math.round(target)+' m/s descent',4)
 }
 export function entryInputs(g,id,radius,dt){
   const alt=altitude(g,id,radius)

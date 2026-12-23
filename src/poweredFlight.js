@@ -1,11 +1,12 @@
 import {Euler} from 'three'
 import {clamp} from './render'
 import {gravity} from './gravity'
-import {terrain} from './terrain'
+import {contactFloor} from './terrain'
 
 // A manual handoff retains the instantaneous attitude, velocity and rates.
 // Landing guidance and ascent guidance always require separate commands.
 export function manual(g){
+ if(g.surface)g.surface.recovering=false
  if(g.assisting)g.resumeClimb=!!(g.entry?.departing||g.surface?.phase==='up')
  g.guided=false
  const s=g.surface
@@ -16,7 +17,7 @@ export function manual(g){
   s.pitch=angles.x;s.bank=angles.z;s.yaw=angles.y
   s.abortAttitude=null
  }
- s.free=true;s.guided=false;s.manualLift=true
+ s.explore=false;s.free=true;s.guided=false;s.manualLift=true
 }
 export function lockHeight(g){
  if(g.assisting)return
@@ -73,8 +74,11 @@ export function poweredFlight(g,s,dt,c){
  s.pitchRate=approach(s.pitchRate,clamp(x,-1,1)*.27,.35)
  s.yawRate=approach(s.yawRate,clamp(y,-1,1)*.41,.49)
  s.pitch=clamp(s.pitch+s.pitchRate*dt,-1.56,1.56)
- s.yaw+=s.yawRate*dt
- s.rollRate+=dt*(3.45*(clamp(s.yawRate*.82-side*.32,-.59,.59)-s.bank)-3.36*s.rollRate)
+ // A coordinated bank turns the flight path through the horizontal lift component.
+ const along=Math.max(0,-Math.sin(s.yaw)*s.vx-Math.cos(s.yaw)*s.vz)
+ const load=clamp(.0046*air*along*along/weight,0,1)
+ s.yaw+=(s.yawRate*(1-.83*load)+load*weight*Math.tan(s.bank)/Math.max(14,along))*dt
+ s.rollRate+=dt*(3.45*(clamp((c.z||0)*1.13+s.yawRate*1.65-side*.32,-1.13,1.13)-s.bank)-3.36*s.rollRate)
  s.bank+=s.rollRate*dt
  const sn=Math.sin(s.yaw),cs=Math.cos(s.yaw)
  const forward=-sn*s.vx-cs*s.vz,cross=cs*s.vx-sn*s.vz
@@ -85,9 +89,9 @@ export function poweredFlight(g,s,dt,c){
  // Trim to one gravity in level powered flight, with less authority in a bank.
  s.transition=Math.sqrt(weight/(.0046*air))
  const q=Math.max(0,forward)**2*.0046*air
- const demand=clamp(Math.max(0,g.thrust)*2,0,1)
- const share=clamp(q/weight,0,1)*demand
- const wing=share*clamp(weight+1.32*s.sink,-3,weight*1.65)*Math.cos(s.bank)*Math.max(0,Math.cos(s.pitch))
+ const share=clamp(q/weight,0,1)
+ const normal=share*clamp((weight+1.32*s.sink)/Math.max(.4,Math.cos(s.bank)),-3,weight*2.35)*Math.max(0,Math.cos(s.pitch))
+ const wing=normal*Math.cos(s.bank)
  const passive=wing+acceleration*Math.sin(s.pitch)+.00051*air*s.sink*Math.abs(s.sink)
  const lift=powered?liftDemand(s,s.h,weight,passive,limit,g.liftJet?.power,brake):0
  const arrest=powered&&s.hold!=null&&!drive&&!side?driftBrake(speed,limit,lift):0
@@ -97,32 +101,41 @@ export function poweredFlight(g,s,dt,c){
  s.sink+=dt*(weight-passive-lift)
  s.h+=dt*(-s.sink)
  const thrust=acceleration*Math.cos(s.pitch)
- const lateral=side*9-cross*(.22+.025*speed)-wing*Math.sin(s.bank)
+ const lateral=side*9-cross*(.22+.025*speed)-normal*Math.sin(s.bank)
  // Present the broad underside to the flow in a flare or extend the brakes.
  const aoa=s.pitch+Math.atan2(s.sink,Math.max(1,forward))
- const drag=arrest/Math.max(.001,speed)+air*speed*(.00057+.0034*Math.sin(aoa)**2+(c.precision?.004:0)+g.gearTravel*.0008)+(brake?1.27:0)
+ const drag=arrest/Math.max(.001,speed)+air*speed*(.00057+.00048*Math.max(0,(normal/weight)**2-1)+.0034*Math.sin(aoa)**2+(c.precision?.004:0)+g.gearTravel*.0008)+(brake?1.27:0)
  s.vx+=dt*(-sn*thrust+cs*lateral-drag*s.vx)
  s.vz+=dt*(-cs*thrust-sn*lateral-drag*s.vz)
  s.shipX+=s.vx*dt;s.shipZ+=s.vz*dt
  s.phase=s.sink<0||s.hover?'up':'down'
  if(!powered){s.hold=null;s.hover=false;g.thrust=g.liftPower=0}
- const level=terrain(s.shipX,s.shipZ,s.id)
+ const level=contactFloor(s)
  const agl=s.h-level
  s.clearance=agl
  const stop=Math.max(0,s.sink)**2/(2*17)
  s.unsafe=s.sink>4.5&&agl<stop+Math.max(24,s.sink*2)
- if(s.unsafe&&!s.alerted){g.say('hotentry');s.alerted=true}
+ if(s.unsafe&&g.t>=(s.nextWarning||0)){
+  const critical=agl<=stop
+  g.say('hotentry');s.alerted=true;s.nextWarning=g.t+(critical?5:9)
+  g.message((critical?'Critical · ':'')+'Brake to '+Math.max(2,Math.floor(Math.sqrt(4.65*Math.max(0,agl))))+' m/s descent',4)
+ }
  if(!s.unsafe&&s.sink<2)s.alerted=false
  if(agl<=0){
   s.h=level
-  if(s.sink>(g.gearTravel>.96?5:2.4)||speed>(g.gearTravel>.96?13:7)||Math.abs(s.pitch)>.32||Math.abs(s.bank)>.4){
+  const gear=g.gearTravel>.96
+  const excess=Math.max(0,s.sink-(gear?5:2.4),(speed-(gear?13:7))*.34,
+   (Math.abs(s.pitch)-.32)*17,(Math.abs(s.bank)-.4)*12)
+  if(excess>0)g.integrity=Math.max(0,g.integrity-8*excess**1.25)
+  if(!g.integrity||excess>5){
    s.crash='Hard landing';s.impact=.01;g.thrust=g.liftPower=0
    g.message('Impact · Excess speed or bank',3)
   }else{
    g.resumeClimb=false;s.heave=level;s.h=0;s.phase='landed';s.hold=null;s.free=s.manualLift=false
    s.sink=s.vx=s.vz=s.pitch=s.bank=s.pitchRate=s.rollRate=s.yawRate=0
    s.touch=s.t;s.run=0;s.waveOrigin=s.shipZ;s.abort=false
-   g.liftJet=null;g.thrust=g.liftPower=0;g.message(g.gear?'Touchdown · Engines idle':'Belly landing · Engines idle')
+   g.liftJet=null;g.thrust=g.liftPower=0;if(excess>0){g.alarm='Hull damage';g.message('Warning · Hull damage',2)}
+   else g.message(g.gear?'Touchdown · Engines idle':'Belly landing · Engines idle')
   }
  }
 }
