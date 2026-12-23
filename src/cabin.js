@@ -1,7 +1,8 @@
 import {astronaut} from './suit'
-import {deckY,seatX,seatZ,pilotRiser,floorPort,transom} from './airframe'
+import {crouch,deckY,seatX,seatZ,pilotRiser,floorPort,transom} from './airframe'
 import {floorInterface,pressureFace} from './model'
 import {fitInside} from './hullfit'
+import {pilotWindow,roof} from './ranger'
 import {walker} from './sable'
 import * as T from 'three'
 import {group,batch,white,dark,metal,amber,black} from './model'
@@ -23,15 +24,19 @@ export function cabin(scene,av){
  const lit=(x,y,z,w,h,d)=>box(0xffedd6,x,y,z,w,h,d,0,0,0,0,1)
  const aluminum=0xa9a89f,gunmetal=0x323640
  box(dark,0,-.08,.32,4,.16,6.1)
- box(gunmetal,0,2.26,1.947,4,.15,2.86)
  for(let a of [-1,1])box(dark,a*1.43,1.11,3.3,1.27,2.38,.2)
  box(dark,0,2.11,3.3,1.61,.26,.23)
  box(black,0,.4,-1.62,4,.82,.33)
  // Longitudinal keel and the overhead instrument trunk.
- box(0x161921,0,2.167,.49,.695,.23,4.27,0,0,0,.052)
+ const lining=(x,z)=>roof(x,z)-deckY-.086
+ const ribs=[-1.785,-1.12,-.525,.13,.77,1.46,2.38,3.21]
+ for(let j=1;j<ribs.length;j++){
+  const a=ribs[j-1],b=ribs[j],ha=lining(0,a),hb=lining(0,b)
+  box(0x161921,0,(ha+hb)/2,(a+b)/2,.31,.135,Math.hypot(hb-ha,b-a),-Math.atan2(hb-ha,b-a),0,0,.024)
+ }
  // The central stack flares into a two-row navigation panel above the throttle.
- box(0x16181d,0,1.41,-1.066,.52,1.29,.341,-.18,0,0,.05)
- box(0x262930,0,1.405,-.91,.533,1.31,.218,0,0,0,.021)
+ box(0x16181d,0,1.313,-1.066,.52,1.10,.341,-.18,0,0,.05)
+ box(0x262930,0,1.334,-.91,.533,1.168,.218,0,0,0,.021)
  for(let row=0;row<2;row++)for(let col=-1;col<=1;col++)
   av.array(room,col*.188,.966+row*.197,-.723,[0,3,2,5,4,7][row*3+col+1],.116,.122)
  av.array(room,0,1.402,-.722,3,.234,.155)
@@ -62,7 +67,7 @@ export function cabin(scene,av){
  }
  // Laptop on a swing arm above and outboard of the pilot, screen turned to the left seat (film still 42).
  {
-  const arm=[-1.36,2.2,-.24],hub=[-1.36,1.9,-.24]
+  const arm=[-1.36,lining(1.36,-.24),-.24],hub=[-1.36,1.9,-.24]
   rod(metal,arm,hub,.022)
   rod(metal,hub,[-1.3,1.82,-.17],.018)
   const lap=group(room,-1.3,1.78,-.17)
@@ -76,29 +81,21 @@ export function cabin(scene,av){
  }
  for(let s of [-1,1]){
   let x=s*seatX
-  // Paired recessed side lights behind the flight consoles.
-  for(const [a,b] of [[-2.35,-.06],[1.36,3.27]])box(black,s*1.94,1.04,(a+b)/2,.225,2.44,b-a)
-  for(const y of [.812,1.482,2.152]){
-   box(0x9c988e,s*1.826,y,.65,.23,.123,1.42,0,0,0,.027)
-  }
-  for(const y of [1.147,1.817]){
-   for(const [r,w,col] of [[.135,.045,0x151617],[.112,.022,0xd7d3c5]]){
-    const pts=[]
-    for(let i=0;i<4;i++)for(let j=0;j<=5;j++){
-     const a=(i+j/5)*Math.PI/2
-     pts.push([s*(1.81+w),y+(i<2?.166:-.166)+r*Math.sin(a),.65+(i===0||i===3?.53:-.53)+r*Math.cos(a)])
-    }
-    for(let i=0;i<pts.length;i++)rod(col,pts[i],pts[(i+1)%pts.length],w)
-   }
-   for(const a of [-1,1]){
-    box(0xbab9af,s*1.843,y,.65+a*.684,.228,.61,.112,0,0,0,.027)
-    for(let i=-1;i<=1;i++)cyl(metal,s*1.719,y+.21*i,.65+a*.685,.011,.022,0,0,Math.PI/2)
-   }
+  // The shoulder panes open directly onto the side consoles. Keep the
+  // armrest and grab rail below the glass, with posts in the mullion gaps.
+  box(black,s*1.953,.902,.082,.188,.674,4.91,0,0,0,.036)
+  box(gunmetal,s*1.858,1.227,.06,.251,.073,4.67,0,0,0,.022)
+  rod(aluminum,[s*1.758,1.258,-1.68],[s*1.758,1.258,1.85],.023)
+  for(const z of [-1.785,-.83,.695,2.071]){
+   const base=[s*1.975,1.223,z],cap=[s*1.713,lining(1.713,z),z]
+   rod(gunmetal,base,cap,.054,8)
+   rod(aluminum,[s*1.766,1.253,z],base,.025)
+   cyl(metal,s*1.73,1.258,z,.015,.014,0,0,Math.PI/2,8)
   }
   box(metal,s*1.83,.41,.26,.23,.82,5.42)
   for(let j=0;j<8;j++){
    let z=-1.52+j*.62
-   if(j>4){
+   if(j>5){
     box(0xbbbab2,s*1.766,1.503,z,.14,1.21,.606,0,0,0,.041)
     box(0x666863,s*1.692,1.567,z,.034,.782,.457,0,0,0,.012)
     box(0x242732,s*1.665,1.567,z,.028,.659,.398)
@@ -107,42 +104,31 @@ export function cabin(scene,av){
    }
    box(0x818893,s*.968,.011,z,.994,.021,.587)
    box(black,s*.968,.024,z,.86,.021,.481,0,0,0,.01)
-   if(j>2)lit(x,2.17,z,.18,.051,.47)
   }
-  for(let side of [-1,1]){
-   let a=x+side*.543
-   rod(dark,[a,2.133,-1.12],[a,2.133,2.67],.071)
-   if(side===1)for(let z of [-1.12,-.586,-.056,.474]){
-    box(black,x,2.148,z,1.072,.174,.118,0,0,0,.025)
-    box(0x747573,x,2.081,z,1.015,.031,.11)
-    lit(x,2.063,z,.741,.01,.026)
-   }
-   if(side===1)for(let j=0;j<4;j++)dial(room,rack,s*.211,1.342+j*.11,-.733,.041,j-1)
+  for(let j=0;j<4;j++)dial(room,rack,s*.211,1.342+j*.11,-.733,.041,j-1)
+  // Roof rails run beside the skylights. Crossbars stay on solid plate.
+  const edge=s*1.423
+  for(let j=1;j<ribs.length;j++){
+   const a=ribs[j-1],b=ribs[j]
+   rod(gunmetal,[edge,lining(edge,a),a],[edge,lining(edge,b),b],.045,8)
   }
-  for(let j=0;j<3;j++){
-   let z=-.94+j*.56
-   box(metal,s*1.633,1.78,z,.102,.946,.095,0,0,s*.389,.024)
-   rod(0x656765,[s*1.443,2.023,z],[s*1.443,2.023,z+.436],.026)
+  for(const z of [-.51,.815,1.424,3.16]){
+   const y=lining(x,z)
+   box(0x514f48,s*.798,y,z,1.283,.062,.082,0,0,0,.017)
+   lit(x,y-.035,z,.764,.01,.028)
+   for(const a of [-1,1])box(metal,x+a*.415,y-.022,z,.041,.067,.11)
   }
-  // Pale welded window reveals, broad at the shoulder and tight at the keel.
-  const rail=[[.495,1.763,-1.14],[1.197,1.763,-1.14],[1.292,1.692,-1.23],[1.37,1.32,-1.58],[.423,1.32,-1.58]]
-  // Tie the glazing to the overhead panel, shoulder post and center stack.
-  // The return behind the seal blocks the sliver of sky outside the frame.
-  const reveal=[[.16,2.1,-1.08],[1.52,2.04,-1.08],[1.77,1.55,-1.16],[1.69,.89,-1.42],[.16,.89,-1.42]]
-  const sidePoint=([x,y,z])=>[s*x,y,z]
-  for(let i=0;i<rail.length;i++){
-   const j=(i+1)%rail.length
-   const [u,v,w]=rail[i],[u1,v1,w1]=rail[j]
-   rack.patch(gunmetal,sidePoint(rail[i]),sidePoint(rail[j]),sidePoint(reveal[j]),sidePoint(reveal[i]))
-   rod(0x272b2f,[s*u,v,w],[s*u1,v1,w1],.058,8)
-   rod(0xbab9ad,[s*u,v,w+.036],[s*u1,v1,w1+.036],.034,8)
-   for(const f of [.15,.85])cyl(metal,s*(u+(u1-u)*f),v+(v1-v)*f,w+(w1-w)*f+.069,.009,.009,Math.PI/2,0,0,8)
-  }
-  for(const z of [-.54,.02,.58,1.14]){
-   const y=1.852+.055*(z+.54)
-   box(0x514f48,x,y,z,.938,.058,.079,0,0,0,.017)
-   lit(x,y-.032,z,.721,.01,.028)
-   for(const a of [-1,1])box(metal,x+a*.384,y-.018,z,.041,.067,.11)
+  // Carry the lower pressure seal back into the instrument hood. Its
+  // slope follows each windshield and stays below the pilot's horizon.
+  const [inner,outer]=pilotWindow(s).map(([x,y,z])=>[x,y-deckY,z])
+  const left=[s*.276,.958,-1.339],right=[s*1.46,.958,-1.339]
+  rack.patch(gunmetal,inner,outer,right,left)
+  rod(black,inner,outer,.027,10)
+  rod(black,inner,left,.037,8)
+  rod(black,outer,right,.037,8)
+  for(const edge of [inner,outer]){
+   const [x,y,z]=edge
+   cyl(aluminum,x,y-.018,z+.036,.013,.009,Math.PI/2,0,0,8)
   }
   box(dark,x,.61,-1.103,1.178,.651,.68,0,0,0,.047)
   for(let a of [-1,1]){
@@ -310,14 +296,29 @@ export function cabin(scene,av){
  bulk.finish()
  const outer=pressureFace(rear,true,true)
  outer.rotation.y=Math.PI;outer.position.set(0,-deckY,-.091)
- const pilot=astronaut(seats[0])
- pilot.seated()
+ const pilot=astronaut(room)
+ const stride={out:true,inPassage:true,jumpHeight:0,landFlex:0,stepLength:1.36,gait:0}
+ function posePilot(g){
+  const m=g.seatMove
+  if(!g.aboardWalk&&!m){
+   pilot.seated(seats[0])
+   return
+  }
+  // Even while Free Cam is outside, the pilot follows the same return
+  // path, crouch under the collar and harness movement as the flight deck.
+  const p=g.walkPos,walking=g.pendingRelease&&!m
+  if(walking&&stride.z!=null)stride.gait+=Math.min(.35,Math.hypot(p.x-stride.x,p.z-stride.z))/stride.stepLength
+  stride.x=p.x;stride.z=stride.depth=p.z;stride.t=g.t
+  stride.move=walking?1.56:0;stride.effort=walking?1:0
+  pilot.pose(stride,g,0,()=>0)
+  if(m)pilot.seated(seats[0],T.MathUtils.smoothstep(m.seated,.43,1))
+ }
  const stationCrew=group(scene),unit=walker(room),bot=unit.bot
  bot.position.set(1.055,0,2.754);bot.rotation.y=Math.PI
 
  let step=0
  function update(g,sound,dt){
-  pilot.root.visible=g.view!==1&&g.inRanger&&!g.walk&&!g.aboardWalk&&!g.surface?.out&&!g.eva
+  pilot.root.visible=g.view!==1&&g.inRanger&&!g.surface?.out&&!g.eva
   rear.visible=g.openPort<.01&&!(g.surface?.hatch>0)
   bot.visible=!g.surface?.out&&!g.surface?.hatch
   // Drawn whenever the eye is aboard or close enough to see in through the windows.
@@ -330,6 +331,7 @@ export function cabin(scene,av){
     const f=1-Math.exp(-dt*3.2)
     pivot.rotation.z+=(bank-pivot.rotation.z)*f;pivot.rotation.x+=(pitch-pivot.rotation.x)*f
    }
+   if(pilot.root.visible)posePilot(g)
    const b=g.tars
    if(g.linked&&b.zone&&b.zone!=='ranger'){
     if(bot.parent!==stationCrew)stationCrew.add(bot)
@@ -355,7 +357,7 @@ export function cabin(scene,av){
   // Duck into the narrower pressure sleeve without putting the eye
   // inside the overhead seal. Meet the other ship at the shared axis.
   if(g.inRanger&&g.walk){
-   out.y=T.MathUtils.lerp(out.y,1.21,T.MathUtils.smootherstep(out.z,5.25,6.83))
+   out.y=T.MathUtils.lerp(out.y,1.21,crouch(out.z))
    if(g.linked)out.y=T.MathUtils.lerp(out.y,-deckY,T.MathUtils.smoothstep(out.z,5.25,7.36))
   }
   if(g.inRanger&&!g.walk&&!g.seatMove){

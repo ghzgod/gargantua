@@ -311,6 +311,7 @@ import {pitch as bay,toPlan,toStation,eyeHeight,hub,hubFloor,landing,windowRooms
 import {linkedActions} from './hud'
 import {Scene,PerspectiveCamera} from 'three'
 import {followEndurance,followRelease} from './chase'
+import {mounted} from './mounts'
 // Exercise the actual pre-batch wall, furniture and tunnel geometry in Node.
 // Only the text labels and screen textures are omitted.
 globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){},createRadialGradient:()=>({addColorStop(){}})})})}
@@ -752,7 +753,8 @@ surfaceAct(g,'launch');t(42);assert(!g.surface&&g.entry?.departing)
 g.practice(3,true);t(175,{drive:1})
 assert(g.dead&&g.surface.impact)
 console.log('Approach burn, coast, reverse, manual deployment, guided ice descent, no timer, ascent and ice collision passed.')
-import {airDensity,ceiling,cloudProfile} from './approach'
+import {airDensity,airLoad,airTop,approachFrame,atmosphereNoise,ceiling,cloudProfile,daylight,localSky,nearSurface,night,planetSun} from './atmosphere'
+import {cloudDeck} from './clouds'
 for(const [id,top] of [[2,2400],[3,2700],[4,2940]]){
  const layers=[-1,0,1].map(delta=>cloudProfile(id,ceiling+delta))
  for(const layer of layers)assert(layer.cover===1&&layer.immersed===1)
@@ -769,6 +771,121 @@ for(const [id,top] of [[2,2400],[3,2700],[4,2940]]){
  assert.equal(previous,Math.exp(-ceiling/4200))
 }
 console.log('Vacuum to cloud deck density on all three worlds passed.')
+{
+ const scene=new Scene(),camera=new PerspectiveCamera(),ship=new Scene()
+ const noise=atmosphereNoise(),deck=cloudDeck(noise)
+ // A chase eye translated and rotated with the flight frame must keep
+ // the same geographic weather and solar bearing on descent and climb.
+ for(const id of [2,3,4])for(const sign of [1,-1]){
+  const h=new Flight(),n=planetSun.clone().multiplyScalar(sign)
+  h.practice(id,true)
+  const f=h.localFrame()
+  h.pos.copy(h.body[id]).addScaledVector(n,f.radius+1801/f.scale)
+  h.vel.copy(n).multiplyScalar(-88/f.scale)
+  h.q.setFromUnitVectors(V(0,0,-1),n.clone().negate())
+  h.updateEnvironment()
+  const offset=V(2.5,6,31).applyQuaternion(h.q)
+  const measure=()=>{
+   const air=localSky(h,U),basis=h.surface?.basis
+   assert.equal(air.weight,1)
+   assert.equal(air.sky,sign>0?1:night)
+   if(sign<0)assert.equal(air.sun,0)
+   else assert(air.sun>.5)
+   camera.position.copy(offset)
+   if(basis)camera.position.applyQuaternion(basis.clone().invert())
+   deck(scene,camera,h,air,ship)
+   const {planet,optics,layers,sun,basis:rotation}=scene.children[0].material.uniforms
+   assert.equal(optics.value.x,airTop(id))
+   assert(layers.value.w<optics.value.x)
+   assert(camera.position.clone().applyMatrix3(rotation.value).distanceTo(offset)<1e-8)
+   assert.equal(planet.value.w,air.radius)
+   assert(sun.value.distanceTo(planetSun)<1e-8)
+   return {eye:V().copy(planet.value),light:air.sun}
+  }
+  const prior=measure()
+  h.step(1/60,{drive:1})
+  assert(h.surface)
+  const inside=measure()
+  assert(inside.eye.distanceTo(prior.eye)<1.5&&inside.light===prior.light)
+  Object.assign(h.surface,{h:1799,sink:-88,phase:'up',manualLift:true,guided:false,run:0})
+  h.step(1/60,{vtol:true})
+  assert(h.entry?.climbed)
+  const after=measure()
+  assert(after.eye.distanceTo(inside.eye)<1.1&&after.light===inside.light)
+  // The unlit hemisphere remains dark at sea level, at the top of the
+  // atmosphere, and everywhere between. No air exists over the boundary.
+  for(let alt=0;alt<=airTop(id);alt+=7){
+   const dark=daylight(id,-1,alt)
+   assert.equal(dark.sun,0);assert.equal(dark.sky,night)
+  }
+ }
+ noise.dispose()
+ console.log('Day and night entry and exit, cloud rays and solar direction on three worlds passed.')
+}
+// A mounted camera is fixed in hull coordinates even when its reference
+// switches from the orbital chart to the surface tangent plane and back.
+{
+ const vessel=new Scene(),station=new Scene(),cam=new PerspectiveCamera()
+ for(const view of [4,5,6,7,8]){
+  const flight=new Flight()
+  flight.practice(4,true);flight.viewAs(view)
+  const f=flight.localFrame()
+  flight.pos.copy(flight.body[4]).addScaledVector(f.normal,f.radius+1801/f.scale)
+  flight.vel.copy(f.normal).multiplyScalar(-88/f.scale)
+  flight.updateEnvironment()
+  const record=()=>{
+   assert.equal(flight.view,view)
+   const s=flight.surface
+   vessel.quaternion.copy(s?s.attitude:flight.q)
+   mounted(cam,flight,vessel,s?null:station)
+   const inv=vessel.quaternion.clone().invert()
+   return [cam.position.clone().applyQuaternion(inv),inv.multiply(cam.quaternion)]
+  }
+  const [eye,facing]=record()
+  for(const direction of [-1,1]){
+   if(direction>0)Object.assign(flight.surface,{h:1799,sink:-88,phase:'up',manualLift:true,run:0})
+   flight.step(1/60,direction<0?{drive:1}:{vtol:true})
+   assert.equal(!!flight.surface,direction<0)
+   const [next,q]=record()
+   assert(next.distanceTo(eye)<1e-6&&q.angleTo(facing)<1e-6,'Mounted camera remains attached to the same hardpoint')
+  }
+ }
+ console.log('All five mounted views through entry and exit passed.')
+}
+// The approach drifts across the surface. A fixed feature must retain its
+// local coordinates and the incoming tide must advance exactly one step.
+for(const id of [2,3]){
+ const h=new Flight(),step=1/60
+ h.practice(id,true)
+ const f=h.localFrame(),tangent=V(1,0,0).applyQuaternion(f.basis)
+ h.pos.copy(h.body[id]).addScaledVector(f.normal,f.radius+(airTop(id)+1)/f.scale)
+ h.vel.copy(f.normal).multiplyScalar(-88/f.scale).addScaledVector(tangent,37/f.scale)
+ h.updateEnvironment();h.step(step,{})
+ const site=h.entry.site.clone()
+ let before,load,front
+ for(let i=0;i<1000&&!h.surface;i++){
+  assert(h.entry.site.equals(site))
+  before=approachFrame(h,localSky(h,U));load=airLoad(h)
+  if(id===2){
+   const sea={id,shipZ:before.z}
+   weather(h,sea);front=sea.waveFront
+  }
+  h.step(step,{})
+ }
+ const s=h.surface
+ assert(Math.hypot(s.shipX-before.x,s.shipZ-before.z)<1)
+ assert(s.basis.angleTo(before.basis)<.0001)
+ assert(nearSurface(s)<.0001&&Math.abs(airLoad(h)-load)<.002)
+ if(id===2)assert(Math.abs(s.waveFront-front-waveSpeed*step)<1e-6)
+ Object.assign(s,{h:1799,sink:-88,phase:'up',manualLift:true,guided:false,run:0})
+ load=airLoad(h)
+ h.step(step,{vtol:true})
+ const after=approachFrame(h,localSky(h,U))
+ assert(h.entry.site.equals(site))
+ assert(Math.hypot(after.x-s.shipX,after.z-s.shipZ)<1e-6)
+ assert(after.basis.angleTo(s.basis)<1e-6&&Math.abs(airLoad(h)-load)<.002)
+}
+console.log('Miller tide, Mann ice, pressure and lateral drift through entry and ascent passed.')
 for(const id of [2,3,4]){
  g.practice(id);t(35)
  assert.equal(g.surface.phase,'landed')
@@ -871,7 +988,7 @@ import {lockHeight,manual,poweredFlight} from './poweredFlight'
  console.log('Survey robot restart, independent recorder and touchdown restore passed.')
 }
 import {crewLocation,sensors,reportable} from './sensors'
-import {forecastHazard,weather,water} from './swell'
+import {forecastHazard,weather,water,speed as waveSpeed} from './swell'
 for(const id of [2,3,4]){
  g.practice(id);t(35)
  assert(!g.gear&&g.engine==='ready')
@@ -979,9 +1096,11 @@ import {Box3,Ray,Raycaster,Mesh} from 'three'
  }
  console.log('Planetary daylight, terminator crossing and full great-circle position passed.')
 }
-import {aftHatch,floorInterface,group,makeLander,makeStation,shapeProw} from './model'
-import {deckY,shellScale,floorPort,rangerEye,seatX,seatZ,transom} from './airframe'
+import {aftHatch,floorInterface,group,makeLander,makeStation} from './model'
+import {rangerHull} from './ranger'
+import {deckY,floorPort,pilotRiser,rangerEye,seatX,seatZ,transom} from './airframe'
 import {contactRange,receiver,rangerFace} from './rendezvous'
+import {rangerProbes,structureHit} from './impacts'
 import {logbook} from './logbook'
 import {newerVersion} from './version'
 import {attitudeJets} from './jets'
@@ -1043,26 +1162,62 @@ import {breakup} from './breakup'
  console.log('Spin warnings, countersteering, blackout, recovery in both directions, ring breakup and Ranger escape passed.')
 }
 {
- const stl=readFileSync('assets/ship.bin')
- const extent=new Box3(),v=V()
- for(let i=0;i<stl.length;i+=32)extent.expandByPoint(v.set(stl.readFloatLE(i),stl.readFloatLE(i+4),stl.readFloatLE(i+8)))
- const size=extent.getSize(v).multiplyScalar(shellScale)
- const nose=extent.max.y*shellScale-(8.212+39.69*shellScale)
- assert(Math.abs(contactRange+nose-24.0)<.03,'Docked nose position in station frame')
- assert(Math.abs(size.y-18.5)<.001&&Math.abs(size.x-9.796)<.001)
+ const aft=readFileSync('assets/ship.bin')
+ const shaped=rangerHull(new Float32Array(aft.buffer,aft.byteOffset,aft.byteLength/4))
+ const extent=new Box3(),v=V(),panes=[]
+ for(let i=0;i<shaped.length;i+=8){
+  extent.expandByPoint(v.fromArray(shaped,i))
+  if(v.z<-3.49&&Math.abs(v.x)<1.5)assert(v.y<deckY+rangerEye[1],'Nose above pilot horizon')
+ }
+ const size=extent.getSize(v)
+ assert(Math.abs(contactRange-extent.min.z-23.95)<.002,'Docked nose position in station frame')
+ assert(Math.abs(rangerFace-extent.min.z-18.5)<.002&&Math.abs(size.x-11.2)<.002,'Ranger length and full span')
+ assert(extent.max.y<1.45&&extent.max.y>1.39,'Low pressure shell')
  const lander=new Box3().setFromObject(makeLander(new Scene())).getSize(V())
  assert(Math.abs(lander.x-15)<.2&&Math.abs(lander.z-20)<.25)
- const shaped=new Float32Array(stl.buffer,stl.byteOffset,stl.byteLength/4).slice()
- shapeProw(shaped)
- extent.makeEmpty()
- for(let i=0;i<shaped.length;i+=8)extent.expandByPoint(v.fromArray(shaped,i))
- assert(Math.abs(extent.getSize(v).x*shellScale-11.2)<.002,'Ranger span including outer panels')
- // A horizontal ray fan from either seat must meet only real glazing.
- // Convert the deck coordinates to the print's nose-forward Y axis.
+ // Match collision coverage against the rendered shell, including the
+ // middle of wide plates and the tips of the swept wings.
+ const covered=p=>rangerProbes.some(([x,y,z,r])=>(p.x-x)**2+(p.y-y)**2+(p.z-z)**2<=r*r)
+ for(let i=0;i<shaped.length;i+=24){
+  const triangle=[0,8,16].map(k=>V().fromArray(shaped,i+k))
+  for(let j=0;j<3;j++){
+   const p=triangle[j],q=triangle[(j+1)%3]
+   assert(covered(p)&&covered(v.lerpVectors(p,q,.5)),'Hull vertex or edge outside collision volume')
+  }
+  assert(covered(v.copy(triangle[0]).add(triangle[1]).add(triangle[2]).divideScalar(3)),'Panel center outside collision volume')
+ }
+ assert(rangerProbes.every(([,,z,r])=>z+r<=rangerFace+1e-8),'Keep clear of the station during capture')
+ // A glancing contact on the starboard engine can miss every centerline probe.
+ const graze=new Flight()
+ graze.stationQ.identity()
+ graze.q.set(.1149974,.9427474,.1776492,-.2577666).normalize()
+ graze.pos.copy(graze.body[1]).addScaledVector(V(36.62127,-.8314,8.04682),1/U)
+ graze.updatePort()
+ assert(structureHit(graze,U)?.pen>1,'Rear engine penetrated the rotating module')
+ console.log('Ranger shell coverage, gasket clearance and rear engine contact passed.')
+ // Count separate pieces of glass independently of the mesh tessellation.
+ for(let i=0;i<shaped.length;i+=24){
+  if(shaped[i+7]<=.5)continue
+  const face=[0,8,16].map(k=>V().fromArray(shaped,i+k))
+  for(let j=panes.length-1;j>=0;j--){
+   if(panes[j].some(p=>face.some(q=>p.distanceToSquared(q)<1e-8)))face.push(...panes.splice(j,1)[0])
+  }
+  panes.push(face)
+ }
+ const boxes=panes.map(p=>new Box3().setFromPoints(p)).sort((a,b)=>a.min.z-b.min.z)
+ for(const side of [-1,1]){
+  const half=boxes.filter(box=>box.getCenter(v).x*side>0)
+  assert.equal(half.length,11,'Seven crown and four shoulder panes per side')
+  assert.equal(half.filter(box=>box.min.x>1.5||box.max.x< -1.5).length,4)
+  const pane=half[0].getSize(v)
+  assert(pane.x>1.02&&pane.x<1.1&&pane.y>.32&&pane.y<.38&&pane.z>.93&&pane.z<1.0,'Low trapezoidal forward pane')
+  assert(half.some(box=>Math.abs(box.getCenter(v).x)<.25&&box.min.z< -2.3),'Inner quarter light')
+ }
+ // Both pilots see real glass for the horizon, the boresight and an upward glance.
  const a=V(),b=V(),c=V(),hit=V()
  for(const side of [-1,1])for(const x of [-.12,0,.12])for(const up of [0,Math.tan(-cockpitPitch),.08]){
-  const eye=V(side*seatX,8.212-rangerEye[2],rangerEye[1]+deckY).divideScalar(shellScale).add(V(0,39.69,10))
-  const ray=new Ray(eye,V(x,1,up).normalize())
+  const eye=V(side*seatX,rangerEye[1]+deckY,rangerEye[2])
+  const ray=new Ray(eye,V(x,up,-1).normalize())
   let glass=false
   for(let i=0;i<shaped.length;i+=24){
    if(!ray.intersectTriangle(a.fromArray(shaped,i),b.fromArray(shaped,i+8),c.fromArray(shaped,i+16),false,hit))continue
@@ -1071,35 +1226,28 @@ import {breakup} from './breakup'
   }
   assert(glass,'Missing windshield')
  }
- for(let i=0;i<shaped.length;i+=8){
-  if(shaped[i+1]>200&&Math.abs(shaped[i])<15)assert((shaped[i+2]-10)*shellScale<deckY+rangerEye[1])
- }
- for(const side of [-1,1]){
-  let center=0,forward=0
-  extent.makeEmpty()
-  for(let i=0;i<shaped.length;i+=24){
-   if(!shaped[i+7]||shaped[i]*side<0||shaped[i+1]<136)continue
-   const x=Math.max(...[0,8,16].map(k=>Math.abs(shaped[i+k])))
-   if(x<3.1){center++;continue}
-   if(x>=15)continue
-   forward++
-   for(const k of [0,8,16]){
-    assert.equal(shaped[i+k+1],stl.readFloatLE((i+k+1)*4),'Preserve the printed pane outline')
-    extent.expandByPoint(v.fromArray(shaped,i+k))
-   }
-  }
-  assert.equal(center,28);assert.equal(forward,28)
-  const pane=extent.getSize(v).multiplyScalar(shellScale)
-  assert(pane.z<.35&&pane.y<1&&pane.x>1.1,'Low trapezoidal forward pane')
- }
  const suit=astronaut(new Scene())
- for(const depth of [4,7,8]){
+ for(const depth of [2.96,3.17,3.43,4,7,8]){
   suit.pose({x:0,z:depth,out:true,depth,move:0,landFlex:0,jumpHeight:0,t:0,inPassage:true},{view:2,yaw:0},0,()=>0)
   suit.root.updateMatrixWorld(true)
   const head=extent.setFromObject(suit.root,true).max.y
-  assert(depth===4?head>1.8&&head<1.84:head<1.52,'Helmet clears the aft sleeve at full suit scale')
+  if(depth<4)assert(head<1.68,'Helmet clears the flight deck crossbar')
+  else assert(depth===4?head>1.8&&head<1.84:head<1.52,'Helmet clears the aft sleeve at full suit scale')
  }
- console.log('Ranger pane outlines, both pilot sightlines and helmet height through the aft sleeve passed.')
+ const chair=group(new Scene(),-seatX,.34+pilotRiser,seatZ)
+ const neck=suit.root.getObjectByName('neck')
+ // The helmet has just ducked under the hatch. Every joint must return
+ // to the seated pose and keep the visor at the cockpit camera's height.
+ for(const tilt of [0,.15,-.15]){
+  chair.rotation.set(tilt,0,-tilt)
+  suit.seated(chair)
+  suit.root.updateMatrixWorld(true)
+  const actual=neck.localToWorld(V(0,.132,-.116))
+  const eye=V(...rangerEye).sub(chair.position).applyQuaternion(chair.quaternion).add(chair.position)
+  assert(eye.distanceTo(actual)<.01,'Seated visor within 1 cm of the pilot eye')
+  assert(extent.setFromObject(suit.root,true).max.y<1.76,'Helmet clears the canopy')
+ }
+ console.log('Ranger pane outlines, both pilot sightlines and helmet clearance from sleeve to tilted chair passed.')
  const body=new Scene(),room=group(body,0,deckY,0)
  const external=floorInterface(body,false),inside=floorInterface(room,true)
  body.updateMatrixWorld(true)
@@ -1319,6 +1467,25 @@ import {burnCost} from './transfers'
  assert(rising.seatMove&&rising.walkPos.equals(rising.seatMove.chair)&&toPlan(rising.walkPos).h>1.1)
  for(let i=0;i<84;i++)rising.step(1/60,idle)
  assert(rising.walk&&atPilotSeat(rising))
+ aboard.reset();aboard.lock();aboard.viewAs(1)
+ aboard.walkPos.set(-.86,1.5,.451);aboard.yaw=.51;aboard.pitch=-.22
+ record(true)
+ const pilot=new Flight();logbook(pilot)
+ assert(pilot.walkPos.equals(V(...rangerEye))&&pilot.yaw===.51&&pilot.pitch===-.22)
+ aboard.seatChange(false);aboard.seatMove.chair.copy(aboard.walkPos)
+ aboard.moveSeat(.5);record(true)
+ const moving=new Flight();logbook(moving)
+ assert(moving.seatMove.chair.equals(V(...rangerEye))&&moving.seatMove.time===.5)
+ assert(moving.yaw===aboard.yaw&&moving.pitch===aboard.pitch)
+ moving.moveSeat(1);assert(moving.walk&&atPilotSeat(moving))
+ aboard.moveSeat(1);aboard.walkPos.set(.22,1.575,7.85);aboard.viewAs(3);aboard.undock()
+ for(let i=0;i<75;i++)aboard.step(1/60,idle)
+ record(true)
+ const walking=new Flight();logbook(walking)
+ assert(walking.pendingRelease==='undock'&&walking.walkPos.equals(aboard.walkPos))
+ for(let i=0;i<650&&walking.linked;i++)walking.step(1/60,idle)
+ assert(!walking.linked&&walking.rangerSeated&&walking.view===3&&walking.engine==='ready')
+ console.log('Saved Ranger seat, look direction and chair movement passed.')
  aboard.practice(4)
  for(let i=0;i<31*60;i++)aboard.step(1/60,idle)
  surfaceAct(aboard,'exit')
@@ -1428,9 +1595,10 @@ import {burnCost} from './transfers'
  h.teleportToRanger()
  assert(h.docked&&h.walk&&atPilotSeat(h)&&!h.rangerSeated)
  h.viewAs(2);h.undock()
- assert(h.linked&&messages.at(-1)==='seatFirst'&&reportable(h,'seatFirst'))
- h.viewAs(1);h.seatChange(true);h.undock();assert(h.linked)
- advance(100);assert(h.rangerSeated&&!reportable(h,'seatFirst'))
+ assert(h.linked&&h.pendingRelease==='undock'&&messages.at(-1)!=='seatFirst')
+ advance(100);assert(h.linked&&h.rangerSeated&&h.engine==='start')
+ advance(220);assert(!h.linked&&h.view===2&&h.engine==='ready'&&messages.at(-1)==='undock')
+ h.lock();h.updateEnvironment()
  h.viewAs(2);advance(20,1);stationView(true)
  assert(h.carrier&&h.thrust>0&&cam.position.distanceTo(behind)<1e-6)
  h.helm()
@@ -1467,7 +1635,7 @@ import {burnCost} from './transfers'
  assert(h.omega.length()<.001&&h.q.angleTo(h.mount.clone().multiply(aft))<.001)
  for(const view of [1,3]){
   h.reset();h.go(1);h.sleep(5000);h.viewAs(view);h.undock()
-  assert.equal(h.view,view===1?1:2)
+  assert.equal(h.view,view)
   advance(180);assert(Math.abs(h.omega.z+h.stationSpin)<1e-6)
   advance(3100)
   assert(h.range-contactRange>70&&!h.departure.powered&&h.departure.orbit===0)
@@ -1495,6 +1663,79 @@ import {burnCost} from './transfers'
  }
  console.log('Station Chase, crew transfer, seat interlock, camera clearance and 12 release phases passed.')
 }
+
+// Walk from the aft hatch with the camera detached. The dock remains
+// latched while the pilot crosses the cabin, sits, and starts the engines.
+for(const view of [1,2,3]){
+ const heard=[],h=new Flight(id=>heard.push(id))
+ h.lock();h.viewAs(1);h.seatChange(false)
+ for(let i=0;i<140;i++)h.step(1/60,idle)
+ h.walkPos.set(.22,1.575,7.85);h.viewAs(view)
+ const eye=h.freePos.clone(),rotation=h.freeQ.clone(),prior=h.walkPos.clone()
+ h.undock()
+ let sitting=false,starting=false
+ for(let i=0;i<660&&h.linked;i++){
+  h.step(1/60,idle)
+  assert(h.walkPos.distanceTo(prior)<.08&&h.view===view)
+  prior.copy(h.walkPos)
+  if(h.seatMove?.sit)sitting=true
+  if(h.engine==='start'){assert(h.rangerSeated);starting=true}
+ }
+ assert(sitting&&starting&&h.rangerSeated&&h.walkPos.equals(V(...rangerEye)))
+ assert(!h.linked&&!h.pendingRelease&&h.engine==='ready'&&h.view===view)
+ assert.equal(heard.filter(id=>id==='undock').length,1)
+ if(view===3)assert(h.freePos.equals(eye)&&h.freeQ.equals(rotation))
+}
+console.log('Automatic return from the aft hatch, engine startup and all three cabin camera modes passed.')
+
+// With the port facing away from the world, a turn at the clamps would
+// send the ship back through the hub. Check the complete path to touchdown.
+for(const id of [2,3,4])for(const route of ['direct','reversed','handoff']){
+ const h=new Flight()
+ h.go(id);h.sleepToArrival()
+ if(route!=='direct'){
+  h.q.setFromUnitVectors(V(0,0,-1),h.pos.clone().sub(h.body[id]).normalize())
+  h.updateEnvironment()
+ }
+ if(route==='handoff'){
+  h.viewAs(3);h.startDescent(false)
+  for(let i=0;i<240;i++)h.step(1/60,idle)
+  assert(h.entry&&h.freeCamera&&!h.guided)
+ }
+ h.startDescent()
+ assert(h.departure?.guiding&&h.guided)
+ const prior=h.q.clone(),p=h.pos.clone(),cam=new PerspectiveCamera()
+ for(let i=0;i<7500&&h.surface?.phase!=='landed';i++){
+  h.step(1/30,idle)
+  if(h.surface)continue
+  assert(!structureHit(h,U)&&h.q.angleTo(prior)<.03&&h.pos.distanceTo(p)*U<2)
+  p.copy(h.pos);prior.copy(h.q)
+  if(h.alignment>5||h.entry)assert(h.range>100,'Clear Endurance before turning for entry')
+  if(h.departure){
+   followRelease(cam,h,h.pos.clone().sub(h.body[1]).multiplyScalar(U),1,5.57)
+   assert(cam.position.length()>38)
+  }
+ }
+ assert(h.descentStart.pos.distanceTo(h.body[1])*U>100)
+ assert(h.surface?.phase==='landed'&&!h.dead&&!h.damage.length&&h.surface.id===id)
+ if(route==='handoff')assert.equal(h.view,3)
+}
+{
+ // Manual local flight uses different velocity units. A nose-first impact
+ // at the receiver must still separate and damage both pressure shells.
+ const h=new Flight()
+ h.go(4);h.sleepToArrival();h.startDescent(false)
+ for(let i=0;i<240;i++)h.step(1/60,idle)
+ h.pos.copy(h.body[1]).addScaledVector(h.dockAxis,19/U)
+ h.q.setFromUnitVectors(V(0,0,-1),h.dockAxis.clone().negate())
+ h.entry.velocity.copy(h.dockAxis).multiplyScalar(-12)
+ h.vel.copy(h.entry.velocity).divideScalar(h.localFrame().scale)
+ h.updateEnvironment()
+ for(let i=0;i<400&&!h.damage.length;i++)h.step(1/60,idle)
+ assert(h.damage.length===1&&!h.entry&&!h.guided&&!h.departure&&h.closing<0)
+ assert(h.sections.E12&&h.sections.R0&&h.range>15.5)
+}
+console.log('Nine guided descents with normal, reversed and manual departures, camera clearance and a receiver impact passed.')
 
 // A requested return holds at stand-off. A direct Auto Dock request
 // and a transfer with docking already agreed stay fully automatic.

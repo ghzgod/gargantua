@@ -1,18 +1,14 @@
 import * as T from 'three'
 import {hulls} from './surface'
-// The Ranger is one object: the cabin lives inside the printed hull. The hull's top and bottom surfaces
-// are sampled every 5 cm in the ship frame, and any cabin geometry outside them is cut away, so nothing
-// shows through the skin and the hull itself is the cabin's ceiling, its glass the cabin's windows.
+// Sample the actual pressure shell and pressure glass at 5 cm intervals.
+// The service bay behind the wing has a separate flat lower pressure plate.
 const cell=.05,x0=-5,z0=-10.5,W=200,D=410
-// The print's belly rises to 0.43 m below the centreline over the airlock, shallower than the stat sheet's
-// 3 m deep hull with its flat belly (film still 26). A flat fairing closes it under the walkable floor.
-export const fairing={x:2.2,z0:.2,z1:8.2,y:-1}
-export function hullCeiling(values,scale,offset){
+const fairing={x:2.2,z0:4.6375,z1:8.2,y:-1}
+export function hullCeiling(values){
  const top=new Float32Array(W*D).fill(-99),bottom=new Float32Array(W*D).fill(99)
  const p=[[0,0,0],[0,0,0],[0,0,0]]
  for(let i=0;i<values.length;i+=24){
-  // STL axes to the ship frame: x stays, the print's up becomes +y, its length becomes -z.
-  for(let k=0;k<3;k++){const j=i+8*k;p[k][0]=values[j]*scale;p[k][1]=values[j+2]*scale+offset.y;p[k][2]=-values[j+1]*scale+offset.z}
+  for(let k=0;k<3;k++)for(let j=0;j<3;j++)p[k][j]=values[i+8*k+j]
   const [a,b,c]=p
   const d=(b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2])
   if(Math.abs(d)<1e-12)continue

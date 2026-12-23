@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {crouch} from './airframe'
 import {batch,group,black,metal} from './model'
 import {clamp} from './render'
 
@@ -195,13 +196,19 @@ export function astronaut(scene){
   joints.push({arm,elbow,hand,leg,knee,ankle,side})
  }
  b.finish();helmet.finish()
- return {root,seated(){
-  // The chair carries the pilot and visor with it when raised or tilted.
-  root.position.set(0,-.66,.045)
-  body.rotation.x=.055
-  for(const {arm,elbow,leg,knee,ankle,side} of joints){
-   leg.rotation.x=1.48;knee.rotation.x=-1.24;ankle.rotation.x=-.24
-   arm.rotation.set(.52,0,side*.08);elbow.rotation.x=1.06
+ const anchor=new T.Vector3()
+ return {root,seated(chair,t=1){
+  // Settle onto the moving cushion from the walking pose. The pilot and
+  // the cockpit eye share the chair pivot as it banks and pitches.
+  const blend=(p,x,y,z)=>p.set(p.x+(x-p.x)*t,p.y+(y-p.y)*t,p.z+(z-p.z)*t)
+  root.position.lerp(anchor.set(0,-.66,.045).applyQuaternion(chair.quaternion).add(chair.position),t)
+  root.quaternion.slerp(chair.quaternion,t)
+  blend(pelvis.position,0,.905,0);blend(pelvis.rotation,0,0,0)
+  blend(body.position,0,.015,0);blend(body.rotation,.055,0,0)
+  blend(neck.rotation,0,0,0)
+  for(const {arm,elbow,hand,leg,knee,ankle,side} of joints){
+   blend(leg.rotation,1.48,0,0);blend(knee.rotation,-1.24,0,0);blend(ankle.rotation,-.24,0,0)
+   blend(arm.rotation,.52,0,side*.08);blend(elbow.rotation,1.06,0,0);blend(hand.rotation,0,0,0)
   }
  },pose(s,g,height,foot){
   root.visible=s.out&&g.view!==1
@@ -209,10 +216,10 @@ export function astronaut(scene){
   const yaw=g.yaw+(s.walkAngle||0),sn=Math.sin(yaw),cs=Math.cos(yaw)
   const air=clamp(s.jumpHeight*4,0,1)
   const phase=s.gait||0,w=(s.effort||0)*(1-air),run=clamp((s.move-2)/1.7,0,1)
-  root.position.set(s.x,height+s.jumpHeight,s.z);root.rotation.y=yaw
+  root.position.set(s.x,height+s.jumpHeight,s.z);root.rotation.set(0,yaw,0)
   // Bend at the knees and hips under the pressure sleeve. Keep the
   // boots planted with the same leg solver used on uneven terrain.
-  const duck=s.inPassage?T.MathUtils.smootherstep(s.depth,5.25,6.83)*(1-T.MathUtils.smootherstep(s.depth,8.35,9.78)):0
+  const duck=s.inPassage?crouch(s.depth):0
   const stride=phase*2*Math.PI,sign=s.reverse?-1:1,breath=Math.sin(s.t*2)
   const load=Math.sin(stride)*w,turn=Math.cos(stride)*w*sign
   pelvis.position.x=-.031*load

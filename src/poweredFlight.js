@@ -2,6 +2,7 @@ import {Euler} from 'three'
 import {clamp} from './render'
 import {gravity} from './gravity'
 import {contactFloor} from './terrain'
+import {airDensity} from './atmosphere'
 
 // A manual handoff retains the instantaneous attitude, velocity and rates.
 // Landing guidance and ascent guidance always require separate commands.
@@ -68,7 +69,7 @@ export function poweredFlight(g,s,dt,c){
  const initialFloor=contactFloor(s)
  const {drive=0,brake=false,x=0,y=0,side=0,boost=false}=c
  const weight=gravity[s.id]/(1+s.h/(s.local.radius*s.local.scale))**2
- const air=Math.exp(-s.h/4200),limit=gravity[s.id]+17
+ const air=airDensity(s.id,s.h),limit=gravity[s.id]+17
  const powered=g.fuel>0&&g.engine==='ready'
  const approach=(v,goal,acc)=>v+clamp(goal-v,-acc*dt,acc*dt)
  // Control a rate, never spring pitch back to a canned attitude on release.

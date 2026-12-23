@@ -27,7 +27,7 @@ export const btn=(act,body,title='',klass='')=>`<button class="${klass}" data-do
 export function linkedActions(g){
  if(!g.linked||g.fall||g.dead||g.eva)return ''
  const helm=g.inRanger||g.aboardWalk?btn('toHelm','<span>Teleport to helm</span>'+key('O'),'Teleport to Endurance pilot seat','rangerAction'):''
- return helm+btn(g.inRanger?'undock':'toRanger',rangerLabel(g)+' '+key('U'),rangerLabel(g),'rangerAction')
+ return helm+btn(g.inRanger?'undock':'toRanger',rangerLabel(g)+(g.freeCamera?'':' '+key('U')),rangerLabel(g),'rangerAction')
 }
 const tool=(a,i,t)=>btn(a,icon(i,20),t,'tool')
 const label=(i,txt)=>icon(i,15)+'<span>'+txt+'</span>'
@@ -183,12 +183,15 @@ function spinVision(g){
 export function updateHud(g,camera,sound){
  spinVision(g)
  const st=g.arrival
+ const dockButton=!g.ringLost&&!g.walk&&!g.surface&&!g.fall&&(g.auto?.legs||g.seal||g.docked||(!g.carrier&&g.sol===g.stationSol&&g.range<125))
+ $('dockCam').hidden=!dockButton
+ const atHub=g.view===7&&dockButton
  document.querySelectorAll('.camera').forEach((el,i)=>{
-  const current=String(i===4?g.view===7:i===3?g.view>=4&&g.view!==7:g.view===i+1)
+  const current=String(i===4?!!atHub:i===3?g.view>=4&&!atHub:g.view===i+1)
   if(el.getAttribute('aria-current')!==current)el.setAttribute('aria-current',current)
   if(i===3){
    el.disabled=!!g.surface?.out
-   const span=el.querySelector('span'),txt=g.view===7?'Mounts':mountName(g)||'Mounts'
+   const span=el.querySelector('span'),txt=atHub?'Mounts':mountName(g)||'Mounts'
    if(span.textContent!==txt){
     span.textContent=txt
     el.title=txt+' · Cycle mounted cameras (4–8)'
@@ -288,7 +291,6 @@ export function updateHud(g,camera,sound){
  if(g.view===8)put('class','Ranger · Floor port sealed')
  if(g.walk&&g.inRanger&&!g.surface&&g.walkPos.z>3.32)put('class','Airlock · Floor port sealed')
  put('notice',n);$('notice').className=/hull damage/i.test(n)?'warning hullAlert':g.alarm||g.fall||overspeed?'warning':''
- $('dockCam').hidden=g.ringLost||g.walk||g.surface||g.fall||!(g.auto?.legs||g.seal||g.docked||(!g.carrier&&g.sol===g.stationSol&&g.range<125))
  const seat=atPilotSeat(g)
  const gap=Math.max(0,g.range-contactRange)
  const distance=gap<5?Math.round(gap*100)+' cm':gap.toFixed(1)+' m'
@@ -313,13 +315,16 @@ export function updateHud(g,camera,sound){
   if(!g.aboardWalk&&!assistedSeat)a+=btn('stand','Leave seat '+key('F'))
  }
  if(!g.ringLost&&!g.surface&&g.range<125&&!g.docked&&g.sol===g.stationSol&&!g.fall){
-  a='<div class="guidance">Port '+distance+' · Offset '+g.offset.toFixed(1)+' m<br>Closing '+g.closing.toFixed(1)+' m/s · Aim '+g.alignment.toFixed(0)+'°<br>Roll Δ '+g.phase.toFixed(0)+'° · Spin Δ '+g.spinError.toFixed(1)+'°/s</div>'+(g.auto?a:btn('dock','Auto Dock '+key('X')))
+  if(g.departure&&g.closing<-.01&&!g.auto){
+   put('class','Port '+distance+' · Separating '+(-g.closing).toFixed(1)+' m/s')
+   a+=btn('dock','Auto Dock '+key('X'))
+  }else a='<div class="guidance">Port '+distance+' · Offset '+g.offset.toFixed(1)+' m<br>Closing '+g.closing.toFixed(1)+' m/s · Aim '+g.alignment.toFixed(0)+'°<br>Roll Δ '+g.phase.toFixed(0)+'° · Spin Δ '+g.spinError.toFixed(1)+'°/s</div>'+(g.auto?a:btn('dock','Auto Dock '+key('X')))
  }
  if(st>=2&&st<=4&&!g.auto&&(!g.walk||g.entry)&&!g.sol&&!g.surface&&!g.fall&&!g.seal){
   const e=g.entry,aboard=g.docked||g.carrier
   if(aboard){if(!g.offerEntry&&g.inPlanetOrbit)a+=btn('entryOptions','Enter '+destinations[st][0]+' '+key('X'),'Undock and plan descent')}
   else if(g.range>=125||e||g.manualEntry||g.guided){
-   put('status',e?(g.guided?'TARS · Descent':'Local flight'):'Planetary orbit')
+   put('status',g.departure?.guiding?'TARS · Departure':e?(g.guided?'TARS · Descent':'Local flight'):'Planetary orbit')
    put('class',Math.max(0,g.altitude/1000).toFixed(2)+' km above surface')
    const local=g.maneuverSpeed,km=local>=1000
    const velocity=(km?local/1000:local).toFixed(km?2:1)
@@ -335,7 +340,8 @@ export function updateHud(g,camera,sound){
     band=bar(rate,min,max,max*1.25)+'Nose down '+pitch.toFixed(0)+'° · Aim '+desired.toFixed(0)+'°'+bar(pitch,desired-10,desired+10,90)+'<strong class="'+(warning?'caution':'nominal')+'">TARS · '+hint+'</strong>'
    }
    if(e)approach=stage+' · '+Math.round(g.altitude).toLocaleString('en-US')+' m<br>'+rate+band
-   a=ap()+(!e&&g.range>=125?a:'')
+   else if(g.departure?.guiding)approach=(g.departure.bypass?'Passing outside the ring':'Clearing Endurance')+' · '+Math.round(g.range)+' m'
+   a=ap()+(!e&&!g.guided&&g.range>=125?a:'')
 
   }
  }
@@ -495,10 +501,10 @@ export function updateHud(g,camera,sound){
  const offer=$('arrivalPrompt')
  offer.hidden=!g.offerEntry
  if(!offer.hidden){
-  const seated=g.inRanger&&!g.aboardWalk
+  const available=g.canStartDescent
   put('arrivalPlace','Arrived at '+destinations[st][0])
-  put('entryQuestion',seated?'Would you like me to land the Ranger?':g.inRanger?'Sit in the Ranger pilot seat to descend.':'Select Teleport to Ranger, then sit in the pilot seat.')
-  offer.classList.toggle('away',!seated)
+  put('entryQuestion',available?'Would you like me to land the Ranger?':g.inRanger?'Sit in the Ranger pilot seat to descend.':'Select Teleport to Ranger before descent.')
+  offer.classList.toggle('away',!available)
  }
  if(g.aboardWalk&&g.view===1){
   if(!s&&!g.entry){
@@ -555,7 +561,11 @@ export function updateHud(g,camera,sound){
  const offline=g.engine==='off'
  const idle=s?s.phase==='landed'&&!s.launchQueued&&!s.out&&!s.hatch&&!s.impact&&(!s.flood||s.flood==='ready'):!g.entry&&!g.guided&&(!g.carrier&&!g.docked||g.linked&&offline)
  if(idle&&!g.walk&&!g.eva&&!g.fall&&!g.seal&&!g.auto&&g.scope<0&&(offline||g.engine==='ready'))
-  a+=btn('engine',(offline?'Start engines':'Shut down engines')+' '+key('I'))
+  a+=btn('engine',(offline?'Start engines':'Shut down engines')+(g.freeCamera?'':' '+key('I')))
+ if(g.pendingRelease){
+  const stage=g.rangerSeated?'Starting engines':g.seatMove?.sit?'Securing harness':'Returning to pilot seat'
+  a='<div class="guidance" role="status">'+stage+'</div>'+btn('cancelRelease','Cancel undock')
+ }
  const small=matchMedia(compactLayout).matches
  $('mobileSleep').hidden=!small||!g.canSleep
  if(g.canSleep&&!small)a+=btn('sleep','Sleep to arrival')

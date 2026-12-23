@@ -247,7 +247,7 @@ export function menus(g,sound,options){
   }else if(panel==='help'){
    title='Flight controls'
    content='<small>Landing and EVA</small><p>G opens the map. Fly to orbit, then choose a guided or manual descent. Hold W for thrust, use X for guidance. On Mann’s Planet, use A and D to clear the frozen cloud shelves. In local flight, W and S control the main engines. Hold Space for lift or double-tap it for altitude hold. B brakes, Z adds drag and L toggles gear. Use the arrows to steer. Release Space when forward flight stabilizes. Unpowered flight loses altitude. At touchdown press F to leave the seat. Walk aft and press X to open the hatch. Follow the amber signal and press X to recover the recorder. Walk back up the ramp and through the cabin to the front seats. Use F to sit, wait for the hatch to seal and hold Space for lift. I starts or shuts down the engines. C cycles helmet, third person and free cam outside. On Miller’s Planet, board before the crest. After the ride, press X to open the drains. Once drained, press X for each oxygen pulse. Wait for 100% pressure between pulses. When dry, wait for at least 78% pressure and press X to ignite. While TARS flies, press T or choose Take control before steering. Choose Fly to orbit under E to request an assisted launch.</p><small>Survey the system</small><p>Open the map, fly to each of the four survey sites and scan in orbit or recover the recorder from the wreckage. Return to Endurance and dock to finish.</p>'+[
-    ['W / S · Shift','Thrust / reverse · Boost'],['Arrows','Spaceflight · Pitch and roll'],['A / D','Atmosphere · Bank left / right'],['Z + W / S','Precision docking thrust'],['J / K · U / N','Yaw · Up / down'],['I J K L · U N','Free cam · Move · Rise / lower'],['Shift in free cam','Tap to cycle speed · Hold for a boost'],['O','Take the Endurance helm while docked'],['U','Teleport to Ranger or undock from its pilot seat'],['T','Engage autopilot / Take control'],['Space','Jump on foot · Lift in local flight'],['L / Z / B','Gear / air brake / brake in local flight'],['Drag','Look around while seated'],['Drag','Orbit in chase view · Release to return'],['V','Face forward · Or double-click'],['A / D · Space','In space · Strafe and brake'],['1 / 2 / 3 · C','Cockpit / Chase / Free · Cycle'],['4 / 5 / 6','Mounted cameras'],['7 / 8','Dock cam / Ranger underside'],['I','Start or shut down engines'],['F · WASD','Stand or sit · Walk'],['G · E','System map · TARS'],['X / Q','Context action / Planet scan'],['M · H','Sound · Hide or show HUD'],['R · Esc','Hold to look back · Pause or back']
+    ['W / S · Shift','Thrust / reverse · Boost'],['Arrows','Spaceflight · Pitch and roll'],['A / D','Atmosphere · Bank left / right'],['Z + W / S','Precision docking thrust'],['J / K · U / N','Yaw · Up / down'],['I J K L · U N','Free cam · Move · Rise / lower'],['Shift in free cam','Tap to cycle speed · Hold for a boost'],['O','Take the Endurance helm while docked'],['U','Teleport to Ranger or return to the pilot seat and undock. Use the on-screen button in Free cam.'],['T','Engage autopilot / Take control'],['Space','Jump on foot · Lift in local flight'],['L / Z / B','Gear / air brake / brake in local flight'],['Drag','Look around while seated'],['Drag','Orbit in chase view · Release to return'],['V','Face forward · Or double-click'],['A / D · Space','In space · Strafe and brake'],['1 / 2 / 3 · C','Cockpit / Chase / Free · Cycle'],['4 / 5 / 6','Mounted cameras'],['7 / 8','Dock cam / Ranger underside'],['I','Start or shut down engines'],['F · WASD','Stand or sit · Walk'],['G · E','System map · TARS'],['X / Q','Context action / Planet scan'],['M · H','Sound · Hide or show HUD'],['R · Esc','Hold to look back · Pause or back']
    ].map(([k,t])=>line(t,k.split(' ').map(key).join(' '))).join('')+'<p>For manual capture, reverse with S. Match roll with ← and → and approach below 0.15 m/s. Press 7 to watch the seals meet. Once sealed, fly Endurance in Chase or from Command. Use ← to slow the starting spin and → to speed it up. Release at zero to float or hold through the pause to reverse. Press F to stand. Use WASD to walk, hold Shift to run and press Space to jump. In zero gravity, push off a deck or rail with W and coast. Look down at the hub hatch or up behind the Command seat and press W to float through the spoke. Press Space in the spoke to grab a rung. Use L to climb, pause or resume the ladder. Press O to teleport to the Endurance helm.</p><p>For a manual docking, start the approach from the map. Use short thrust pulses. Aim within 4°, offset under 22 cm, closing speed below 0.15 m/s, roll within 6° and spin within 2°/s.</p><p>On touchscreens, drag to look in the cockpit or look around in chase view and pinch to move. Hold the flight buttons to maneuver.</p>'+row(A('map','System map',true),A('close','Resume'))
    if(matchMedia(compactLayout).matches)content='<small>Touch controls</small><p>Tap Take control before steering with the left stick. Hold Main or Retro for thrust. Open Trim for roll, gear and air brake controls. Tap the flight readings to expand them. Drag the cockpit view to look around. Tap Face forward to recenter.</p><p>Near Endurance, tap Fine for low power. Tap RCS to move sideways or vertically with the stick. Tap it again to steer.</p><p>Hold Lift to climb. Double-tap Lift to hold height. Press again to climb. Slide from Main onto Lift to use both while steering. Tap Gear to deploy or retract. Hold Drag to slow in air or Brake to arrest your motion.</p><p>On foot, walk with the stick and drag the scene to look. Hold Run to sprint. Tap Jump outside or on Endurance. In zero gravity, tap Push off and use the stick to steer. Tap Ladder down in the hub or Ladder up behind the Command seat. Tap the seat prompt to sit.</p><p>Use the top icons for cockpit, chase, free camera and mounted views. Tap the fourth icon to cycle through mounts. The fifth opens Dock cam.</p>'+content
   }else if(panel==='tars'){
@@ -406,7 +406,8 @@ export function menus(g,sound,options){
    else g.teleportToRanger()
    return
   }
-  if(k==='undock'&&g.linked&&!g.rangerSeated){close();g.undock();return}
+  if(k==='cancelRelease'){g.pendingRelease=null;g.message('Undocking canceled');return}
+  if(g.pendingRelease&&['stand','engine','entryOptions','land','manualEntry','undock'].includes(k))return
   if(g.assisting&&(k.startsWith('solo')||k.startsWith('solar')||k.startsWith('go')||k.startsWith('depart')||['cancel','manualEntry','manualFlight','flyManual','approach','launch','icePilot','land','dock','tour','fall','transit','undock','engine','gear','cross'].includes(k))){
    close();cueTakeControl();return
   }
@@ -443,11 +444,10 @@ export function menus(g,sound,options){
   if(k==='engine'){engineToggle(g);return}
   if(k==='location'&&g.sol)k='map'
   if(k.startsWith('view')||k==='mounts')g.scope=-1
-  if(k==='mounts')k='view'+(g.view>=4?4+(g.view-3)%(g.surface?3:5):4)
-  if((k==='view7'||k==='view8')&&g.surface)return
+  if(k==='mounts')k='view'+(g.view>=4?4+(g.view-3)%5:4)
   if(g.surface?.out&&k.startsWith('view')&&+k.slice(-1)>3)return
   if(k==='guideHome'&&g.surface)g.surface.manualHome=!g.surface.manualHome
-  else if(k==='manualEntry'){close();g.startDescent(false)}
+  else if(k==='manualEntry'){close();options.resetInputs();g.startDescent(false)}
   else if(k==='manualFlight'){manual(g);g.message('Manual flight')}
   else if(k==='launch'&&g.entry){
    close()
@@ -461,7 +461,7 @@ export function menus(g,sound,options){
   }
   else if(k==='retryLanded'){close();surfaceAct(g,k)}
   else if(k==='retrySurface'){close();g.retryApproach()}
-  else if(k==='land'){close();g.startDescent()}
+  else if(k==='land'){close();options.resetInputs();g.startDescent()}
   else if(k==='flyManual'){close();g.guided=false;if(g.entry)g.entry.departing=false}
   else if(k==='bail'){close();g.bail()}
   else if(k==='stand'){

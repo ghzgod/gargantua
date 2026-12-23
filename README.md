@@ -121,7 +121,7 @@ If you see a key in the instructions, tap the corresponding action on screen.
 | V or double-click | Recenter the seated view |
 | F | Stand up or take the pilot seat |
 | O | Teleport from the docked Ranger to the Endurance pilot seat |
-| U | Teleport to the Ranger from Endurance, or undock from the Ranger pilot seat |
+| U | Return to the Ranger from Endurance, or undock from anywhere inside the Ranger. In Free Cam, use the on-screen Undock Ranger button. |
 | WASD, drag, Shift | Walk, look around and run |
 | Free Cam | WASD flies the ship. Move the camera with I, J, K, L and rise or descend with U and N. Tap Shift to cycle camera speed |
 | Hold R in Chase | Look behind the ship |
@@ -179,8 +179,10 @@ the ladder rings under your boots, and drifting in zero gravity is quiet.
 Walk around the ring or press F at the pilot station to take the helm.
 Press L to stop or resume climbing. To return, press L by the ladder
 behind the Command seat and walk back into the Ranger, or select
-Teleport to Ranger (U) to stand beside its pilot seat. Press F to sit,
-then select Undock Ranger (U).
+Teleport to Ranger (U) to stand beside its pilot seat. From anywhere inside
+the Ranger, select Undock Ranger. Your pilot walks to the seat, straps in
+and starts the engines before release. You can cancel while the crew is
+getting ready. Free Cam keeps its view and U still moves the camera up.
 The aft pressure door sits in a recess in the loading ramp. The ramp folds
 down on the surface. After docking, the center opens into Endurance while
 the rim stays locked to the station. The floor hatch is circular.
@@ -236,7 +238,9 @@ TARS holds the course while you walk or move the camera.
 The scenic orbit circles a nearby planet or, in open space, Gargantua.
 
 Normal transfers on the system map run on ship time. The estimated flight
-can take days. Crew sleep is optional during interplanetary flight only.
+can take days. You can select Crew sleep as soon as the flight starts,
+including the approach to Endurance. Confirm sleep to finish docking and
+wake at the selected destination. A manual approach stops short of the port.
 With local browser storage enabled, refresh resumes the latest frame, including
 the camera, clocks, position, fuel, walking, current course, gear, damage,
 pressure, oxygen, surface weather, time speed, audio and graphics preferences.
@@ -268,8 +272,10 @@ The flash and vent effects are simulated light and gas.
 
 ### Atmosphere and surface
 
-In orbit, choose guided or manual descent from the arrival prompt. You can also stay in orbit. Fly manually from orbit or ask
-TARS to guide you. W builds forward thrust. Watch the entry bands and use
+In orbit, choose guided or manual descent, or stay in orbit. On a guided
+departure, TARS flies straight out along the port axis. If the ring
+blocks the approach, the Ranger moves sideways to clear it before turning.
+For manual flight, W builds forward thrust. Watch the entry bands and use
 B to slow before the cloud deck. Keep room to brake. At 100 m/s downward,
 even 17 m/s² of net upward acceleration needs about 294 meters to arrest
 the descent without drag. Steer between the shelves on Mann’s Planet.
@@ -376,9 +382,10 @@ is applied at the encounter between two modeled legs. These estimates do
 not propagate a moving planetary system or price every course correction.
 The route excludes landing and the return trip. A resumed course starts
 a new estimate from the current position. Docking uses a separate local meter scale. The three local flight zones use effective
-radii of 12, 13.5 and 14.7 km. At 1,800 m the game switches coordinate
-frames inside a shared cloud layer. It carries the ship’s pose, altitude
-and velocity into local flight. The dry landing sites have a limited flat
+radii of 12, 13.5 and 14.7 km. At 1,800 m the flight computer changes
+coordinates. Orbital and local views share one curved horizon, cloud field,
+sun direction and day-night cycle. The atmosphere uses twelve samples along
+each line of sight to estimate scattering and absorption. The dry landing sites have a limited flat
 approach area. The 1.13 km nominal breaker is a traveling analytic profile.
 Five probes drive buoyancy and attitude. Gravity projected onto the
 slope, horizontal flow and drag drive hull motion. Seven short waves use
@@ -463,16 +470,20 @@ supplied meshes whose redistribution terms have not been verified.
 
 ## What the measurements establish
 
-The uploaded Ranger mesh has 25,846 triangles. Scaling its length to
-18.50 m gives a mesh width of 9.796 m. Both floor hatch faces sit 5.56 m
-aft of the model origin, 0.251 m apart. The opposing aft seal planes
-meet at a 13.795 m center separation, putting the nose 24.0 m ahead of
-the station center. The Ranger seal sits 14 cm above the ramp. Six jaws on
-the Endurance receiver slide behind the rim and draw the seals together.
-These are measurements of the game.
-The visual review used stills 19–23, 26–27, 32, 40–41, 45 and 47 for cabin,
-silhouette, seating and hatch details. Exact production dimensions, hidden
-surfaces and one-to-one instrument positions remain unverified.
+The Ranger measures 18.50 m from nose to aft seal and 11.20 m across
+the wingtips. The supplied drawing gives approximate dimensions. The game
+retains the rear service housing from the uploaded mesh. The new pressure
+shell has 22 separate panes, including a low trapezoidal windshield for
+each front seat. The cabin lining follows those openings.
+
+Both floor hatch faces sit 5.56 m aft of the model origin, 0.251 m apart.
+The opposing aft seals meet at a 13.795 m center separation, putting the
+nose 23.95 m ahead of the station center. The Ranger seal sits 14 cm above
+the ramp. Six jaws on the Endurance receiver draw the seals together.
+
+The exterior draws on supplied stills 10, 26 through 28, 30, 35, 36 and
+49. Stills 19 through 23, 32, 40, 41, 45 and 47 informed the cabin, seats
+and hatches. Hidden surfaces and instrument positions are approximations.
 
 For Miller’s Planet, src/measurements.js compares the wave shape with 299
 samples of a breaking solitary wave from NOAA’s Synolakis benchmark.

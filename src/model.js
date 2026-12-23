@@ -1,4 +1,5 @@
 import {floorPort,shellScale,transom} from './airframe'
+import {rangerHull} from './ranger'
 import {rangerFace,receiver} from './rendezvous'
 import {attitudeJets} from './jets'
 import {asset} from './assets'
@@ -55,39 +56,6 @@ export function glow(par,x,y,z,w,h,col,op=1){
  }
  let s=new T.Sprite(new T.SpriteMaterial({toneMapped:false,map:glowMap,color:col,opacity:op,depthWrite:false,blending:T.AdditiveBlending,transparent:true}))
  par.add(s);s.position.set(x,y,z);s.scale.set(w,h,1);return s
-}
-// Uploaded obj_1_Ranger2.stl. The print bed's +Y is the nose, +Z is dorsal.
-// Widen the outboard panels to the 11.2 m span without moving the cabin.
-function wingX(x){
- return x+Math.sign(x)*.702/shellScale*T.MathUtils.smoothstep(Math.abs(x)*shellScale,3,4.898)
-}
-export function shapeProw(values){
- const forward=new Set()
- const point=j=>values[j]+','+values[j+1]+','+values[j+2]
- // The glass attribute covers the 22 complete recessed pane surfaces.
- for(let j=0;j<values.length;j+=24){
-  if(values[j+7]<.5)continue
-  const outboard=Math.max(Math.abs(values[j]),Math.abs(values[j+8]),Math.abs(values[j+16]))
-  // The printed panes sit at the bottom of deep rebates. Seat the
-  // glazing just under the lip, moving the adjoining seal vertices too.
-  if(outboard>3.1&&outboard<15&&values[j+1]>136&&values[j+1]<146)
-   for(let k=j;k<j+24;k+=8)forward.add(point(k))
- }
- for(let j=0;j<values.length;j+=8){
-  values[j]=wingX(values[j])
-  const y=values[j+1]
-  // Keep the print's planform and the belly fixed. Blend the upper
-  // foredeck down 16 cm to clear the horizon from the raised chairs.
-  if(y>136&&y<146&&forward.has(point(j)))values[j+2]+=.7
-  values[j+2]-=.16/shellScale*T.MathUtils.smoothstep(y,135,148)*T.MathUtils.smoothstep(values[j+2],7,15)
- }
- const a=V(),b=V(),c=V()
- for(let j=0;j<values.length;j+=24){
-  if(Math.max(values[j+1],values[j+9],values[j+17])<=105&&Math.max(Math.abs(values[j]),Math.abs(values[j+8]),Math.abs(values[j+16]))*shellScale<=3)continue
-  a.fromArray(values,j);b.fromArray(values,j+8);c.fromArray(values,j+16)
-  b.sub(a).cross(c.sub(a)).normalize()
-  for(let k=0;k<3;k++)b.toArray(values,j+8*k+3)
- }
 }
 // The collar shoulder is measured back from the common sealing plane.
 const captureDepth=.043
@@ -159,10 +127,8 @@ export function makeShip(scene){
  // keyLight carries the live light color and strength (relative to the old fixed sun); starlight scales the cool fill.
  let engines=[],light={value:V(-.54,.88,.53).normalize()},lighting={dir:V(-.57,.96,.46).normalize(),keyLight:{value:V(1,.79,.58)},starlight:{value:1},diskWrap:{value:0}}
  const hullUrl=asset('ship.bin')
- const loaded=fetch(hullUrl==='assets/ship.bin'?hullUrl+'?panes=22':hullUrl).then(r=>r.arrayBuffer()).then(buf=>{
-  let values=new Float32Array(buf)
-  if(values.length!==25846*24)throw new Error('Ranger geometry is incomplete.')
-  shapeProw(values)
+ const loaded=fetch(hullUrl==='assets/ship.bin'?hullUrl+'?aft=1':hullUrl).then(r=>r.arrayBuffer()).then(buf=>{
+  const values=rangerHull(new Float32Array(buf))
   let bufgeo=new T.BufferGeometry(),data=new T.InterleavedBuffer(values,8)
   for(let [name,n,k] of [['position',3,0],['normal',3,3],['occlusion',1,6],['glass',1,7]])bufgeo.setAttribute(name,new T.InterleavedBufferAttribute(data,n,k))
   let mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{sun:light,...lighting},vertexShader:`
@@ -183,78 +149,91 @@ export function makeShip(scene){
    float random(vec2 v){return fract(sin(dot(v,vec2(23.41,47.78)))*5678.5);}
    void main(){
     vec3 n=normalize(N);
-    float x=abs(p.x),y=p.y,h=p.z;
-    // The aft pressure leaf and the boarding ramp close this rectangular opening.
-    if(y<95.&&x<7.95&&h>2.05&&h<19.95)discard;
-    vec2 uv=abs(n.z)>.44?p.xy:(abs(n.y)>.68?p.xz:p.yz);
+    float x=abs(p.x),z=p.z,h=p.y;
+    // Pressure door and ramp own the aperture at the stern.
+    if(z>4.63&&x<.824&&h>-.824&&h<1.035)discard;
     bool clearPane=pane>.5;
-    bool vent=y<54.&&x>10.&&x<26.&&h>4.5&&h<14.5;
-    bool collar=(x>36.&&y<162.)||(y>151.&&x>19.5+max(0.,175.-y)*.38);
-    bool bottom=n.z<-.31||h<3.7||(y>216.3&&n.z<.35);
-    bool frame=vent||bottom||collar||y<47.7||(y>55.6&&y<57.3);
-    // Sparse access joints follow the canopy shoulders. No tiled grid
-    // across the nose. Fade sub-pixel engraving instead of widening it.
-    float shoulder=abs(x-18.2-max(0.,y-146.)*.17);
-    float joint=min(shoulder,min(abs(y-76.),min(abs(y-111.5),abs(y-151.))));
-    joint=min(joint,min(abs(y-165.),abs(y-209.)));
-    if(y>151.)joint=min(joint,abs(x-16.2+.034*(y-151.)));
-    if(y>81.&&y<128.)joint=min(joint,abs(x-15.5));
-    float px=max(.01,fwidth(joint));
-    float seam=(1.-smoothstep(.017,.048+px*.5,joint))*min(1.,.18/px);
-    float variation=.018*random(floor(vec2(x*.046,y*.028)));
-    vec3 base=frame?vec3(.034,.04,.05):vec3(.77,.755,.696);
-    if(!frame&&n.z>.35&&x>27.5)base*=mix(.85,.37,smoothstep(27.5,31.,x));
-    if(y<76.&&h>21.5&&x<28.)base=vec3(.036,.054,.072);
-    if(y<75.&&y>55.&&h>20.)base=mix(vec3(.07,.084,.093),vec3(.56,.57,.53),smoothstep(20.8,21.52,h));
-    // The foredeck is a pale ceramic slab flanked by ribbed titanium
-    // shoulders. A narrow recessed strip breaks the two nose panels.
-    if(!bottom&&y>152.&&n.z>.2){
-     float rim=19.3+max(0.,181.-y)*.32;
-     float rib=.5+.5*cos(y*10.);
-     if(x<rim)base=vec3(.69,.679,.638)*(.88+.12*smoothstep(173.,177.,y));
-     else base=vec3(.17,.18,.19)*(.79+.14*rib*(1.-smoothstep(.06,.45,fwidth(y)))+.1*random(floor(uv*1.6)));
-     if(y>=173.&&y<175.4)base*=.32;
-     if(abs(x-rim)<.38||abs(y-209.)<.17)base*=.31;
-     if(x>15.7&&x<18.6&&y>189.&&y<205.)base*=.56;
+    bool fastening=pane<-.75&&pane>-1.75;
+    bool carbon=pane< -4.5&&pane> -5.5;
+    bool frame=pane<-.5&&pane> -2.5;
+    vec2 uv=abs(n.y)>.45?p.xz:(abs(n.z)>.68?p.xy:p.zy);
+    vec3 base=vec3(.685,.657,.605);
+    float ao=shade;
+    // Fine panel reveals follow the center beam, pressure deck and the
+    // transverse joint behind the first heat shield. Filter at distance.
+    float joint=min(abs(z+3.14),min(abs(z+5.54),abs(z+9.64)));
+    if(z< -3.14) joint=min(joint,abs(x-1.79+.059*(z+5.54)));
+    else{
+     joint=min(joint,min(abs(z+.508),abs(z-3.299)));
+     joint=min(joint,abs(x-1.59-.017*z));
+     joint=min(joint,abs(x-2.417));
+     if(z>1.26)joint=min(joint,abs(z-1.37-.135*x));
+     if(z> -1.76&&z< -.52)joint=min(joint,abs(z+.87+.564*x));
+     if(z> -3.14&&z< -1.71)joint=min(joint,abs(z+1.753));
     }
-    if(x>27.&&x<34.&&y>93.&&y<108.&&h<14.)base*=.17;
-    if(y>199.&&x>17.&&h<16.)base*=.18;
-    if(y<52.&&x>9.&&n.y<-.6)base*=.37;
-    float micro=random(floor(uv*8.))*.036*(1.-smoothstep(.09,.5,length(fwidth(uv))));
-    base*=1.-seam*(frame?.18:.31)-variation-micro;
-    if(bottom&&n.z<-.4){
-     vec2 tile=vec2(p.x/2.5,y/3.7);
+    float px=max(.0001,fwidth(joint));
+    float line=(1.-smoothstep(.0015,.005+px*.46,joint))*min(1.,.026/px);
+    base*=1.-line*.42-.042*random(floor(uv*vec2(1.33,.82)));
+    if(z>4.63){
+     if((x>1.04&&x<2.69&&z>6.73&&h>-.57&&h<.47)||z>7.38||h<-.69)base=vec3(.047,.054,.061);
+     if(h>1.16||z>6.35&&z<6.58)base*=.37;
+    }
+    if(pane< -3.5&&pane> -4.5){
+     vec2 plate=vec2(x*2.4+.14*z,z*1.52);
+     vec2 lip=.5-abs(fract(plate)-.5);
+     float rib=.5+.5*cos(z*505.)*(1.-smoothstep(.002,.012,fwidth(z)));
+     base=vec3(.254,.253,.245)*(.86+.13*rib+.14*random(floor(plate)));
+     base*=mix(.62,1.,smoothstep(.001,.008+fwidth(z),min(lip.x,lip.y)));
+    }
+    // The aft heat shield tapers into the dark band around the heat exchanger.
+    float aftBand=4.597-.428*max(0.,x-1.09)-.43*max(0.,x-2.14);
+    if(pane< -5.5||(z>aftBand&&z<4.64&&n.y>.35&&h>.13))base=vec3(.059,.068,.075);
+    if(z>=4.64&&z<6.56&&h>.54){
+     float rib=.5+.5*cos(x*31.);
+     base=vec3(.39,.376,.344)*(.73+.27*rib);
+    }
+    if(carbon){
+     vec2 tile=vec2(x/.265,z/.315);
      tile.x+=.5*mod(floor(tile.y),2.);
-     vec2 edgeDist=.5-abs(fract(tile)-.5);
-     float joint=min(edgeDist.x,edgeDist.y);
-     float relief=smoothstep(.005,.025+fwidth(joint),joint);
-     base=vec3(.033,.037,.042)*(.78+.36*random(floor(tile)))*mix(.38,1.,relief);
+     vec2 dist=.5-abs(fract(tile)-.5);
+     float grout=min(dist.x,dist.y);
+     base=vec3(.028,.031,.035)*(.8+.4*random(floor(tile)))*mix(.48,1.,smoothstep(.003,.018+fwidth(grout),grout));
     }
-    if(y>77.&&y<129.&&x>14.&&x<15.2&&abs(y-100.)<.43)base=vec3(.76,.44,.08);
+    if(frame)base=vec3(.017,.022,.025);
+    if(fastening){
+     vec2 ring=vec2(fract(shade/.063)-.5,(pane+1.25)*1.16);
+     float d=length(ring),blur=clamp(fwidth(shade)*12.,.012,.24);
+     float stud=(1.-smoothstep(.084,.108+blur,d))*smoothstep(.013,.033+blur,d);
+     base=vec3(.053,.059,.061)+vec3(.41,.397,.362)*stud*min(1.,.038/max(.001,fwidth(shade)));
+     ao=1.;
+    }
+    // Heat and rain marks collect in each panel rather than in screen space.
+    float wear=random(floor(uv*vec2(161.,28.)));
+    base*=1.-wear*.048*(1.-smoothstep(.003,.053,length(fwidth(uv))));
     float diff=max(dot(n,sun),0.);
     float edge=pow(1.-abs(dot(normalize(eye),n)),3.);
     // The disk and its lensed arc fill a wide patch of sky, so light wraps past the terminator.
     float wrap=max(dot(n,sun)+.6,0.)/1.6;
-    vec3 c=base*(vec3(.23,.27,.325)*(.77+n.z*.23)*starlight+keyLight*(diff*1.14+wrap*.42*diskWrap));
+    vec3 c=base*(vec3(.23,.27,.325)*(.77+n.y*.23)*starlight+keyLight*(diff*1.14+wrap*.42*diskWrap));
     float spec=pow(max(0.,dot(normalize(sun+normalize(eye)),n)),34.);
     // Broad glossy lobe of the light source plus a thin rim lit from its side.
     vec3 refl=reflect(-normalize(eye),n);
     float lobe=pow(max(0.,dot(refl,sun)),7.)*(frame?.03:.075);
     c+=keyLight*(spec*(frame?.13:.24)+lobe)+edge*(vec3(.061,.074,.09)*starlight+keyLight*.05*(.35+.65*max(dot(n,sun),0.)));
-    c*=mix(.12,1.,shade*shade);
+    c*=mix(.12,1.,ao*ao);
     // Window panes are glass: a dark tint with a Fresnel sheen and the light's highlight, the cabin visible behind.
     float alpha=1.;
     if(clearPane){
-     float glint=pow(spec,8.);
-     c=vec3(.004,.009,.014)+vec3(.04,.065,.09)*edge+keyLight*(.04*lobe+glint*.09);
-     alpha=min(1.,.58+edge*.33+glint);
+     float glint=pow(spec,4.);
+     c=vec3(.003,.007,.01)+vec3(.031,.059,.079)*edge*starlight+keyLight*(.12*lobe+glint*.22);
+     alpha=min(.99,.76+edge*.2+glint);
     }
     // Seen from inside, the skin is the cabin's padded lining (film stills 22 and 44): dark quilting lit
     // by the cabin lamps, and the panes clear enough to fly by.
     if(!gl_FrontFacing){
-     vec2 q=abs(fract(uv/2.4)-.5);
+     vec2 q=abs(fract(uv/.25)-.5);
      float quilt=1.-.35*smoothstep(.36,.5,max(q.x,q.y));
-     c=vec3(.02,.021,.023)*quilt*(.6+.4*shade);
+     c=vec3(.02,.021,.023)*quilt*(.6+.4*ao);
      if(clearPane){c=vec3(.004,.008,.012)+spec*spec*vec3(.4,.5,.7);alpha=.12+spec*spec;}
     }
     #ifdef OPAQUE_SHELL
@@ -269,7 +248,7 @@ export function makeShip(scene){
   bufgeo.userData.shell=true
   mat.defines={OPAQUE_SHELL:''}
   let mesh=new T.Mesh(bufgeo,mat)
-  mesh.scale.setScalar(scale);mesh.rotation.x=-Math.PI/2;mesh.position.set(0,-10*scale,8.212+39.69*scale);body.add(mesh)
+  mesh.name='Ranger pressure shell';body.add(mesh)
   // The same panes drawn again after the opaque pass as glass, over the cabin behind them.
   const panes=[]
   for(let i=0;i<values.length/8;i+=3){
@@ -281,9 +260,8 @@ export function makeShip(scene){
   glassGeo.setIndex(panes)
   const glass=new T.Mesh(glassGeo,mat.clone());glass.material.defines={};glass.material.transparent=true;glass.material.depthWrite=false
   glass.material.uniforms=mat.uniforms
-  glass.scale.copy(mesh.scale);glass.rotation.copy(mesh.rotation);glass.position.copy(mesh.position);glass.renderOrder=2;body.add(glass)
-  fitWindowTrim(mesh,values)
-  out.ceiling=hullCeiling(values,scale,mesh.position)
+  glass.name='Ranger pressure glass';glass.renderOrder=2;body.add(glass)
+  out.ceiling=hullCeiling(values)
   const shield=batch(group(body))
   // The aft service deck bridges the recessed print above the passage.
   // The lower edge follows the sill, leaving the full square hatch free.
@@ -300,24 +278,28 @@ export function makeShip(scene){
   for(let j=0;j<11;j++)shield.box(0x33373a,0,1.034-j*.0062,6.75+j*.124,1.68,.041,.078,.05)
   for(const [a,c,d,e] of out.ceiling.skirt)shield.patch(0x2b2e33,a,c,d,e)
   // Stagger the ceramic rows around the circular service hatch.
-  for(let i=0;i<25;i++)for(let j=0;j<14;j++){
-   const x=(j-6.5)*.308,z=.365+i*.312
+  for(let i=0;i<11;i++)for(let j=0;j<14;j++){
+   const x=(j-6.5)*.308,z=4.815+i*.307
    if(Math.hypot(x,z-floorPort.z)<.83)continue
    shield.box([0x282b30,0x2d3034,0x303338,0x26292d][(i*7+j*j+i*j)%4],x,-1.006,z,.301,.014,.305)
   }
   for(const side of [-1,1]){
-   shield.box(black,side*1.78,-1.019,4.27,.13,.035,6.6)
-   for(let i=0;i<9;i++){
-    shield.box(metal,side*1.78,-1.04,1.31+i*.73,.115,.018,.58)
-    shield.cyl(black,side*1.78,-1.052,1.1+i*.73,.027,.012,0,0,0,8)
+   shield.box(black,side*1.78,-1.019,6.275,.13,.035,3.25)
+   for(let i=0;i<5;i++){
+    shield.box(metal,side*1.78,-1.04,4.97+i*.65,.115,.018,.58)
+    shield.cyl(black,side*1.78,-1.052,4.76+i*.65,.027,.012,0,0,0,8)
    }
   }
+  // Flush access panel on the keel beneath the flight deck.
+  shield.box(0x34383e,0,-1.054,.302,.62,.046,.934,0,0,0,.018)
+  for(const side of [-1,1])for(let i=0;i<4;i++)
+   shield.cyl(metal,side*.244,-1.08,-.01+i*.207,.016,.013,0,0,0,8)
   shield.finish()
   ready=true
  })
  let parts=group(body),{box,cyl,tor,finish}=batch(parts)
  const cores=group(parts),lit=batch(cores)
- const jets=attitudeJets(parts)
+ const jets=attitudeJets(body)
  parts.scale.setScalar(scale);parts.position.set(0,-10*scale,8.212+39.69*scale)
  for(let s of [-1,1]){
   let x=17.87*s
@@ -333,26 +315,14 @@ export function makeShip(scene){
   engines.push(glow(parts,x,9.2,-44.84,16,6.4,0xd7faff,.86))
   let plume=glow(parts,x,9.2,-42.85,22,12,0x76ceff,.2);plume.userData.jet=true;engines.push(plume)
   let red=s<0?0xff5634:0x6dffcc
-  box(red,s*wingX(45.78),2.77,-113,.72,.56,1.83,0,0,0,0,1)
-  glow(parts,s*wingX(45.78),3,-113,6.8,6.8,red,.94)
+  const navX=s*5.56/scale,navY=10-.932/scale,navZ=(.89-parts.position.z)/scale
+  box(red,navX,navY,navZ,.72,.56,1.83,0,0,0,0,1)
+  glow(parts,navX,navY,navZ,6.8,6.8,red,.94)
   for(let j of [6.8,12.41])box(0xffcd86,s*9.36,j,-40.63,.38,.42,.3,0,0,0,0,1)
  }
 
  lit.finish()
  const coreMat=cores.children[0].material=cores.children[0].material.clone()
- // Permanent pressure-vessel underside in the printed part's coordinates.
- // Leave the rear opening clear for the boarding ramp.
- box(0x282c33,0,.75,-72.4,17.65,.92,65.8,0,0,0,.28)
- for(const s of [-1,1]){
-  box(0x242830,s*8.46,4.2,-71.8,.89,7.42,64.7)
-  box(metal,s*7.57,.26,-72,.32,.13,62)
- }
- box(dark,0,3,-102,17.56,5.61,7)
- box(0x34383e,0,-.26,-116,6,.45,9,0,0,0,.18)
- for(let j=0;j<4;j++){
-  box(0x171a20,0,.29,-48-j*15,14.95,.11,.17)
-  for(const s of [-1,1])cyl(metal,s*2.35,-.52,-113-j*2,.156,.125,0,0,0,8)
- }
  // Heat shield recess and pressure barrel between hatch and outer plate.
  floorInterface(body,false)
  const sleeve=batch(body)
@@ -397,11 +367,9 @@ export function makeShip(scene){
   moveHatch(surface?.hatch||0,drop,openPort)
   body.scale.z=stretch
   const sunlight=lighting.dir.clone()
-  if(surface){
-   sunlight.applyQuaternion(surface.local.basis.clone().invert())
-  }
+  if(surface)sunlight.applyQuaternion(surface.basis.clone().invert())
   sunlight.applyQuaternion(ship.quaternion.clone().invert())
-  light.value.set(sunlight.x,-sunlight.z,sunlight.y)
+  light.value.copy(sunlight)
   let power=Math.abs(thrust)
   for(let s of engines){
    s.visible=powered
@@ -769,35 +737,6 @@ export function makeStation(scene){
   jets(g.t,active?rates:null,reverse,g.roll,true)
  }
  return station
-}
-
-// Follow boundary edges of the actual glass triangles in the uploaded print.
-// One buffer holds all of the raised gasket profiles.
-function fitWindowTrim(hull,data){
- const edges=new Map(),vertices=[],indices=[]
- for(let i=0;i<data.length;i+=24){
-  if(data[i+7]<.5||data[i+15]<.5||data[i+23]<.5)continue
-  for(let j=0;j<3;j++){
-   const a=V().fromArray(data,i+8*j),b=V().fromArray(data,i+8*((j+1)%3))
-   const key=[a.toArray().join(','),b.toArray().join(',')].sort().join(':')
-   if(edges.has(key))edges.delete(key)
-   else edges.set(key,[a,b,V().fromArray(data,i+3)])
-  }
- }
- for(const [a,b,n] of edges.values()){
-  const t=b.clone().sub(a).normalize(),u=n.clone().cross(t).normalize(),v=t.clone().cross(u)
-  const base=vertices.length/3
-  for(let j=0;j<6;j++){
-   const angle=Math.PI*j/3
-   const off=u.clone().multiplyScalar(.195*Math.cos(angle)).addScaledVector(v,.085+.15*Math.sin(angle))
-   for(const p of [a,b])vertices.push(p.x+off.x,p.y+off.y,p.z+off.z)
-   const k=base+2*j,l=base+2*((j+1)%6)
-   indices.push(k,l,k+1,l,l+1,k+1)
-  }
- }
- const geo=new T.BufferGeometry()
- geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setIndex(indices);geo.computeVertexNormals()
- hull.add(new T.Mesh(geo,new T.MeshStandardMaterial({color:0x393e43,metalness:.7,roughness:.42,side:T.DoubleSide})))
 }
 
 // A sealed bulkhead face. Both sides use the same local XY pattern, +Z

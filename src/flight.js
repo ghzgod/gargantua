@@ -1,6 +1,6 @@
 import {structureHit,collide,drift,pressureStep,adjustSpin,abandon,dockFault,hubVented} from './impacts'
 import {actuate,aimInputs,dockInputs,portMotion,alpha,slewRate} from './controls'
-import {engineStep} from './power'
+import {engineStep,engineToggle} from './power'
 import {spoolLift} from './poweredFlight'
 import {entryInputs,approachPlanet,altitude,frame} from './approach'
 import {rendezvous,approach,spinRamp,sealTime,contactRange,receiver,rangerFace,slewFraction,speedLimit} from './rendezvous'
@@ -159,6 +159,7 @@ export class Flight{
  }
  reset(){
   this.resetCrewMotion()
+  this.pendingRelease=null
   this.lastLanding=null
   this.surveyLog=null
   this.spinRisk=null
@@ -247,16 +248,18 @@ export class Flight{
  }
  helm(){
   if(!this.linked||this.fall||this.dead||this.eva||this.incapacitated)return
+  this.pendingRelease=null
   if(this.docked)this.board()
   this.resetCrewMotion()
   this.seatMove=this.ladderMove=null;this.ladderStopped=0;this.scope=-1
   this.inRanger=false;this.aboardWalk=this.walk=false;this.viewAs(1)
   this.zone='ring';this.deck=0;this.walkPos.copy(commandEye)
  }
- ranger(){
+ ranger(keepView=false){
   if(!this.carrier||this.fall)return
   this.velocityHold();this.updateEnvironment()
-  this.carrier=false;this.docked=true;this.resumeSeat();this.viewAs(1)
+  this.carrier=false;this.docked=true;this.resumeSeat()
+  if(!keepView)this.viewAs(1)
   this.pos.copy(this.body[1]).addScaledVector(this.dockAxis,contactRange/U);this.q.copy(this.stationQ).multiply(aft)
 
  }
@@ -290,7 +293,7 @@ export class Flight{
   return !this.eva&&!this.surface&&!this.linked&&!this.fall&&!this.dead&&(this.integrity<=.01||!!this.sections.R0?.area)
  }
  bail(){if(this.canBail)abandon(this,U)}
- get freeCamera(){return this.view===3&&!this.surface&&!this.entry}
+ get freeCamera(){return this.view===3&&!this.surface}
  get travelSpeed(){return cameraRates[Math.min(this.cameraRate+Number(this.fastCamera),cameraRates.length-1)]}
  cycleSpeed(){this.cameraRate=(this.cameraRate+1)%cameraRates.length}
  freeFly(dt,{x=0,y=0,z=0,drive=0,boost=false,side=0,ascend=0,crewRate=1}){
@@ -304,13 +307,14 @@ export class Flight{
   if(drive||side||ascend||boost)this.freeMoved=true
  }
  get canStand(){
-  if(this.dead||this.eva||this.fall||this.aboardWalk||this.walk||this.seatMove)return false
+  if(this.dead||this.eva||this.fall||this.aboardWalk||this.walk||this.seatMove||this.pendingRelease)return false
   if(this.surface)return !this.surface.impact&&(this.surface.phase==='landed'?!this.surface.out&&!this.surface.hatch&&!this.surface.launchQueued&&(!this.surface.flood||this.surface.flood==='ready'):this.assisting)
   return !this.entry||this.assisting
  }
  get inPlanetOrbit(){
   return this.arrival>=2&&this.arrival<=4&&!this.entry&&!this.surface&&!this.eva&&!this.auto&&!this.sol&&!this.seal&&!this.interrupted&&!this.fall&&!this.dead
  }
+ get canStartDescent(){return this.inRanger&&(this.linked||this.rangerSeated)}
  get offerEntry(){return this.inPlanetOrbit&&this.entryOffer===this.arrival}
  get linked(){return this.docked||this.carrier}
  get ringRate(){return this.stationSpin-(this.carrier?this.omega.z:0)}
@@ -457,13 +461,14 @@ export class Flight{
   const chair=r?V(...rangerEye):commandEye.clone()
   const aisle=r?V(...rangerAisle):V(floorR-eyeHeight,0,.91)
   if(!r)this.zone='ring'
-  this.seatMove={sit,time:0,chair,aisle:sit?this.walkPos.clone():aisle,yaw:sit?Math.atan2(Math.sin(this.yaw),Math.cos(this.yaw)):Math.PI,pitch:sit?this.pitch:-.079,start:sit?0:this.yaw,tilt:sit?0:this.pitch}
+  this.seatMove={sit,time:0,seated:sit?0:1,chair,aisle:sit?this.walkPos.clone():aisle,yaw:sit?Math.atan2(Math.sin(this.yaw),Math.cos(this.yaw)):Math.PI,pitch:sit?this.pitch:-.079,start:sit?0:this.yaw,tilt:sit?0:this.pitch}
   this.called=false
  }
  moveSeat(dt){
   const m=this.seatMove
   m.time+=dt
   const s=T.MathUtils.smootherstep(m.time,0,1.32),t=m.sit?1-s:s
+  m.seated=1-t
   this.walkPos.lerpVectors(m.chair,m.aisle,t)
   // Step around the Command headrest when getting up from the chair.
   if(!this.inRanger){
@@ -482,7 +487,7 @@ export class Flight{
    if(m.sit){
     if(this.inRanger)this.resumeSeat()
     else this.helm()
-    if(this.crewView===2||this.crewView===3)this.viewAs(this.crewView)
+    if(!this.pendingRelease&&this.view===1&&(this.crewView===2||this.crewView===3))this.viewAs(this.crewView)
     this.crewView=1
    }
   }
@@ -692,30 +697,45 @@ export class Flight{
  }
  startDescent(guided=true){
   if(this.eva||this.surface||this.auto||this.sol||this.fall||this.arrival<2||this.arrival>4)return
+  if(this.linked&&this.prepareRelease(guided?'land':'manualEntry'))return
   if(this.engine!=='ready'){this.message('Press I to start engines before descent');return}
-  if(!this.inRanger||this.aboardWalk){this.message('Return through the hub to the Ranger pilot seat');return}
+  if(!this.canStartDescent){this.message('Return to the Ranger pilot seat');return}
   this.entryOffer=0
-  const view=guided&&this.view>2||this.view>=7?2:this.view
-  if(this.carrier)this.ranger()
+  if(this.carrier)this.ranger(true)
   if(this.docked){
    this.undock(true)
    this.departure={powered:true,orbit:0,elapsed:0}
-   if(view!==1)this.viewAs(view===3?2:view)
   }
-  if(!this.entry)this.descentStart={id:this.arrival,pos:this.pos.clone(),q:this.q.clone(),vel:this.vel.clone(),fuel:this.fuel,integrity:this.integrity}
+  if(guided&&this.range<4000&&!this.stationSol&&!this.ringLost&&
+     (this.range<125||this.planetClearance()<100)){
+   const d=this.departure??={orbit:1}
+   d.guiding=d.powered=true
+   delete d.elapsed;delete d.bypass
+   // On a manual handoff, vel already carries the chart-space derivative
+   // of pos. Keep it continuous while the port controller arrests drift.
+   this.entry=null
+   // Keep the inherited spin and axial separation speed until the jets
+   // brake them. A turn at the port can swing a wing through the hub.
+   d.outward=this.pos.clone().sub(this.body[1]).normalize()
+  }
+  if(!this.entry&&!this.departure?.guiding)this.saveApproach()
   if(this.entry){this.entry.hold=null;this.entry.departing=false;this.entry.manualLift=false}
   this.updateEnvironment()
   this.liftJet=null
-  this.resumeSeat();if(this.view===3||guided&&this.view>2)this.viewAs(2)
-  this.scan=0;this.omega.set(0,0,0);this.guided=guided
+  this.resumeSeat()
+  this.scan=0;this.guided=guided
   this.manualEntry=!guided
   if(!guided)this.message('Manual entry · Aim at the planet and hold W')
+  else if(this.departure?.guiding)this.message('TARS · Clearing Endurance')
+ }
+ saveApproach(vel=this.vel.clone()){
+  this.descentStart={id:this.arrival,pos:this.pos.clone(),q:this.q.clone(),vel,fuel:this.fuel,integrity:this.integrity}
  }
  retryApproach(){
   const s=this.surface
   if(!s||!this.dead)return
   const checkpoint=this.descentStart
-  this.surface=this.entry=this.liftJet=null
+  this.surface=this.entry=this.liftJet=this.departure=null
   this.dead=this.walk=this.aboardWalk=this.guided=this.manualEntry=false
   this.thrust=this.liftPower=0;this.warp=1
   this.engine='ready';this.spool=1
@@ -850,18 +870,28 @@ export class Flight{
   if(a.world){this.message('Scenic orbit · '+destinations[a.world][0]);return}
   this.say(type==='tour'?'tour':id===1?'auto':type==='dive'?'warn':id===0?'home':'auto')
  }
- undock(quiet=false,view=this.view){
+ // Crew motion and engine ignition finish before the clamps can release.
+ // A camera change never moves the crew or cancels a pending return.
+ prepareRelease(action){
+  if(!this.inRanger){this.message('Return to the Ranger before undocking');return true}
+  if(this.integrity<=.01){this.message('Ranger disabled · Engines lost');return true}
+  if(this.rangerSeated&&this.engine==='ready')return false
+  if(!this.pendingRelease)this.resetCrewMotion()
+  this.pendingRelease=action
+  this.entryOffer=0
+  return true
+ }
+ undock(quiet=false){
   if(!quiet){
-   if(!this.linked||this.fall||this.dead||this.eva)return
-   if(!this.rangerSeated){this.say('seatFirst');return}
-   if(this.assisting)return
-   if(this.carrier)this.ranger()
+   if(!this.linked||this.fall||this.dead||this.eva||this.incapacitated||this.assisting)return
+   if(this.prepareRelease('undock'))return
+   if(this.carrier)this.ranger(true)
   }
+  this.pendingRelease=null
   this.entryOffer=0
   const releasing=this.docked
   this.docked=false
   this.thrust=0;this.translation.set(0,0,0)
-  if(!quiet)this.viewAs(view===3?2:view)
   this.departure=!quiet?{powered:false,orbit:0,elapsed:0}:null
   if(releasing){
    // The port faces aft in the Ranger frame. Switching from the helm
@@ -875,6 +905,40 @@ export class Flight{
   this.vel.copy(this.dockAxis).multiplyScalar(1.68/U)
   this.updateEnvironment()
   if(!quiet){this.message('Ranger released');this.say('undock')}
+ }
+ // Stay in the port frame until a straight approach to the planet clears
+ // the swept volume of Endurance, the Ranger and the chase camera. A port
+ // facing away from the planet needs a lateral burn before turning inbound.
+ planetClearance(){
+  const r=this.pos.clone().sub(this.body[1])
+  const path=this.body[this.arrival].clone().sub(this.pos)
+  return r.addScaledVector(path,clamp(-r.dot(path)/path.lengthSq(),0,1)).length()*U
+ }
+ guideDeparture(d,dt){
+  const r=this.pos.clone().sub(this.body[1]).multiplyScalar(U)
+  const miss=this.planetClearance()
+  // Brake at the end of each leg. The incoming and outgoing frames have
+  // different length scales, so change frames at rest relative to the hub.
+  const stopped=this.vel.length()*U<.05&&Math.abs(this.thrust)<.02
+  if(d.orbit>=1&&stopped&&miss>=100)return null
+  if(!d.bypass&&this.range>=124&&stopped&&miss<100){
+   const across=this.body[this.arrival].clone().sub(this.pos).normalize().projectOnPlane(d.outward)
+   if(across.lengthSq()<1e-8)across.set(1,0,0).applyQuaternion(this.q).projectOnPlane(d.outward)
+   d.bypass=across.normalize()
+   this.message('TARS · Passing outside the ring')
+  }
+  const direction=d.bypass||d.outward
+  const nose=V(0,0,-1).applyQuaternion(this.q)
+  const aim=Q().setFromUnitVectors(nose,direction).multiply(this.q)
+  const distance=Math.max(0,(d.bypass?155:125)-r.dot(direction))
+  const targetSpeed=Math.min(12,Math.sqrt(5*distance),distance)
+  const aligned=T.MathUtils.smoothstep(nose.dot(direction),.9999,1)
+  const speed=this.vel.dot(direction)*U
+  const drift=this.vel.clone().projectOnPlane(direction).multiplyScalar(U)
+  if(speed<-.1||drift.length()>.1)return {brake:true,rollRate:0}
+  const drive=clamp((targetSpeed-speed)*.85,-1,1)*aligned
+  const trim=drift.applyQuaternion(this.q.clone().invert()).multiplyScalar(-10).clampLength(0,1)
+  return {...aimInputs(this,dt,aim),rollRate:0,drive,strafe:trim.x*aligned,lift:trim.y*aligned}
  }
  // Coast at release speed for three seconds. Choose the next upright
  // attitude reachable without reversing roll or exceeding the RCS torque.
@@ -1203,13 +1267,26 @@ export class Flight{
  // interlock and local terrain. The crew clock stays at walking speed in warp.
  cabinStep(dt,c){
   const {x=0,y=0,drive=0,side=0}=c
-  if(!this.walk)return
+  if(this.seatMove)return this.moveSeat(dt)
+  if(!this.walk&&!this.pendingRelease)return
   // Allow a clear view straight down the ladder.
   const tilt=this.walkTilt
   this.yaw+=y*dt*1.5;this.pitch=clamp(this.pitch+x*dt*1.5,-tilt,tilt)
   const tiltMove=!this.inRanger&&this.weightless?this.pitch:0
   const v=V(side,0,-drive).applyQuaternion(euler(tiltMove,this.yaw,0))
-  if(this.seatMove)return this.moveSeat(dt)
+  if(this.pendingRelease){
+   // Walk up the physical aisle before using the normal sit animation.
+   const turn=Math.atan2(Math.sin(this.yaw),Math.cos(this.yaw))
+   this.yaw-=clamp(turn,-2.6*dt,2.6*dt)
+   this.pitch*=Math.exp(-4*dt)
+   v.set(...rangerAisle).sub(this.walkPos).setY(0)
+   if(v.length()<.06){
+    this.seatChange(true)
+    this.walk=this.view===1
+    return
+   }
+   v.normalize()
+  }
   const p=this.walkPos,px=p.x,py=p.y,pz=p.z,ranger=this.inRanger
   const climbing=this.ladderMove||this.ladderStopped,airborne=this.crewRise>0
   if(ranger)this.walkRanger(v,dt,c.boost&&!(this.linked&&this.weightless))
@@ -1244,7 +1321,7 @@ export class Flight{
    if(this.view===3){this.freeFly(dt,c);c={}}
    pressureStep(this,dt,U);drift(this,dt,c);this.updateEnvironment();return
   }
-  if(!this.auto&&!this.surface&&!this.carrier&&this.range<80&&dt>.017){
+  if((this.pendingRelease||!this.auto&&!this.surface&&!this.carrier&&this.range<80)&&dt>.017){
    const parts=Math.ceil(dt*60)
    for(let j=0;j<parts;j++)this.step(dt/parts,c)
    return
@@ -1269,6 +1346,21 @@ export class Flight{
   }
   this.chat.step(dt,c)
   if(!this.surface?.out&&!this.surface?.hatch)shipCrew(this,dt*(c.crewRate??1))
+  if(this.pendingRelease){
+   if(!this.linked||!this.inRanger||this.assisting||this.fall||this.incapacitated||this.integrity<=.01)this.pendingRelease=null
+   else{
+    c={camera:c.camera,crewRate:c.crewRate}
+    if(this.rangerSeated){
+     if(this.engine==='off')engineToggle(this)
+     if(this.engine==='ready'){
+      const action=this.pendingRelease
+      this.pendingRelease=null
+      if(action==='undock')this.undock()
+      else this.startDescent(action==='land')
+     }
+    }
+   }
+  }
   const onFoot=this.aboardWalk
   if(this.freeCamera){
    this.freeFly(dt,c.camera?{...c.camera,crewRate:c.crewRate}:c)
@@ -1367,9 +1459,12 @@ export class Flight{
    let near=!this.liftAxis&&!this.carrier&&this.sol===this.stationSol&&this.range<4000
    const input={x,y,z,drive,boost,brake,precision:near&&c.precision,strafe:steer?c.strafe:0,lift:steer?c.lift:0}
    const planet=!this.sol&&!this.carrier&&this.arrival>=2&&this.arrival<=4
-   if(planet&&this.guided)Object.assign(input,entryInputs(this,this.arrival,radii[this.arrival],dt))
-   this.boosting=!!input.boost&&!!input.drive
    const d=this.departure
+   if(d?.guiding&&!this.fuel)this.guided=false
+   if(d?.guiding&&!this.guided)delete d.guiding
+   const releasing=planet&&d?.guiding&&this.guideDeparture(d,dt)
+   if(planet&&this.guided)Object.assign(input,releasing||entryInputs(this,this.arrival,radii[this.arrival],dt))
+   this.boosting=!!input.boost&&!!input.drive
    if(d?.elapsed!=null){
     if(x||y||z)delete d.elapsed
     else input.rollRate=this.releaseRoll(d,dt)
@@ -1383,14 +1478,19 @@ export class Flight{
     // Ease back toward the nose if the pilot reverses during the swing.
     const clearance=T.MathUtils.smoothstep(this.range-contactRange,70,90)
     if(d.powered)d.orbit=Math.min(clearance,d.orbit+dt/5)
-    if(d.orbit>=1&&d.elapsed==null)this.departure=null
+    if(d.orbit>=1&&d.elapsed==null&&!d.guiding)this.departure=null
    }
    if(this.carrier)this.endFuel=Math.max(0,this.endFuel-burnCost(this.endFuel,dt*Math.abs(this.thrust),boost))
-   else if(!near||planet)this.fuel=Math.max(0,this.fuel-dt*Math.abs(this.thrust)*(planet?(boost?.16:.065):(boost?1.38:.32)))
+   else if(!near||planet&&!releasing)this.fuel=Math.max(0,this.fuel-dt*Math.abs(this.thrust)*(planet?(boost?.16:.065):(boost?1.38:.32)))
    if(this.fuel<15)this.warn('fuel')
    if(!this.fuel)this.warn('empty')
    let forward=V(0,0,-1).applyQuaternion(this.q)
-   if(planet&&approachPlanet(this,this.arrival,radii[this.arrival],dt,forward,drive,boost,brake,steer&&c.vtol,steer&&c.precision)){
+   if(!releasing&&planet&&approachPlanet(this,this.arrival,radii[this.arrival],dt,forward,drive,boost,brake,steer&&c.vtol,steer&&c.precision)){
+    if(d?.guiding){
+     this.departure=null
+     // Retry starts on the cleared side of the station, never at its hub.
+     this.saveApproach(V())
+    }
     if(this.surface)return
     this.updateEnvironment()
    }else{
@@ -1420,24 +1520,36 @@ export class Flight{
      this.vel.multiplyScalar(metresPerM/U)
    }
    }
-   if(!this.ringLost&&!this.entry&&!this.carrier&&this.sol===this.stationSol&&this.range<125){
+   if(!this.ringLost&&!this.carrier&&this.sol===this.stationSol&&this.range<125){
     this.updatePort()
     const hit=structureHit(this,U)
-    if(hit){collide(this,U,this.stationSpin,hit);return}
-    // Approach coaching only while closing on the port, never while backing away after release.
-    if(this.closing<.02||this.dockFault);
-    else if(this.closing>.15){this.alarm='Reduce closing speed';this.warn('fast')}
-    else if(this.offset>.22||this.alignment>4){this.alarm='Align with port';this.warn('align')}
-    else if(this.phase>6||this.spinError>2){this.alarm='Match station roll';this.warn('spin')}
-    if(this.range<=contactRange+.01&&this.offset<3.6&&this.closing>=0&&this.pos.clone().sub(this.body[1]).dot(this.dockAxis)>0){
-     if(this.dockFault){this.say(this.dockFault);const normal=this.pos.clone().sub(this.body[1]).normalize();collide(this,U,this.stationSpin,{point:normal.clone().multiplyScalar(receiver),normal,pen:Math.max(0,contactRange-this.range)})}
-     else if(this.closing<=.15&&this.closing>=0&&this.offset<.22&&this.phase<6&&this.alignment<4&&this.spinError<2&&this.pos.clone().sub(this.body[1]).dot(this.dockAxis)>0){
-      this.seal=.001;this.thrust=0;this.vel.set(0,0,0);this.say('soft')
+    if(hit){
+     // Entry carries velocity in local m/s while the station uses chart
+     // units. Hand the physical velocity to the existing contact solver.
+     if(this.entry){
+      this.vel.copy(this.entry.velocity).divideScalar(U)
+      this.entry=null
      }
-     else{
-      this.say('fail')
-      const normal=this.pos.clone().sub(this.body[1]).normalize()
-      collide(this,U,this.stationSpin,{point:normal.clone().multiplyScalar(receiver),normal,pen:Math.max(0,contactRange-this.range)})
+     this.guided=this.manualEntry=false
+     this.departure=null
+     collide(this,U,this.stationSpin,hit);return
+    }
+    if(!this.entry){
+     // Approach coaching only while closing on the port, never while backing away after release.
+     if(this.closing<.02||this.dockFault);
+     else if(this.closing>.15){this.alarm='Reduce closing speed';this.warn('fast')}
+     else if(this.offset>.22||this.alignment>4){this.alarm='Align with port';this.warn('align')}
+     else if(this.phase>6||this.spinError>2){this.alarm='Match station roll';this.warn('spin')}
+     if(this.range<=contactRange+.01&&this.offset<3.6&&this.closing>=0&&this.pos.clone().sub(this.body[1]).dot(this.dockAxis)>0){
+      if(this.dockFault){this.say(this.dockFault);const normal=this.pos.clone().sub(this.body[1]).normalize();collide(this,U,this.stationSpin,{point:normal.clone().multiplyScalar(receiver),normal,pen:Math.max(0,contactRange-this.range)})}
+      else if(this.closing<=.15&&this.closing>=0&&this.offset<.22&&this.phase<6&&this.alignment<4&&this.spinError<2&&this.pos.clone().sub(this.body[1]).dot(this.dockAxis)>0){
+       this.seal=.001;this.thrust=0;this.vel.set(0,0,0);this.say('soft')
+      }
+      else{
+       this.say('fail')
+       const normal=this.pos.clone().sub(this.body[1]).normalize()
+       collide(this,U,this.stationSpin,{point:normal.clone().multiplyScalar(receiver),normal,pen:Math.max(0,contactRange-this.range)})
+      }
      }
     }
    }
