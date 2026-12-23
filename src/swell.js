@@ -14,8 +14,8 @@ export function weather(g,s){
  s.weatherTime=g.t%62831.853071795864
  if(s.id===2){
   // Use world phase, independent of observer, time warp and landing time.
-  const centre=speed*((g.t-120)%period)-lead
-  s.waveFront=centre+spacing*Math.round((s.shipZ-centre)/spacing)
+  const center=speed*((g.t-120)%period)-lead
+  s.waveFront=center+spacing*Math.round((s.shipZ-center)/spacing)
  }
  if(eta>s.left+60)s.warning=0
  s.left=eta
