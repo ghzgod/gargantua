@@ -4,7 +4,7 @@ import {alpha} from './controls'
 import {metresPerM,circularClockRate,geoStep} from './geodesic'
 import {tidalGPerM,tideEigen} from './kerr/tide'
 import {orbitalFrame as frameOf} from './orbit'
-import {horizon,isco,stellarTransient} from './render'
+import {horizon,isco,stellarTransient,viewScale,fieldOfView} from './render'
 import assert from 'node:assert/strict'
 const idle={x:0,y:0,z:0,drive:0,side:0,boost:false,brake:false}
 let g=new Flight()
@@ -180,11 +180,16 @@ console.log('Seat retention during travel, cabin camera switching and station re
 import {beginLanding,surfaceAct,sampleRange,atPort,atSurveyUnit} from './landing'
 import {surveyUnit,contactFloor,groundLevel,gearDrop,rockField,rockGeometry,terrain} from './terrain'
 {
- for(const [id,call] of [[2,'water'],[3,'ice'],[4,'arrive']]){
+ for(const [id,call] of [[2,'arriveMiller'],[3,'arriveMann'],[4,'arriveEdmunds']]){
   const heard=[],h=new Flight(k=>{if(reportable(h,k))heard.push(k)})
   h.go(id);h.sleepToArrival()
   assert.equal(heard.at(-1),call)
+  assert.equal(heard.filter(k=>k===call).length,1)
   assert(h.offerEntry&&h.arrival===id&&h.linked)
+  assert(reportable(h,call))
+  h.entryOffer=0
+  assert(!reportable(h,call),'Stay in orbit cancels the question')
+  h.entryOffer=id
   h.startDescent(false);assert(!h.offerEntry)
   h.reset();h.go(id,'solo');h.sleepToArrival()
   assert(h.offerEntry&&h.inRanger&&!h.linked&&heard.at(-1)===call)
@@ -310,7 +315,7 @@ import {deck} from './endurance'
 import {pitch as bay,toPlan,toStation,eyeHeight,hub,hubFloor,landing,windowRooms,frameAt,glazing,windows,floorR,spokeZ,commandEye} from './layout'
 import {linkedActions} from './hud'
 import {Scene,PerspectiveCamera} from 'three'
-import {followEndurance,followRelease} from './chase'
+import {chaseMount,followEndurance,followRelease} from './chase'
 import {mounted} from './mounts'
 // Exercise the actual pre-batch wall, furniture and tunnel geometry in Node.
 // Only the text labels and screen textures are omitted.
@@ -1173,6 +1178,21 @@ import {breakup} from './breakup'
  assert(Math.abs(contactRange-extent.min.z-23.95)<.002,'Docked nose position in station frame')
  assert(Math.abs(rangerFace-extent.min.z-18.5)<.002&&Math.abs(size.x-11.2)<.002,'Ranger length and full span')
  assert(extent.max.y<1.45&&extent.max.y>1.39,'Low pressure shell')
+ // Project the actual flight mesh through the game lens. Size is relative
+ // to the shorter screen side and the center must stay clear of both thumbs.
+ for(const [w,h] of [[320,480],[320,568],[390,844],[500,577],[568,320],[844,390]]){
+  const aspect=w/h,scale=viewScale(aspect)
+  const lens=new PerspectiveCamera(fieldOfView(aspect),aspect,.1,1000)
+  const mount=chaseMount(true,scale,0),bounds=new Box3()
+  lens.position.set(0,mount.height,mount.distance)
+  lens.rotateX(-mount.pitch)
+  lens.updateMatrixWorld()
+  for(let i=0;i<shaped.length;i+=8)bounds.expandByPoint(v.fromArray(shaped,i).project(lens))
+  const fraction=bounds.getSize(v).x*w/(2*Math.min(w,h))
+  assert(fraction>.4&&fraction<.68,'Show both wings at a playable scale')
+  assert(bounds.min.y>-.36&&bounds.max.y<.34,'Reserve room for flight controls')
+ }
+ console.log('Projected Ranger span and vertical clearance in six mobile chase views passed.')
  const lander=new Box3().setFromObject(makeLander(new Scene())).getSize(V())
  assert(Math.abs(lander.x-15)<.2&&Math.abs(lander.z-20)<.25)
  // Match collision coverage against the rendered shell, including the
@@ -1610,7 +1630,7 @@ import {burnCost} from './transfers'
  advance(120);assert(!h.departure.powered)
  assert(h.q.angleTo(h.stationQ.clone().multiply(aft))<1e-5,'Conserve spin on release from the helm')
  const relative=()=>{
-  followRelease(cam,h,center,1,5.57)
+  followRelease(cam,h,center,1,chaseMount(false,1,0))
   return cam.position.clone().sub(center).applyQuaternion(h.q.clone().invert())
  }
  assert(relative().distanceTo(V(0,0,-26))<1e-6)
@@ -1622,8 +1642,8 @@ import {burnCost} from './transfers'
  }
  assert(h.range-contactRange>=70&&h.departure.orbit>0)
  for(let i=0;i<300;i++){
-  for(const scale of [1,1.65]){
-   followRelease(cam,h,center,scale,5.57)
+  for(const [scale,touch] of [[1,false],[1.65,false],[1,true],[1.65,true]]){
+   followRelease(cam,h,center,scale,chaseMount(touch,scale,h.t))
    const eye=cam.position.clone().sub(center).addScaledVector(h.pos.clone().sub(h.body[1]),U)
    assert(eye.length()>40,'Clear the rotating station throughout the swing')
   }
@@ -1657,7 +1677,7 @@ import {burnCost} from './transfers'
  assert(h.departure.elapsed==null&&h.omega.z>-spinRate,'Manual roll overrides release assistance')
  for(let i=0;i<36;i++){
   h.q.copy(h.mount).multiply(aft).multiply(euler(0,i*Math.PI/18,0))
-  followRelease(cam,h,center,1,5.57)
+  followRelease(cam,h,center,1,chaseMount(false,1,0))
   const lens=cam.position.clone().sub(center)
   assert(Math.abs(lens.length()-26)<1e-6&&lens.dot(h.dockAxis)+h.range>=11.999)
  }
@@ -1712,7 +1732,7 @@ for(const id of [2,3,4])for(const route of ['direct','reversed','handoff']){
   p.copy(h.pos);prior.copy(h.q)
   if(h.alignment>5||h.entry)assert(h.range>100,'Clear Endurance before turning for entry')
   if(h.departure){
-   followRelease(cam,h,h.pos.clone().sub(h.body[1]).multiplyScalar(U),1,5.57)
+   followRelease(cam,h,h.pos.clone().sub(h.body[1]).multiplyScalar(U),1,chaseMount(false,1,0))
    assert(cam.position.length()>38)
   }
  }
@@ -1915,6 +1935,32 @@ import lines from './dialogue.json'
 import {pick,fits,toneOf,talkOrder} from './lines'
 import {chatter,dilation} from './chatter'
 import {audio} from './sound'
+{
+ const voice=audio()
+ const ship=new Flight(k=>{if(reportable(ship,k))voice.say(k,true)})
+ for(const [id,planet] of [[2,'Miller’s Planet'],[3,'Mann’s Planet'],[4,'Edmunds’ Planet']]){
+  for(const route of ['fly','solo']){
+   ship.reset();ship.go(id,route);ship.sleepToArrival()
+   assert.equal(voice.caption,'We have arrived at '+planet+'. Would you like me to land for you?')
+   const clip=lines[voice.captionKey][0]
+   assert(clip.dur>3&&!clip.start)
+   if(route==='fly')ship.entryOffer=0
+   else ship.startDescent()
+   voice.update(ship)
+   assert.equal(voice.caption,'')
+   assert.equal(voice.captionKey,null)
+  }
+ }
+ ship.reset();ship.lock();ship.board();ship.helm()
+ for(let i=0;i<600&&!ship.spinRisk;i++)ship.step(1/60,{z:-1})
+ assert.equal(voice.captionKey,'spinHigh')
+ assert.equal(voice.caption,'Endurance is spinning too fast. Please slow down to prevent structural failure.')
+ assert.equal(lines.spinHigh[0].id,'spin_high')
+ for(let i=0;i<600&&ship.spinRisk;i++)ship.step(1/60,{z:1})
+ voice.update(ship)
+ assert.equal(voice.caption,'')
+ console.log('Spoken arrival questions on six routes, dismissals and Endurance overspeed warning passed.')
+}
 import {crewSounds} from './footsteps'
 {
  const bank=readFileSync('assets/footsteps.bin')

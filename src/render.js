@@ -9,6 +9,8 @@ import {spaceEnvironment} from './envmap'
 const light=lightSource.replace('//BLACKBODY',blackbodyGLSL)
 export const V=(...a)=>new T.Vector3(...a),clamp=T.MathUtils.clamp;
 export const horizon=a=>1+Math.sqrt(1-a*a)
+export const viewScale=aspect=>Math.max(1,.74/aspect)
+export const fieldOfView=aspect=>2*Math.atan(.51*viewScale(aspect))*180/Math.PI
 export function isco(a){
  const z=1+Math.cbrt(1-a*a)*(Math.cbrt(1+a)+Math.cbrt(1-a)),b=Math.sqrt(3*a*a+z*z)
  return 3+b-Math.sqrt((3-z)*(3+z+2*b))
@@ -93,7 +95,7 @@ export function flightRenderer(canvas){
   const px=Math.min(density,Math.sqrt(budget/(width*height)),limit/Math.max(width,height))
   W=Math.max(1,Math.round(width*px));H=Math.max(1,Math.round(height*px))
   if(canvas.width!==W||canvas.height!==H)renderer.setSize(W,H,false)
-  camera.aspect=W/H;camera.fov=2*Math.atan(.51*Math.max(1,.74/camera.aspect))*180/Math.PI;camera.updateProjectionMatrix()
+  camera.aspect=W/H;camera.fov=fieldOfView(camera.aspect);camera.updateProjectionMatrix()
   let h=2*Math.tan(camera.fov*Math.PI/360)
   common.size.value.set(h*camera.aspect,h)
   prev=''

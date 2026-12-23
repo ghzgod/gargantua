@@ -1,6 +1,15 @@
 import {Euler,MathUtils,Quaternion,Vector3} from 'three'
 import {aft,U} from './flight'
 
+// Keep the full wing span inside a narrow viewport. The same rigid camera
+// mount is used on both sides of the orbital / terrain frame change.
+export function chaseMount(touch,scale,t){
+ const distance=touch?25:31.2
+ const height=(touch?8.1:5.57*scale)+Math.sin(t*.5)*.077
+ const pitch=touch?Math.atan2(height,distance)+.052:0
+ return {height,distance,pitch}
+}
+
 // Track changes in the thrust axis without inheriting the ring's spin.
 export function followEndurance(camera,g,center,chase,tracking,scale,touch,height,focal){
  const axis=g.carrier?g.q:g.mount.clone().multiply(aft)
@@ -12,19 +21,23 @@ export function followEndurance(camera,g,center,chase,tracking,scale,touch,heigh
  if(g.fall)camera.quaternion.multiply(new Quaternion().setFromEuler(new Euler(-.08*g.fall,.081*g.fall,0,'YXZ')))
  let distance=(106+g.fall*6)*scale,tilt=0
  if(touch){
-  const compact=height<=550,room=height-(compact?164:470)
-  distance=Math.max(distance,70*focal/Math.max(110,room))
-  tilt=Math.atan2(10*scale,distance)+Math.atan((compact?26:78)/focal)
+  // In portrait, allow for the upper instruments and lower thumb controls.
+  const vertical=camera.aspect<1?MathUtils.clamp(height-270,height*.4,height*.54):height*.54
+  const room=Math.min(vertical,height*camera.aspect*.81)
+  distance=Math.max(102+g.fall*6,70*focal/room)
+  tilt=Math.atan2(10*scale,distance)+.071
  }
  camera.position.set(0,10*scale,distance).applyQuaternion(camera.quaternion).add(center)
  return tilt
 }
 
-export function followRelease(camera,g,center,scale,y){
+export function followRelease(camera,g,center,scale,mount){
  const u=MathUtils.smoothstep(g.departure.orbit,0,1)
  camera.quaternion.copy(g.q)
  camera.rotateY(Math.PI*(1-u))
- const offset=camera.position.set(0,y*scale*u,MathUtils.lerp(26*scale,31.2,u)).applyQuaternion(camera.quaternion)
+ const height=mount.pitch?mount.height:mount.height*u
+ const distance=mount.pitch?mount.distance:MathUtils.lerp(26*scale,mount.distance,u)
+ const offset=camera.position.set(0,height,distance).applyQuaternion(camera.quaternion)
  // A turn before clearing the ring can point the nose camera straight
  // into a passing module. Keep the lens outside its entire swept volume.
  const relative=g.pos.clone().sub(g.body[1]).multiplyScalar(U)

@@ -1,5 +1,5 @@
 import {breakup} from './breakup'
-import {chaseLook,followEndurance,followRelease} from './chase'
+import {chaseLook,chaseMount,followEndurance,followRelease} from './chase'
 import {touchDeck} from './touch'
 import {deckOffset} from './airframe'
 import {frameAt} from './layout'
@@ -15,7 +15,7 @@ import {watchBuild} from './version'
 import {groundRenderer} from './ground'
 import {asset} from './assets'
 import * as T from 'three'
-import {flightRenderer,V,clamp,horizon} from './render'
+import {flightRenderer,V,clamp,horizon,viewScale} from './render'
 import {makeStation,makeShip} from './model'
 import {Flight,U,euler,cockpitPitch,stationPitch,aft} from './flight'
 import {setup,updateHud,cueTakeControl,$} from './hud'
@@ -153,8 +153,8 @@ function main(){
   if(k==='KeyB'&&(g.entry||g.surface))return
   if(k==='KeyX'&&g.offerEntry&&g.canStartDescent){ui.act('land');return}
   if(k==='KeyX'&&g.carrier&&$('seatPrompt')){ui.act('stand');return}
-  if(k==='KeyX')Array.from($('actions').querySelectorAll('button')).find(b=>b.querySelector('kbd')?.textContent==='X')?.click()
-  if(k==='KeyQ')$('actions').querySelector('[data-do="scan"]')?.click()
+  if(k==='KeyX')Array.from(document.querySelectorAll('#actions button,#crewOptions button')).find(b=>b.querySelector('kbd')?.textContent==='X')?.click()
+  if(k==='KeyQ')document.querySelector('#actions [data-do="scan"],#crewOptions [data-do="scan"]')?.click()
   if(k==='KeyC')ui.act('view'+(g.view%(g.surface?.out||g.eva?3:g.surface?6:8)+1))
   let a={Digit1:'view1',Digit2:'view2',Digit3:'view3',Digit4:'view4',Digit5:'view5',Digit6:'view6',Digit7:'view7',Digit8:'view8',KeyP:'pause',KeyF:'stand',KeyE:'tars',KeyG:'map',Slash:'help'}[k]
   if(a)ui.act(a)
@@ -342,8 +342,9 @@ function main(){
  function draw(dt){
   const air=localSky(g,U),proximity=air?.weight||0
   const orbit=look.frame(canOrbit(),pressed('KeyR'))
-  const scale=Math.max(1,.74/camera.aspect)
-  const chaseY=(pad.enabled.matches&&camera.aspect<1?(innerHeight<730?2.16:3.18):5.57)+Math.sin(g.t*.5)*.077
+  const scale=viewScale(camera.aspect)
+  const touch=pad.enabled.matches
+  const mount=chaseMount(touch,scale,g.t)
   if(g.surface){
    camera.near=nearPlane();camera.updateProjectionMatrix()
    if(model.ready()&&$('boot'))$('boot').remove()
@@ -367,7 +368,7 @@ function main(){
     updateDeck.release(g)
    }
    if(g.view===1||g.surface.out)av.update(g)
-   const stage=ground(g,sound,dt,chaseY*scale,orbit,air)
+   const stage=ground(g,sound,dt,mount,orbit,air)
    buffeting()
    camera.updateMatrixWorld()
    placeStation(stage,air)
@@ -413,19 +414,18 @@ function main(){
   if(!g.linked||g.view!==2)tracking=false
   if(g.view>=4)mounted(camera,g,model.ship,station)
   else if(g.view===2){
-   const y=chaseY
-   const touch=pad.enabled.matches&&!hide&&!g.fall
    const focal=innerHeight*camera.projectionMatrix.elements[5]/2
-   let tilt=0,raise=1
+   let tilt=0
    if(g.linked){
-    tilt=followEndurance(camera,g,station.position,chase,tracking,scale,touch,innerHeight,focal)
+    tilt=followEndurance(camera,g,station.position,chase,tracking,scale,touch&&!g.fall,innerHeight,focal)
     tracking=true
    }else if(g.fall){
     camera.quaternion.multiply(euler(-.11-.032*g.fall,.14+.102*g.fall,0))
     camera.position.copy(V(0,0,(34+g.fall*8)*scale).applyQuaternion(camera.quaternion)).add(model.ship.position)
    }
    else if(g.departure){
-    raise=followRelease(camera,g,model.ship.position,scale,y)
+    followRelease(camera,g,model.ship.position,scale,mount)
+    tilt=mount.pitch
    }else{
     // Keep the hub in view as the Ranger pitches through 180 degrees.
     // The camera orbits to port for a clear view of both docking collars.
@@ -438,12 +438,13 @@ function main(){
     const orbitIn=line?.rapid ? .66*T.MathUtils.smoothstep(g.auto.elapsed-line.flipStart,-.8,4.7) : 0
     const offset=(orbitIn+(1-orbitIn)*T.MathUtils.smoothstep(54-g.range,0,37))*weight
     camera.quaternion.slerp(g.mount,weight)
-    camera.position.copy(V(0,y*scale,31.2).applyQuaternion(camera.quaternion)).add(model.ship.position)
+    camera.position.copy(V(0,mount.height,mount.distance).applyQuaternion(camera.quaternion)).add(model.ship.position)
+    tilt=mount.pitch*(1-offset)
     if(offset){
      const closeup=T.MathUtils.smoothstep(contactRange+3-g.range,0,2.4)
      camera.quaternion.multiply(euler(-.18*offset,(-1.03-.42*closeup)*offset,0))
-     const distance=T.MathUtils.lerp((31.2+7*orbitIn)*scale,3.55,closeup)
-     camera.position.copy(V(0,y*scale*(1-offset),distance).applyQuaternion(camera.quaternion)).add(model.ship.position).addScaledVector(g.dockAxis,-6*offset)
+     const distance=T.MathUtils.lerp(mount.distance+7*orbitIn,3.55,closeup)
+     camera.position.copy(V(0,mount.height*(1-offset),distance).applyQuaternion(camera.quaternion)).add(model.ship.position).addScaledVector(g.dockAxis,-6*offset)
      // Keep the gasket and the locking fingers in profile through capture.
      if(closeup){
       const z=camera.position.clone().sub(station.position).dot(g.dockAxis)
@@ -452,14 +453,9 @@ function main(){
     }
    }
    orbit?.(g.linked?station.position:model.ship.position)
-   // Frame the ship above the touch controls, keeping the nose view level on release.
-   if(touch&&!g.linked){
-    // The change to a local flight frame must not move the horizon.
-    tilt=raise*(1-proximity)*Math.atan(Math.min(innerHeight*.18,100)/focal)
-   }
    if(tilt)camera.rotateX(-tilt)
    // Leave the flight computer its own strip of sky beside the maneuver.
-   if(g.auto?.legs&&!hide&&!g.carrier&&camera.aspect>1.18){
+   if(g.auto?.legs&&!touch&&!hide&&!g.carrier&&camera.aspect>1.18){
     const framing=T.MathUtils.smoothstep(g.auto.elapsed,0,1.25)*(1-T.MathUtils.smoothstep(g.seal,0,1.6))
     camera.rotateY(-framing*Math.atan(Math.min(306/innerHeight,.60)*.46))
    }

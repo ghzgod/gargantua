@@ -1,4 +1,8 @@
 [
+{"id": "arrival_miller", "key": "arriveMiller", "tone": "", "text": "We have arrived at Miller’s Planet. Would you like me to land for you?"},
+{"id": "arrival_mann", "key": "arriveMann", "tone": "", "text": "We have arrived at Mann’s Planet. Would you like me to land for you?"},
+{"id": "arrival_edmunds", "key": "arriveEdmunds", "tone": "", "text": "We have arrived at Edmunds’ Planet. Would you like me to land for you?"},
+{"id": "spin_high", "key": "spinHigh", "tone": "", "text": "Endurance is spinning too fast. Please slow down to prevent structural failure."},
 {"id": "hello", "key": "hello", "tone": "", "text": "Ranger flight computer online. Tars reporting."},
 {"id": "ready", "key": "ready", "tone": "", "text": "Tars here. What do you need?"},
 {"id": "start", "key": "start", "tone": "", "text": "All systems nominal. We have a stable orbit."},

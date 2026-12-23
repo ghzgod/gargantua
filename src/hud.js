@@ -12,6 +12,7 @@ import {eta} from './transfers'
 import {rooms,placeName} from './layout'
 import {icon} from './icons'
 import {compactLayout} from './touch'
+import {arrivalCalls} from './lines'
 import {build,buildDate} from './version'
 import {solarNames,destinations,secs,earthTime,localHour,U,lostHold,timeFactors,dockDecisionSeconds} from './flight'
 import {horizon,clamp,V} from './render'
@@ -40,12 +41,14 @@ export function setup(){
  $('hud').innerHTML=`
  <header>
  <div class="brand">${icon('logo',40)}<b>GARGANTUA</b></div>
- <nav aria-label="Camera views">${['Cockpit','Chase','Free cam'].map((l,i)=>btn('view'+(i+1),icon(['cockpit','chase','free'][i],17)+'<span>'+l+'</span>',l+' ('+(i+1)+')','camera')).join('')}${btn("mounts",icon("camera",17)+"<span>Mounts</span>","Cycle mounted cameras (4–8)","camera")}<button id="dockCam" class="camera" data-do="view7" aria-label="Dock cam (7)" title="Dock cam (7)" hidden>${icon('orbit',17)}<span>Dock cam</span></button><button id="cameraRate" data-do="cameraRate" title="Cycle free cam speed (Shift)" hidden><b id="rateValue"></b></button></nav>
+ <button id="cameraToggle" aria-expanded="false" aria-label="Camera views" aria-controls="cameraViews">${icon('camera',22)}${icon('down',12)}</button>
+ <nav id="cameraViews" aria-label="Camera views">${['Cockpit','Chase','Free cam'].map((l,i)=>btn('view'+(i+1),icon(['cockpit','chase','free'][i],17)+'<span>'+l+'</span>',l+' ('+(i+1)+')','camera')).join('')}${btn("mounts",icon("camera",17)+"<span>Mounts</span>","Cycle mounted cameras (4–8)","camera")}<button id="dockCam" class="camera" data-do="view7" aria-label="Dock cam (7)" title="Dock cam (7)" hidden>${icon('orbit',17)}<span>Dock cam</span></button><button id="cameraRate" data-do="cameraRate" title="Cycle free cam speed (Shift)" hidden><b id="rateValue"></b></button></nav>
  <div class="tools">
   <button id="optionsToggle" aria-expanded="false" aria-controls="flightOptions" aria-label="Flight menu">${icon('menu',18)}<span>Flight menu</span>${icon('down',15)}</button>
   ${tool('full','full','Enter fullscreen')}${tool('pause','pause','Pause (Esc)')}
   <div id="flightOptions" hidden>
    <div class="drawerTitle"><i></i>Gargantua</div>
+   <div id="crewOptions"></div>
    ${quick('settings','settings','Flight settings')}${quick('help','keys','Controls','?')}
    ${quick('sound','sound','Sound','M')}${quick('hideHud','eye','Hide HUD','H')}
    ${quick('credits','download','Credits & downloads')}
@@ -75,7 +78,11 @@ export function setup(){
   <button id="timeToggle" aria-label="Time speed" aria-controls="timeChoices" aria-expanded="false">${icon('time',17)}<span id="timeValue">1×</span>${icon('down',14)}</button>
   <div id="timeChoices" hidden>${timeFactors.map(k=>btn('warp'+k,k+'×','Set speed to '+k+'×')).join('')}</div>
  </div>
- <div id="flightData" hidden><button id="flightBrief" aria-expanded="false" aria-label="Flight details"></button><div id="entryBand"></div><span id="flightReadings"></span></div>
+ <div id="flightData" hidden>
+  <button id="flightBrief" aria-expanded="false" aria-controls="mobileGuide entryBand flightReadings clocks" aria-label="Flight details"></button>
+  <div id="mobileGuide"></div><div id="entryBand"></div><span id="flightReadings"></span><span id="clocks"></span>
+ </div>
+ <div id="spinMatch" hidden></div>
  <div id="actions"></div>
  <button id="leaveSeat" hidden data-do="stand" aria-label="Leave seat" aria-keyshortcuts="F">${icon('cockpit',18)} Leave seat ${key('F')}</button>
  <button id="centerHead" hidden>Face forward <kbd>V</kbd></button>
@@ -83,6 +90,7 @@ export function setup(){
   <small id="arrivalPlace"></small>
   <div id="entryQuestion" role="status"></div>
   <div class="arrivalChoices">
+   <button id="arrivalRanger" data-do="toRanger" hidden>Teleport to Ranger</button>
    <button data-do="land">TARS landing ${key('X')}</button>
    <button data-do="manualEntry">Fly manually</button>
    <button data-do="stayOrbit">Stay in orbit</button>
@@ -93,7 +101,7 @@ export function setup(){
   <button data-do="resumeCourse">Resume course</button>
   <button data-do="dropCourse">Cancel course</button>
   <button data-do="foldCourse" title="Minimize" aria-label="Minimize course prompt">−</button>
-  <button data-do="unfoldCourse" title="Show paused course">TARS · Course paused</button>
+  <button data-do="unfoldCourse" title="Show paused course" aria-label="Show paused course">Course paused</button>
  </aside>
  <div id="subtitle"></div>
  <footer>
@@ -147,9 +155,81 @@ function dockDecision(){
   btn('dockNo','No '+key('N'),'Dock manually')+'</div>'
 }
 let old='',lastReq,estimateAt=0
+// Hold the same button through a press, even if a speed or countdown
+// changes between pointerdown and click.
+function syncActions(box,content){
+ const next=content.children
+ if(box.children.length!==next.length||[...next].some((el,i)=>{
+  const prior=box.children[i]
+  return prior.tagName!==el.tagName||prior.dataset.do!==el.dataset.do||prior.id!==el.id
+ })){
+  box.replaceChildren(content)
+  return
+ }
+ for(let i=0;i<next.length;i++){
+  const prior=box.children[i],item=next[i]
+  if(prior.className!==item.className)prior.className=item.className
+  for(const name of ['title','aria-label']){
+   const nextValue=item.getAttribute(name)
+   if(prior.getAttribute(name)===nextValue)continue
+   if(nextValue==null)prior.removeAttribute(name)
+   else prior.setAttribute(name,nextValue)
+  }
+  if(prior.innerHTML===item.innerHTML)continue
+  prior.innerHTML=item.innerHTML
+  if(item.dataset.do==='autopilot')stopCue(prior)
+ }
+}
+const briefActions={undock:'Undock',toRanger:'Ranger',toHelm:'Helm',entryOptions:'Descent',engine:'Start engines',cancelRelease:'Cancel',dock:'Auto dock',scan:'Scan',exit:'Hatch',transit:'Passage',scopeOff:'Exit',guideHome:'Locate',surveyUnit:'Inspect',collect:'Recover',floatSpoke:'Float'}
+function arrangeActions(markup,small,g,details){
+ const state=[small,details,g.engine==='off',!$('warp').hidden,!!g.dockCountdown,$('leaveSeat').hidden,markup].join('|')
+ if(state===old)return
+ old=state
+ const template=document.createElement('template')
+ template.innerHTML=markup
+ const content=template.content,crew=document.createDocumentFragment(),guide=document.createDocumentFragment()
+ if(small){
+  // When piloting, leave one relevant action at the edge of the view.
+  // Secondary actions stay in the flight menu with their full names.
+  const buttons=[...content.children].filter(b=>b.tagName==='BUTTON')
+  const urgent=buttons.find(b=>['cancelRelease','bail','exit','ladder','collect','surveyUnit','scopeOff','drain','ignite','purge'].includes(b.dataset.do))
+  const primary=urgent||buttons.find(b=>b.dataset.do==='undock')||buttons.find(b=>b.id==='seatPrompt')||
+   buttons.find(b=>b.dataset.do==='engine'&&g.engine==='off')||
+   buttons.find(b=>!['autopilot','stand','tars','engine','toHelm'].includes(b.dataset.do))||
+   buttons.find(b=>b.dataset.do==='stand'&&$('leaveSeat').hidden)
+  for(const button of buttons){
+   const cmd=button.dataset.do
+   if(cmd==='autopilot'||button.id==='talkPrompt'){
+    // Autopilot and TARS already have permanent thumb controls.
+    button.remove()
+   }else if(button!==primary||!$('warp').hidden){
+    if(cmd==='stand'&&!$('leaveSeat').hidden){button.remove();continue}
+    button.className='quick'
+    crew.append(button)
+   }else{
+    const label=button.id==='seatPrompt'?'Sit':cmd==='scan'&&g.scan?'Scanning':briefActions[cmd]
+    if(label){
+     const key=button.querySelector('kbd')
+     key?.remove()
+     const full=button.textContent.trim()
+     button.title=full;button.setAttribute('aria-label',full)
+     button.textContent=label
+     if(key)button.append(key)
+    }
+   }
+  }
+  if(details&&!g.dockCountdown)guide.append(...content.querySelectorAll('.guidance'))
+ }
+ syncActions($('actions'),content)
+ syncActions($('crewOptions'),crew)
+ syncActions($('mobileGuide'),guide)
+}
+function stopCue(button){
+ for(const effect of button.getAnimations())if(effect.id==='takeControl')effect.cancel()
+}
 export function cueTakeControl(){
- const button=$('actions').querySelector('[data-do="autopilot"]')
- if(!button||button.getAnimations().some(a=>a.id==='takeControl'))return
+ const button=$('actions').querySelector('[data-do="autopilot"]')||$('mobilePilot')
+ if(button.hidden||button.getAnimations().some(a=>a.id==='takeControl'))return
  const dim={boxShadow:'0 0 0 0 #ffbb6e00, inset 0 0 0 1px #ffbb6e00',borderColor:'#ffbb6e75',easing:'ease-in-out'}
  const lit={boxShadow:'0 0 14px 2px #ffbb6e70, inset 0 0 0 1px #ffcb88',borderColor:'#ffdb9a',easing:'ease-in-out'}
  button.animate([dim,lit,dim],{id:'takeControl',duration:1150})
@@ -158,7 +238,7 @@ function manualPrompt(g){
  const req=g.interrupted,el=$('coursePrompt')
  el.hidden=!req?.prompt||g.fall||g.dead||g.surface||g.seal||g.linked&&g.walk
  if(el.hidden)return
- el.classList.toggle('folded',!!req.folded)
+ el.classList.toggle('folded',req.folded??matchMedia(compactLayout).matches)
  if(req===lastReq&&g.t<estimateAt)return
  lastReq=req;estimateAt=g.t+3
  const name=req.type==='solar'?solarName(req.destination):req.type==='tour'?'scenic orbit':destinations[req.id][0]
@@ -182,6 +262,7 @@ function spinVision(g){
 }
 export function updateHud(g,camera,sound){
  spinVision(g)
+ const small=matchMedia(compactLayout).matches
  const st=g.arrival
  const dockButton=!g.ringLost&&!g.walk&&!g.surface&&!g.fall&&(g.auto?.legs||g.seal||g.docked||(!g.carrier&&g.sol===g.stationSol&&g.range<125))
  $('dockCam').hidden=!dockButton
@@ -283,7 +364,7 @@ export function updateHud(g,camera,sound){
  const overspeed=g.carrier&&!g.auto&&g.spinRisk&&!g.spinRisk.wake&&!g.unconscious
  if(overspeed){
   const left=g.ringRate>0
-  const control=matchMedia('(any-pointer:coarse)').matches?(left?'Roll left':'Roll right'):(left?'Hold ←':'Hold →')
+  const control=small?(left?'Trim · Roll left':'Trim · Roll right'):(left?'Hold ←':'Hold →')
   const warning=Math.abs(g.ringRate)*30/Math.PI>=13?'Endurance · Ring failure imminent':'Endurance · Excessive spin'
   n=warning+' · '+g.pilotG.toFixed(1)+' g · '+(g.aboardWalk?'Return to helm':control+' to slow')
  }
@@ -345,18 +426,22 @@ export function updateHud(g,camera,sound){
 
   }
  }
+ const matching=g.auto?.legs&&(g.auto.spinLocked||g.auto.stage==='Matching spin')
+ $('spinMatch').hidden=!small||!matching||!!g.dockCountdown
  if(g.auto?.legs){
+  const rollRate='Roll '+(g.omega.z*180/Math.PI).toFixed(1)+'°/s'
+  if(!$('spinMatch').hidden)put('spinMatch',rollRate+'\nSpin Δ '+g.spinError.toFixed(1)+'°/s')
   let d=g.auto
   const coast=d.drive===0&&d.peakThrust>0
   const brakeLeg=d.legs.find(l=>l.time>=d.elapsed&&(l.damping||l.brakeBurn||l.drive<0))
   const power=rcs?percent+' RCS':activity<.0005?'':percent+(label==='Reverse'?' reverse':d.boost?' boost':' thrust')
   const speed=g.vel.length()*U
   const velocity=gap<5?Math.round(g.closing*100)+' cm/s':speed>=1000?(speed/1000).toFixed(2)+' km/s':speed.toFixed(2)+' m/s'
-  const detail=d.spinLocked||d.stage==='Matching spin'?['Roll Δ '+g.phase.toFixed(1)+'°','Spin Δ '+g.spinError.toFixed(1)+'°/s']:
+  const detail=matching?['Roll Δ '+g.phase.toFixed(1)+'°','Spin Δ '+g.spinError.toFixed(1)+'°/s']:
    coast&&brakeLeg?['Thrust 0%','Brake in '+eta(brakeLeg.time-d.elapsed)]:
    ['Offset '+g.offset.toFixed(1)+' m','Aim '+g.alignment.toFixed(1)+'°']
   const delay=d.type==='return'&&d.dockCountdown==null?dockDecisionSeconds:0
-  const rows=[['TARS · '+(d.stage||'Rendezvous'),power],[distance+' to port',velocity],detail,['Roll '+(g.omega.z*180/Math.PI).toFixed(1)+'°/s',eta(d.duration-d.elapsed+delay)]]
+  const rows=[['TARS · '+(d.stage||'Rendezvous'),power],[distance+' to port',velocity],detail,[rollRate,eta(d.duration-d.elapsed+delay)]]
   a=(g.dockCountdown?dockDecision():'<div class="guidance docking">'+rows.map(([left,right])=>'<div><span>'+left+'</span><span>'+right+'</span></div>').join('')+'</div>')+ap()
  }
  if(g.auto?.curve){
@@ -470,9 +555,6 @@ export function updateHud(g,camera,sound){
  const current=s||g.entry
  const data=$('flightData')
  const readouts=!!current&&!s?.out&&!s?.impact&&!(s?.phase==='landed'&&g.aboardWalk)&&(!s?.flood||s.flood==='ready')
- data.hidden=!readouts&&!approach
- $('flightReadings').hidden=!readouts
- $('flightBrief').hidden=!readouts
  const profile=$('entryBand')
  if(profile.innerHTML!==approach)profile.innerHTML=approach
  if(readouts){
@@ -482,8 +564,7 @@ export function updateHud(g,camera,sound){
   const level=s?s.h:g.altitude
   const alt=level>=10000?(level/1000).toFixed(1)+' km':Math.round(level)+' m'
   const alert=s?.unsafe?'Brake':current.band?.warning?({steep:'Pitch up',shallow:'Pitch down',hotentry:'Brake',lowentry:'Thrust'})[current.band.warning]:''
-  const thrust=g.assisting?'Gear '+gear.toLowerCase():'Main '+Math.round(g.thrust*100)+'%  Lift '+Math.round(g.liftPower*100)+'%'
-  put('flightBrief',(alert?alert+' · ':'')+alt+'  '+(current.sink<0?'↑':'↓')+Math.abs(current.sink).toFixed(1)+' m/s\nGround '+speed.toFixed(1)+' m/s · '+thrust)
+  put('flightBrief',(alert?alert+' · ':'')+alt+'\n'+(current.sink<0?'↑':'↓')+Math.abs(current.sink).toFixed(1)+' m/s')
   $('flightBrief').classList.toggle('caution',!!alert)
   const mode=current.hold!=null?'HOLD  '+current.hold.toFixed(1)+' m':g.assisting?'TARS':s?.phase==='landed'?'ON SURFACE':s?.support>.97?'FORWARD FLIGHT':s?.support>.03?'TRANSITION':'MANUAL'
   const warning=s?.unsafe?'PULL UP · BRAKE':mode
@@ -499,11 +580,14 @@ export function updateHud(g,camera,sound){
   a='<div class="guidance">'+stage+'<br>'+Math.min(6,Math.max(0,1+Math.floor((g.seal-.62)*2)))+' / 6 hooks · '+Math.ceil(12-g.seal)+' s<br>Hatch interlocked</div>'
  }
  const offer=$('arrivalPrompt')
- offer.hidden=!g.offerEntry
+ const walkingInOrbit=g.offerEntry&&g.inRanger&&!g.canStartDescent
+ offer.hidden=!g.offerEntry||small&&walkingInOrbit
+ if(small&&walkingInOrbit)put('status','Sit to descend')
  if(!offer.hidden){
   const available=g.canStartDescent
   put('arrivalPlace','Arrived at '+destinations[st][0])
-  put('entryQuestion',available?'Would you like me to land the Ranger?':g.inRanger?'Sit in the Ranger pilot seat to descend.':'Select Teleport to Ranger before descent.')
+  put('entryQuestion',available?'Would you like me to land for you?':g.inRanger?'Sit in the Ranger pilot seat to descend.':'Select Teleport to Ranger before descent.')
+  $('arrivalRanger').hidden=!small||g.inRanger||!g.linked
   offer.classList.toggle('away',!available)
  }
  if(g.aboardWalk&&g.view===1){
@@ -566,36 +650,47 @@ export function updateHud(g,camera,sound){
   const stage=g.rangerSeated?'Starting engines':g.seatMove?.sit?'Securing harness':'Returning to pilot seat'
   a='<div class="guidance" role="status">'+stage+'</div>'+btn('cancelRelease','Cancel undock')
  }
- const small=matchMedia(compactLayout).matches
  $('mobileSleep').hidden=!small||!g.canSleep
  if(g.canSleep&&!small)a+=btn('sleep','Sleep to arrival')
  const pilot=$('mobilePilot')
- pilot.hidden=!a.includes('data-do="autopilot"')||apLabel==='TARS'
- put('mobilePilot',g.assisting?'Take control':'Autopilot')
- if(a!==old){
-  // Live telemetry can change between pointerdown and click. Keep the
-  // same controls mounted while their labels and guidance update.
-  const box=$('actions'),cache=document.createElement('template')
-  cache.innerHTML=a
-  const next=cache.content.children
-  if(box.children.length===next.length&&[...next].every((el,i)=>el.tagName===box.children[i].tagName&&el.dataset.do===box.children[i].dataset.do)){
-   for(let i=0;i<next.length;i++){
-    const current=box.children[i];current.className=next[i].className
-    if(current.innerHTML!==next[i].innerHTML){
-     current.innerHTML=next[i].innerHTML
-     if(current.dataset.do==='autopilot'){
-      current.title=next[i].title
-      current.setAttribute('aria-label',next[i].getAttribute('aria-label'))
-      for(const effect of current.getAnimations())if(effect.id==='takeControl')effect.cancel()
-     }
-    }
-   }
-  }else box.replaceChildren(cache.content)
-  old=a
+ pilot.hidden=!small||!a.includes('data-do="autopilot"')||apLabel==='TARS'
+ const command=g.assisting?'Take control':'Autopilot'
+ if(pilot.textContent!==command){stopCue(pilot);put('mobilePilot',command)}
+ // On a phone, the two-line readout opens the full instrument list.
+ // Keep it at the same edge from the first burn to touchdown.
+ const orbital=small&&!readouts&&!g.walk&&!g.surface&&!g.fall&&!g.eva&&!g.dead&&g.scope<0
+ const brief=$('flightBrief')
+ if(orbital){
+  const speed=$('speed').textContent+' '+$('speedUnit').textContent
+  const thrust=$('propulsionLabel').textContent+' '+$('thrust').textContent
+  const fuel='Fuel '+$('fuel').textContent+$('fuelUnit').textContent
+  const journey=g.auto
+  let summary=speed+'\n'+(g.realisticFuel&&!activity?fuel:thrust)
+  if(g.pendingRelease)summary=(g.rangerSeated?'Starting engines':g.seatMove?.sit?'Securing harness':'Returning to seat')+'\nUndocking'
+  else if(g.seal)summary='Sealing port\n'+Math.ceil(12-g.seal)+' s'
+  else if(g.departure?.guiding)summary=(g.departure.bypass?'Passing ring':'Clearing port')+'\n'+Math.round(g.range)+' m'
+  else if(journey?.legs)summary=(journey.stage||'Rendezvous')+'\n'+distance
+  else if(journey)summary=(journey.braking?'Braking':'Arrival')+'\n'+eta(Math.max(0,journey.duration-journey.elapsed))
+  else if(g.linked)summary=(g.carrier?'Endurance':'Docked')+'\n'+rotation
+  else if(!g.ringLost&&!g.sol&&g.range<125)summary='Port '+distance+'\n'+g.closing.toFixed(1)+' m/s'
+  put('flightBrief',summary)
+  put('flightReadings',speed+'  ·  '+fuel+'\n'+thrust+'\n'+$('class').textContent)
+  brief.classList.toggle('caution',!!g.alarm)
  }
+ data.hidden=!readouts&&!approach&&!orbital
+ $('flightReadings').hidden=!readouts&&!orbital
+ brief.hidden=!readouts&&!orbital
+ const details=small&&!brief.hidden
+ if(!details||g.offerEntry||g.dockCountdown)brief.setAttribute('aria-expanded','false')
+ if(details&&brief.getAttribute('aria-expanded')==='true'){
+  put('clocks','Ship  '+$('shiptime').textContent+'\nEarth  '+elapsed+'\nDilation  '+$('dilation').textContent+($('localHour').textContent?'\n'+$('localHour').textContent:''))
+ }
+ arrangeActions(a,small,g,details)
  if($('dockSeconds'))put('dockSeconds',Math.ceil(g.dockCountdown)+' s')
  document.body.classList.toggle('interior',g.view===1)
- const caption=g.t<g.spinReportUntil?'I slowed the ring to 5.6 rpm. You blacked out. Don’t do that again.':sound.caption
+ // The active arrival prompt already contains both halves of the spoken report.
+ const offered=g.offerEntry&&g.canStartDescent&&sound.captionKey===arrivalCalls[g.arrival]
+ const caption=g.t<g.spinReportUntil?'I slowed the ring to 5.6 rpm. You blacked out. Don’t do that again.':offered?'':sound.caption
  $('subtitle').innerHTML=caption?'<b>TARS</b> '+caption:''
  $('hud').classList.toggle('talking',!!sound.caption)
  ball(g)

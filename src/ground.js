@@ -405,7 +405,7 @@ export function groundRenderer(view,model,interior,noiseMap){
   u.toWorld.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(basis))
   u.sun.value.copy(planetSun).applyQuaternion(basis.clone().invert())
  }
- function render(g,sound,dt,chaseHeight,orbit,air){
+ function render(g,sound,dt,mount,orbit,air){
   u.detail.value=+view.ultra()
   u.pixelHeight.value=renderer.domElement.height
   let s=g.surface
@@ -509,7 +509,7 @@ export function groundRenderer(view,model,interior,noiseMap){
    camera.rotation.set(g.walk?g.pitch:g.pitch-cockpitPitch,g.yaw,0,'YXZ')
    camera.quaternion.premultiply(interior.room.quaternion)
   }else{
-   let offset=V(5,6.6,29).applyAxisAngle(V(0,1,0),s.yaw)
+   let offset=(mount.pitch?V(3.2,mount.height,mount.distance):V(5,6.6,29)).applyAxisAngle(V(0,1,0),s.yaw)
    if(g.view===3)offset=V(0,0,26).applyEuler(new T.Euler(-s.orbitPitch,s.orbitYaw,0,'YXZ'))
    if(wet&&h<1250){
     if(g.view===2&&s.phase==='landed'){
@@ -531,7 +531,7 @@ export function groundRenderer(view,model,interior,noiseMap){
     offset.y=s.cameraLift=Math.max(clearance,previous+(clearance-previous)*(1-Math.exp(-dt*3.1)))
    }
    camera.position.copy(ship.position).add(offset)
-   camera.lookAt(ship.position.clone().add(V(0,1.8,-1)))
+   camera.lookAt(g.view===2&&mount.pitch?ship.position:ship.position.clone().add(V(0,1.8,-1)))
    if(g.view===3&&envelope>0){
     const orbit=offset.clone().applyQuaternion(ship.quaternion)
     const rot=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(orbit,V(),V(0,1,0).applyQuaternion(ship.quaternion)))
@@ -539,9 +539,10 @@ export function groundRenderer(view,model,interior,noiseMap){
     camera.quaternion.slerp(rot,envelope)
    }
    if(g.view===2&&envelope>0){
-    const chase=V(0,chaseHeight,31.2).applyQuaternion(ship.quaternion)
+    const chase=V(0,mount.height,mount.distance).applyQuaternion(ship.quaternion)
     camera.position.lerp(ship.position.clone().add(chase),envelope)
-    camera.quaternion.slerp(ship.quaternion,envelope)
+    const pose=ship.quaternion.clone().multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),-mount.pitch))
+    camera.quaternion.slerp(pose,envelope)
    }
   }
   if(g.view===2&&id===3&&!s.out){
