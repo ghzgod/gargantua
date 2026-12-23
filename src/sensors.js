@@ -1,6 +1,7 @@
 import {propulsion} from './power'
 import {localXZ,sill} from './airlock'
 import {forecastHazard} from './swell'
+import {arrivalCalls} from './lines'
 export function crewLocation(g){
  const s=g.surface
  if(!s||g.aboardWalk)return g.inRanger?(g.aboardWalk?(g.walkPos.z>3.3?'Airlock':'Ranger cabin'):'Ranger pilot seat'):(g.aboardWalk?'Endurance deck':'Endurance helm')
@@ -25,10 +26,7 @@ export function reportable(g,k){
  if(!g.realisticFuel&&['fuel','empty'].includes(k))return false
  const s=g.surface
  if(['stay','exit','down','sample','seal','idle','walkby','boost','boostoff','turn','cruise'].includes(k))return false
- if(k==='water'||k==='ice'||k==='arrive'){
-  const world=k==='water'?2:k==='ice'?3:4
-  return !g.auto&&!g.entry&&!s&&g.arrival===world&&!g.sol&&!g.fall
- }
+ if(g.offerEntry&&k===arrivalCalls[g.arrival])return true
  if(k==='spinHigh')return !!g.spinRisk&&!g.unconscious&&!g.spinRisk.wake
  if(k==='spinRestored')return g.t<g.spinReportUntil
  if(k==='dockCountdown')return g.dockCountdown>0

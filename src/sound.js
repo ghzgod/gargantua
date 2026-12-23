@@ -8,13 +8,14 @@ import {createScore} from './score'
 import {crewSounds} from './footsteps'
 import {airLoad,nearSurface} from './atmosphere'
 export function audio(){
- let s={volume:.54,music:.38,musicCredit:'',muted:false,ready:false,caption:'',level:0,failed:false}
+ const s={volume:.54,music:.38,musicCredit:'',muted:false,ready:false,caption:'',level:0,failed:false,
+  get captionKey(){return this.caption?queue:null}}
  let ac,master,floor,motor,score,voice,ana,pan,until=0,started=false,queue,chosen,token=0
  let wind,sea,roar,pulse,breath,low,texture,beatAt=0,previous,touched,crashed
  let latch=0,playStep
  let meter=new Uint8Array(256)
  // Voice clips: one small file per line, decoded on demand into a small LRU. Warnings are fetched at audio start.
- const URGENT=['warn','deep','isco','noreturn','fall','stress','fast','fail','backnow','wave','missed','hotentry','dockCountdown']
+ const URGENT=['warn','spinHigh','deep','isco','noreturn','fall','stress','fast','fail','backnow','wave','missed','hotentry','dockCountdown']
  const CACHE=40
  let voiceTone=toneOf(),ext=globalThis.gargantuaFiles?['m4a','webm']:['webm','m4a'],clips=new Map(),inflight=new Map(),pinned=new Set()
  const report=(k,id)=>pickLine(lines[k],voiceTone,id)

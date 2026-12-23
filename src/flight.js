@@ -12,6 +12,7 @@ import {metresPerM,thrustPerMs2,energyOf} from './geodesic'
 import {rangerEye,transom} from './airframe'
 import {rooms,roomAt,toPlan,toStation,walkHub,pitch,eyeHeight,spokeZ,spokeEnd,hub,hubEye,hubFloor,landing,floorR,roomScale,gravity,commandEye} from './layout'
 import {chatter} from './chatter'
+import {arrivalCalls} from './lines'
 import {atPost,shipCrew} from './companion'
 import * as T from 'three'
 import {V,horizon,isco,clamp} from './render'
@@ -1197,7 +1198,7 @@ export class Flight{
     if(a.curve){
      this.entryOffer=id
      this.updateEnvironment()
-     this.say(id===2?'water':id===3?'ice':'arrive')
+     this.say(arrivalCalls[id])
     }else this.message(destinations[id][0]+' · Orbit established',5)
    }
    else if(type==='cross'&&id===5){

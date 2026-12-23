@@ -1,3 +1,5 @@
+// Each arrival recording names the world before offering to land.
+export const arrivalCalls={2:'arriveMiller',3:'arriveMann',4:'arriveEdmunds'}
 // TARS line selection. Each key maps to entries { id, text, tone, dur }. An untagged entry always fits; a tagged
 // one fits when the humor letter (d below 50, else w) and, for two letters, the honesty letter (s below 50, else b) match.
 export const toneOf=({humor=75,honesty=90}={})=>({humor:humor<50?'d':'w',honesty:honesty<50?'s':'b'})

@@ -69,9 +69,14 @@ There are no external services or accounts to configure.
 
 ## Touch controls
 
-Rotate the phone for a wider view, or fly in portrait. Open Flight menu and select Controls.
-Use the four camera icons at the top for cockpit, chase, free and mounted
-views. Tap the last icon repeatedly to cycle through the mounts.
+Use the camera button at the top left to switch views. Choose Mounts again
+to cycle through the hull cameras. Tap the readings below the camera button
+for speed, fuel, the clocks and docking or descent guidance. Tap again to close.
+
+Tap Trim for roll, landing gear, drag and precision controls. The flight menu
+at the top right holds engine and crew actions. During assisted flight the
+stick and thrust controls clear the view. Tap Take control to fly manually.
+To skip docking and the trip, tap Sleep as soon as the route starts.
 
 | Gesture | Result |
 | --- | --- |
@@ -92,8 +97,10 @@ views. Tap the last icon repeatedly to cycle through the mounts.
 | Tap Push off when Endurance stops spinning | Float, then steer with the stick and your view |
 
 Touch controls appear on touch devices and narrow windows. On a phone,
-use Map to select a destination and TARS to choose assisted flight.
+use the orbit icon for the map and the waveform to talk to TARS.
 Tap Leave seat and walk aft to exit. Walk back to the seat to sit down.
+While aboard the Ranger, tap Undock from any camera to return to the
+pilot seat, start the engines and release the clamps.
 If you see a key in the instructions, tap the corresponding action on screen.
 
 ## Flight
@@ -507,6 +514,10 @@ the Ranger, or the real motion of a spacecraft riding a wave.
 
 ## Music
 
-`MUSIC=public node build.js` plays an original lo-fi score with Web Audio.
-The local `node build.js` uses a private playlist in `music/covers/`. To get it locally, run `COVERS_SRC=/path/to/folder tools/music/fetch_covers.sh`
-with the six cover files (webm and m4a) in that folder. Music starts after the first key press or click.
+The default build plays an original lo-fi score with Web Audio. Music starts
+after the first key press or click. The source archive builds with this score.
+
+For private listening, run `COVERS_SRC=/path/to/folder tools/music/fetch_covers.sh`
+with both the WebM and M4A versions of the six tracks in that folder. Use
+`MUSIC=covers npm run build` to play them locally. Run `npm run package` to
+build the game and downloads with the original score again.
