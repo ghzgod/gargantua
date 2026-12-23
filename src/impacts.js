@@ -30,7 +30,7 @@ modules.push([0,(2.3+hull.inner)/2,(hull.inner-2.3)/2,1.95,1.95,spokeZ],[0,0,3.6
 // The docked Lander extends aft of the cradle. Leave the space between its pods open.
 modules.push([0,0,2.4,8.9,1.35,-11.8])
 for(const s of [-1,1])for(const end of [-1,1])modules.push([0,s*4.38,2.92,3.8,2.52,-12.8,end*4.85])
-const probes=[[0,0,-8.6,1],[0,0,-4,1.8],[0,0,0,2],[0,0,4,1.7],[0,0,rangerFace-1,1],[4,0,2,1.4],[-4,0,2,1.4]]
+const probes=[[0,0,-8.6,1],[0,0,-4,1.8],[0,0,0,2],[0,0,4,1.7],[0,0,rangerFace-1,1],[4.2,0,2,1.4],[-4.2,0,2,1.4]]
 export function structureHit(g,U){
  if(g.range>46)return
  const inverse=g.stationQ.clone().invert()

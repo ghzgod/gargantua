@@ -1,6 +1,7 @@
 import {V,clamp} from './render'
 import {atPost,crewRoute,order} from './companion'
 import {gravity} from './gravity'
+import {terrain,groundLevel} from './terrain'
 import {MathUtils} from 'three'
 import {deckY,transom,rangerEye} from './airframe'
 import {commandEye} from './layout'
@@ -21,7 +22,7 @@ export const sillY=s=>(s.id===2?.96:1.24+(s.gearHeight||0))+s.heave+deckY
 export const deckHeight=(s,x,z,terrain)=>{
  const [u,v]=localXZ(s,x,z)
  if(v<.31||v>=tip||Math.abs(u)>(v>sill?.94:1.65))return terrain
- return sillY(s)+(floor(s)-sillY(s))*clamp((v-sill)/(tip-sill),0,1)
+ return sillY(s)+(terrain-sillY(s))*clamp((v-sill)/(tip-sill),0,1)
 }
 // Include the shoulder of the aisle where a returning crew member can
 // stop against the rear chairs. The same test drives the prompt and input.
@@ -93,12 +94,13 @@ function moveSeat(g,dt){
  }
 }
 function allowed(s,x,z){
+ if(s.id!==2&&groundLevel(x,z,s.id)-terrain(x,z,s.id)>.32+(s.jumpHeight||0))return false
  // Tripod, torn pressure shell, and the outpost behind the recorder.
  if(!s.sample&&Math.hypot(x-13,z+22)<.83)return false
  if(Math.abs(x-13)<1.76&&Math.abs(z+23.55)<.71)return false
  if(s.id===3&&Math.abs(x-13)<2.57&&Math.abs(z+26)<1.64)return false
  const [u,v]=localXZ(s,x,z),d=Math.abs(u)
- if(d>5.13||v< -10.6||v>8.66)return true
+ if(d>5.83||v< -10.6||v>8.66)return true
  if(v<.95)return false
  if(v<2.33)return d<.265
  if(v<2.79)return d<.56
@@ -148,7 +150,9 @@ export function crewStep(g,s,dt,c){
   const v=s.strideVel.clone().multiplyScalar(dt)
   const a=s.x,b=s.z
   if(allowed(s,a+v.x,b))s.x=clamp(a+v.x,Math.min(0,s.shipX)-120,Math.max(0,s.shipX)+120)
+  else s.strideVel.x=0
   if(allowed(s,s.x,b+v.z))s.z=clamp(b+v.z,Math.min(0,s.shipZ)-120,Math.max(0,s.shipZ)+120)
+  else s.strideVel.z=0
   const [u,z]=localXZ(s,s.x,s.z)
   s.depth=z;s.inPassage=Math.abs(u)<1.1&&z>.5&&z<tip
   s.reverse=drive<0

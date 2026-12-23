@@ -60,6 +60,10 @@ export function glow(par,x,y,z,w,h,col,op=1){
 // Register the modeled canopy with the seats. Rake the glass through
 // eye level and continue the sill into the foredeck. Both seats look
 // through the same individual triangles visible from outside.
+// Widen the outboard panels to the 11.2 m span without moving the cabin.
+function wingX(x){
+ return x+Math.sign(x)*.702/shellScale*T.MathUtils.smoothstep(Math.abs(x)*shellScale,3,4.898)
+}
 export function shapeProw(values){
  // The print also tags isolated shoulder and vent facets as glass.
  // Exclude them before extracting the shared pane and trim boundaries.
@@ -69,15 +73,19 @@ export function shapeProw(values){
   if(outboard>21.8||outboard>20&&values[j+1]<105)values[j+7]=values[j+15]=values[j+23]=0
  }
  for(let j=0;j<values.length;j+=8){
+  values[j]=wingX(values[j])
   const y=values[j+1]
   const rake=T.MathUtils.smoothstep(y,135,147)
   const nose=T.MathUtils.smoothstep(y,162,217)
-  values[j+1]-=4*T.MathUtils.smoothstep(y,105,135)*(1-T.MathUtils.smoothstep(y,146,176))
+  // Compress the glazed slope around the sightline. Share the remap
+  // with the surrounding shell so its gasket edges remain watertight.
+  const taper=T.MathUtils.smoothstep(y,110,133)*(1-T.MathUtils.smoothstep(y,147,178))
+  values[j+1]+=taper*(140-y)*.31
   values[j+2]-=rake*(6.8+1.9*nose)
  }
  const a=V(),b=V(),c=V()
  for(let j=0;j<values.length;j+=24){
-  if(Math.max(values[j+1],values[j+9],values[j+17])<=105)continue
+  if(Math.max(values[j+1],values[j+9],values[j+17])<=105&&Math.max(Math.abs(values[j]),Math.abs(values[j+8]),Math.abs(values[j+16]))*shellScale<=3)continue
   a.fromArray(values,j);b.fromArray(values,j+8);c.fromArray(values,j+16)
   b.sub(a).cross(c.sub(a)).normalize()
   for(let k=0;k<3;k++)b.toArray(values,j+8*k+3)
@@ -240,7 +248,7 @@ export function makeShip(scene){
     if(clearPane){
      float glint=pow(spec,8.);
      c=vec3(.004,.009,.014)+vec3(.04,.065,.09)*edge+keyLight*(.04*lobe+glint*.09);
-     alpha=min(1.,.88+edge*.11+glint);
+     alpha=min(1.,.58+edge*.33+glint);
     }
     // Seen from inside, the skin is the cabin's padded lining (film stills 22 and 44): dark quilting lit
     // by the cabin lamps, and the panes clear enough to fly by.
@@ -283,6 +291,9 @@ export function makeShip(scene){
   for(const s of [-1,1]){
    shield.patch(0x595a58,[s*.91,1.02,6.52],[s*2.7,.74,6.52],[s*2.07,.52,8.04],[s*.91,.94,8.15])
    shield.patch(0x34363a,[s*.91,.94,8.15],[s*2.07,.52,8.04],[s*2.07,.29,8.04],[s*.91,.26,8.15])
+   shield.box(metal,s*.92,.012,8.13,.098,1.81,.128,0,0,0,.027)
+   shield.rod(amber,[s*1.04,-.48,8.21],[s*1.04,.42,8.21],.032)
+   for(const y of [-.48,.42])shield.rod(metal,[s*1.04,y,8.21],[s*.92,y,8.08],.034)
    shield.box(0x393e41,s*.892,.56,7.44,.105,.87,1.45)
    for(let j=0;j<6;j++)shield.box(0x15181c,s*1.53,.843-j*.045,6.94+j*.18,1.04,.063,.087,.22,0,-s*.29)
   }
@@ -323,8 +334,8 @@ export function makeShip(scene){
   engines.push(glow(parts,x,9.2,-44.84,16,6.4,0xd7faff,.86))
   let plume=glow(parts,x,9.2,-42.85,22,12,0x76ceff,.2);plume.userData.jet=true;engines.push(plume)
   let red=s<0?0xff5634:0x6dffcc
-  box(red,s*45.78,2.77,-113,.72,.56,1.83,0,0,0,0,1)
-  glow(parts,s*45.78,3,-113,6.8,6.8,red,.94)
+  box(red,s*wingX(45.78),2.77,-113,.72,.56,1.83,0,0,0,0,1)
+  glow(parts,s*wingX(45.78),3,-113,6.8,6.8,red,.94)
   for(let j of [6.8,12.41])box(0xffcd86,s*9.36,j,-40.63,.38,.42,.3,0,0,0,0,1)
  }
 

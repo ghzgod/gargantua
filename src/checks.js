@@ -3,7 +3,7 @@ import {alpha} from './controls'
 import {metresPerM,circularClockRate,geoStep} from './geodesic'
 import {tidalGPerM,tideEigen} from './kerr/tide'
 import {orbitalFrame as frameOf} from './orbit'
-import {horizon,isco} from './render'
+import {horizon,isco,stellarTransient} from './render'
 import assert from 'node:assert/strict'
 const idle={x:0,y:0,z:0,drive:0,side:0,boost:false,brake:false}
 let g=new Flight()
@@ -14,6 +14,19 @@ function t(sec,cmd={}){
 }
 {
  const ship=new Flight()
+ ship.go(1,'return')
+ assert(ship.canSleep)
+ ship.sleepToArrival()
+ assert(ship.docked&&!ship.auto&&!ship.canSleep)
+ ship.reset();ship.go(2);ship.warp=32
+ assert(ship.canSleep&&ship.auto.next.id===2)
+ ship.sleepToArrival()
+ assert(ship.arrival===2&&ship.linked&&!ship.auto&&ship.warp===1)
+ ship.reset();ship.go(3);ship.auto.next.tourAfter=true
+ ship.sleepToArrival()
+ assert.equal(ship.auto?.world,3)
+ ship.reset();ship.go(1,'approach');assert(!ship.canSleep)
+ console.log('Crew sleep through docking, queued transfer, scenic arrival and manual approach interlock passed.')
  ship.practice(2,true)
  ship.go(0,'tour')
  assert.equal(ship.auto.center.length(),0)
@@ -28,6 +41,15 @@ function t(sec,cmd={}){
  ship.step(.1,{drive:1,camera:{side:1}})
  assert(ship.freeSpeed>0&&ship.thrust>0)
  console.log('Selected orbit, independent Ranger transfer, wormhole tour and simultaneous camera and flight inputs passed.')
+}
+{
+ let peak=0,lit=0
+ for(let day=0;day<120*365.25;day++){
+  const [x,y,z,flux]=stellarTransient(day*86400)
+  if(flux>0){assert(Math.abs(Math.hypot(x,y,z)-1)<1e-8);lit++;peak=Math.max(peak,flux)}
+ }
+ assert(peak>.98&&lit>=459&&lit<=460)
+ console.log('Stellar transient follows elapsed Earth days through rise, peak and fade.')
 }
 assert.equal(isco(0),6);assert.equal(horizon(0),2)
 assert(Math.abs(isco(.998)-1.237)<.003)
@@ -861,7 +883,7 @@ import {breakup} from './breakup'
  assert(!pilot.linked&&pilot.ringLost&&!pilot.dead&&pilot.integrity===100)
  pilot.go(1);assert(!pilot.auto&&pilot.dockFault==='portbroken')
  const scene=new Scene(),station=makeStation(scene),ship=new Scene(),draw=breakup(scene)
- const drawWreck=()=>draw(pilot,ship,station,null,true)
+ const drawWreck=()=>draw(pilot,ship,station,ship,true)
  drawWreck()
  const pieces=scene.children.find(o=>o.children.length>=12&&o!==station).children
  const event=pilot.damage.at(-1),first=pieces[0].position.clone()
@@ -869,7 +891,10 @@ import {breakup} from './breakup'
  const distance=first.distanceTo(pieces[0].position)
  assert(Math.abs(distance-24.2*Math.abs(event.spin))<1e-6,'Modules drift along their release tangent')
  roll(24,0);drawWreck()
- assert(!pieces.length&&pilot.range>200&&!pilot.dead)
+ assert(pieces.length>0&&pilot.range>200&&!pilot.dead)
+ pilot.t+=601
+ drawWreck()
+ assert(!pieces.length,'Distant wreckage is retired after ten minutes')
  start();assert(!pilot.ringLost&&!pilot.spinRisk)
  console.log('Spin warnings, countersteering, blackout, recovery in both directions, ring breakup and Ranger escape passed.')
 }
@@ -885,6 +910,9 @@ import {breakup} from './breakup'
  assert(Math.abs(lander.x-15)<.2&&Math.abs(lander.z-20)<.25)
  const shaped=new Float32Array(stl.buffer,stl.byteOffset,stl.byteLength/4).slice()
  shapeProw(shaped)
+ extent.makeEmpty()
+ for(let i=0;i<shaped.length;i+=8)extent.expandByPoint(v.fromArray(shaped,i))
+ assert(Math.abs(extent.getSize(v).x*shellScale-11.2)<.002,'Ranger span including outer panels')
  // A horizontal ray fan from either seat must meet only real glazing.
  // Convert the deck coordinates to the print's nose-forward Y axis.
  const a=V(),b=V(),c=V(),hit=V()
@@ -1297,9 +1325,9 @@ import {burnCost} from './transfers'
 // A requested return holds at stand-off. A direct Auto Dock request
 // and a transfer with docking already agreed stay fully automatic.
 {
- for(const choice of ['manual','accept','timeout']){
+ for(const speed of [32,500])for(const choice of ['manual','accept','timeout']){
   const reports=[],h=new Flight(id=>reports.push(id))
-  h.go(1,'return');h.warp=500
+  h.go(1,'return');h.warp=speed
   h.sleep(5000)
   assert.equal(h.dockCountdown,10)
   assert.equal(h.warp,1)
@@ -1317,7 +1345,7 @@ import {burnCost} from './transfers'
   }else{
    if(choice==='accept')h.acceptDock()
    else h.step(1/60,idle)
-   assert.equal(h.warp,500)
+   assert.equal(h.warp,speed)
    assert(!h.dockCountdown&&h.assisting)
    h.sleep(5000);assert(h.docked)
   }
@@ -1326,6 +1354,11 @@ import {burnCost} from './transfers'
  console.log('Return to Endurance, ten-second hold, manual control, immediate and timed capture passed.')
 }
 
+for(const camera of [2,3]){
+ g.reset();g.viewAs(camera);g.seatChange(false);t(1.5)
+ assert(atPilotSeat(g));g.seatChange(true);t(1.5)
+ assert.equal(g.view,camera)
+}
 // Regressions for the pilot, clocks, manual crossing and pressure model.
 {
  g.reset();g.viewAs(1);g.go(2);const plan=g.auto

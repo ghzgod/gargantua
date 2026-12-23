@@ -2,10 +2,13 @@ precision highp float;
 in vec2 uv0;
 uniform sampler2D disks,skies,galaxy,stars,grit;
 uniform float r0,a,inner,time;
+uniform vec4 transient;
 out vec4 color;
 float noise2(vec2 p){return textureLod(grit,p/512.,0.).r;}
 vec3 heavens(vec3 dir){
   vec3 n=normalize(dir);
+  vec3 delta=n-transient.xyz;
+  float peak=transient.w*exp(-dot(delta,delta)*135000.);
   n.xy=mat2(.737,.676,-.676,.737)*n.xy;
   n.yz=mat2(.96,-.28,.28,.96)*n.yz;
   vec2 tex=vec2(atan(n.x,-n.z)*.15915494+.56, .5+asin(clamp(n.y,-1.,1.))*.31830988);
@@ -13,7 +16,7 @@ vec3 heavens(vec3 dir){
   float y=dot(bg,vec3(.3,.5,.2));
   vec3 dust=pow(y,2.1)*vec3(.36,.44,.60)+pow(bg,vec3(3.))*vec3(.5,.4,.32);
   vec3 star=textureLod(stars,tex,.32).rgb;
-  return dust*.6+star*star*.96+pow(y,6.)*.33;
+  return dust*.6+star*star*.96+pow(y,6.)*.33+peak*vec3(2.4,2.25,2.1);
 }
 //BLACKBODY
 uniform float norm,brightness;

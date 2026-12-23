@@ -36,7 +36,7 @@ export async function makeSky(readback=false){
  }
  const [milky,points]=await Promise.all([imageTexture('milkyway.jpg'),imageTexture('stars.webp')])
  const grain=new Texture({width:512,height:512,data:Uint8Array.from({length:512*512},()=>Math.random()*256),format:'r8unorm'})
- const hole=new UniformBlock('Hole',{camera:'mat3x3f',span:'vec2f',jitter:'vec2f',spin:'f32',radius:'f32',latitude:'f32',inner:'f32',delta:'f32',t:'f32',history:'f32',exposure:'f32',norm:'f32',brightness:'f32'})
+ const hole=new UniformBlock('Hole',{camera:'mat3x3f',span:'vec2f',jitter:'vec2f',spin:'f32',radius:'f32',latitude:'f32',inner:'f32',delta:'f32',t:'f32',history:'f32',exposure:'f32',norm:'f32',brightness:'f32',transient:'vec4f'})
  const trace=new FullscreenPass({label:'Kerr geodesics',bindings:{hole:{uniform:hole},milky:{texture:milky},points:{texture:points},grain:{texture:grain}},code:kerr})
  const target=()=>new Texture({format:'rgba16float',usage:['sample','render']})
  let raw=target(),saved=target(),output=target(),chain=Array.from({length:6},target)
@@ -79,7 +79,7 @@ export async function makeSky(readback=false){
   for(const image of [raw,saved,output,...chain])image.destroy()
   last='';count=0
   if(!busy&&stage){stage.destroy();transfer?.destroy();transfer=null}
- },render(W,H,matrix,span,r,a,el,inner,t,exposure,scale,profile){
+ },render(W,H,matrix,span,r,a,el,inner,t,exposure,scale,profile,transient){
   if(lost)throw new Error('WebGPU device lost')
   // Do not queue unbounded work behind a slow high-resolution sky frame.
   if(busy||pending>=2)return
@@ -89,7 +89,7 @@ export async function makeSky(readback=false){
   count=last===key?count+1:0;last=key
   raw.resize(w,h);output.resize(W,H);saved.resize(W,H)
   let [x,y]=samples[count%8]
-  Object.assign(hole.values,{camera:matrix,span:[span.x,-span.y],jitter:[x/w,y/h],spin:a,radius:r,latitude:el,inner,delta:profile==='ultra'?.04:profile==='economy'?.16:count>2?.069:scale<.88?.146:.102,t,history:Math.min(.84,count/(count+1)),exposure,norm:fluxNorm(a),brightness:DISK_GAIN})
+  Object.assign(hole.values,{transient,camera:matrix,span:[span.x,-span.y],jitter:[x/w,y/h],spin:a,radius:r,latitude:el,inner,delta:profile==='ultra'?.04:profile==='economy'?.16:count>2?.069:scale<.88?.146:.102,t,history:Math.min(.84,count/(count+1)),exposure,norm:fluxNorm(a),brightness:DISK_GAIN})
   GPU.beginFrame()
   trace.render({colorViews:[raw],clear});history.render({colorViews:[output],clear})
   for(let i=0;i<chain.length;i++){

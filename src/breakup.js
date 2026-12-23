@@ -98,7 +98,7 @@ function fracture(root,event,name,losses,fragments,group,age){
   const loss=losses.get(obj)
   for(const id of ids)loss.missing.add(id)
   dirty.add(obj)
-  if(age>22)continue
+  if(age>600)continue
   const geom=new T.BufferGeometry()
   // Extract the exact source attributes, including STL normals and AO.
   for(const [key,attr] of Object.entries(mesh.attributes)){
@@ -180,7 +180,7 @@ export function breakup(scene){
    for(;processed<events.length;processed++){
     const e=events[processed]
     if(e.rupture){
-     if(g.t-e.t<=22)splitRing(station,e,parts,group)
+     if(g.t-e.t<=600)splitRing(station,e,parts,group)
      continue
     }
     fracture(station,e,'station',losses,parts,group,g.t-e.t)
@@ -189,7 +189,7 @@ export function breakup(scene){
   }
   for(let j=parts.length-1;j>=0;j--){
    const f=parts[j],age=g.t-f.event.t
-   if(age>22){group.remove(f.pivot);f.geom.dispose();parts.splice(j,1);continue}
+   if(age>600&&f.pivot.position.distanceToSquared(camera.position)>40000){group.remove(f.pivot);f.geom.dispose();parts.splice(j,1);continue}
    f.pivot.position.copy(f.pos).addScaledVector(f.speed,age)
    f.pivot.quaternion.setFromAxisAngle(f.axis,age*f.rate).multiply(f.rotation)
   }

@@ -3,6 +3,7 @@ out vec4 color;
 uniform sampler2D wide,field;
 uniform mat3 basis,home;
 uniform vec2 size;
+uniform vec4 transient;
 uniform float r0,a,elev,exposure;
 void main(){
  vec3 d=normalize(basis*vec3((uv0-.5)*size,-1.));
@@ -24,6 +25,8 @@ void main(){
  c+=vec3(.05,.047,.045)*hot;
  vec2 st=vec2(atan(d.x,-d.z)*.15915494,.5+asin(d.y)*.31831);
  vec3 stars=texture(field,st).rgb;
+ vec3 offset=d-transient.xyz;
+ stars+=vec3(1.,.96,.89)*transient.w*exp(-dot(offset,offset)*135000.);
  c=mix(c,vec3(.014,.02,.036)+stars*.64,seam);
  color=vec4(exposure<0.?vec3(.009,.013,.024)+stars*.8:c*sqrt(max(exposure,0.)),1.);
 }

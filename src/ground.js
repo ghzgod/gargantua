@@ -175,7 +175,7 @@ void main(){
  gl_FragColor=vec4(color*(.106+.894*smoothstep(-.13,.14,sun.y)),1.);
  #include <colorspace_fragment>
 }`
-import {terrain,grid,divisions} from './terrain'
+import {terrain,grid,divisions,rockField} from './terrain'
 function landscape(id,uniforms){
  const ocean=id===2
  let geom=new T.PlaneGeometry(1,1,ocean?228:divisions,ocean?512:divisions)
@@ -323,8 +323,7 @@ export function groundRenderer(view,model,interior,clouds){
   rocks=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),new T.MeshStandardMaterial({color:ice?0x82a8bb:0x86513b,roughness:.86,flatShading:true}),id===2?0:1000)
   let obj=new T.Object3D()
   for(let i=0;i<rocks.count;i++){
-   let r=14+Math.random()**2*102,a=Math.random()*6.28,x=r*Math.sin(a),z=r*Math.cos(a),w=.05+Math.random()**3*r*.055
-   if(r<50)w*=.29
+   const {x,z,w,a}=rockField(id)[i]
    obj.position.set(x,terrain(x,z,id)-w*.51,z);obj.rotation.set(.34,a,.21)
    obj.scale.set(w,w*(ice?1.66:.73),w*1.14);obj.updateMatrix();rocks.setMatrixAt(i,obj.matrix)
   }
@@ -402,7 +401,7 @@ export function groundRenderer(view,model,interior,clouds){
     for(let i=1;i<=16;i++){
      let p=focus.clone().addScaledVector(off,i/16).sub(ship.position).applyQuaternion(ship.quaternion.clone().invert())
      if(Math.abs(p.x)<.65&&p.z>.25&&p.z<9.5&&p.y<.97)continue
-     if(Math.abs(p.x)<4.96&&Math.abs(p.y)<1.55&&p.z> -10.35&&p.z<8.65){off.multiplyScalar((i-1)/16);break}
+     if(Math.abs(p.x)<5.66&&Math.abs(p.y)<1.55&&p.z> -10.35&&p.z<8.65){off.multiplyScalar((i-1)/16);break}
     }
     camera.position.copy(focus).add(off)
     camera.position.y=Math.max(camera.position.y,.6+terrain(camera.position.x,camera.position.z,id))
@@ -479,8 +478,14 @@ export function groundRenderer(view,model,interior,clouds){
   }
   if(g.view===3){
    const p=camera.position
+   if(!s.cameraAnchor)s.cameraAnchor=p.clone()
+   if(s.cameraTravel)s.cameraAnchor.add(s.cameraTravel)
+   p.copy(s.cameraAnchor)
    p.y=Math.max(p.y,.62+(wet?water(s,p.x,p.z):terrain(p.x,p.z,id)))
-  }
+   s.cameraAnchor.copy(p)
+   camera.rotation.set(-s.orbitPitch,s.orbitYaw,0,'YXZ')
+   s.cameraTravel=null
+  }else s.cameraAnchor=null
   if(s.out&&unit.bot.visible){
    const eye=camera.position,ray=V(s.x,height+1.23,s.z).sub(eye)
    const delta=unit.bot.position.clone().add(V(0,1.12,0)).sub(eye)
