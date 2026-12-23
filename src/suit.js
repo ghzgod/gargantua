@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {batch,group,black,metal} from './model'
-import {clamp,V} from './render'
+import {clamp} from './render'
 
 // Each pressure garment spans three bones, with blended joint weights and
 // circumferential pleats. Hard hardware is parented directly to its bone.
@@ -148,7 +148,7 @@ export function astronaut(scene){
  }
  b.finish()
  return {root,seated(){
-  // Seat pivot is 34 cm above the cabin deck. Match the seated eye height.
+  // The chair carries the pilot and visor with it when raised or tilted.
   root.position.set(0,-.66,.045)
   body.rotation.x=.055
   for(const {arm,elbow,leg,knee,ankle,side} of joints){

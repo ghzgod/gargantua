@@ -879,5 +879,13 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
  #hud:has(#flightBrief[aria-expanded=true]:not([hidden])) #notice:not(.hullAlert){left:calc(var(--side) + 240px);transform:none;width:min(34vw,calc(100vw - 250px - 2*var(--side)))}
  #hud:has(.planetTime) #notice:not(.hullAlert){top:calc(var(--cap) + 52px);width:min(36vw,280px);font-size:11px;min-height:0;padding:5px 8px}
  #hud:has(.planetTime):has(#notice:not(:empty)) #expedition{visibility:hidden}
+ #hud:has(#warp[hidden]):has(.rangerAction):has(#notice:not(:empty)) #location{visibility:hidden}
+ #hud:has(#warp[hidden]):has(.rangerAction) #notice:not(.hullAlert){left:var(--side);transform:none;top:calc(var(--cap) + 46px);width:min(46vw,300px);padding:5px 8px;min-height:0;font-size:12px}
+ #hud:has(#warp[hidden]):has(#dockCam:not([hidden])):has(#notice:not(:empty)) #location{visibility:hidden}
+ #hud:has(#warp[hidden]):has(#dockCam:not([hidden])) #notice:not(.hullAlert){top:calc(var(--cap) + 46px);min-height:0;padding:5px 8px;width:min(60vw,320px)}
+ .interior #hud:has(#warp[hidden]) #actions:has([data-do=toRanger]):has([data-do=toHelm]):not(:has(.guidance)){bottom:calc(var(--home) + 60px);max-height:calc(100dvh - var(--cap) - var(--home) - 110px)}
  #hud #flightData:has(#flightBrief[aria-expanded=true]:not([hidden])){top:calc(var(--cap) + 50px);bottom:auto;max-height:calc(100dvh - var(--cap) - var(--home) - 155px);overflow-y:auto;touch-action:pan-y}
+}
+@media(any-pointer:coarse) and (orientation:portrait),(max-width:600px) and (orientation:portrait){
+ #hud:has(#warp[hidden]):has(.rangerAction) #notice:not(.hullAlert){top:calc(var(--cap) + 143px);left:var(--side);transform:none;width:calc(100vw - 2*var(--side) - max(42vw,160px) - 8px);padding:6px;min-height:0;font-size:12px}
 }

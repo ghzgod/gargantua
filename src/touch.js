@@ -154,12 +154,12 @@ export function touchDeck(g,tapLift,toggleGear){
   toggle.hidden=root.hidden||!['dock','air','space'].includes(mode)||g.assisting
   if(toggle.hidden&&root.classList.contains('expanded'))expand(toggle,false)
   root.classList.toggle('assisted',g.assisting&&mode!=='foot'&&mode!=='camera')
-  // Crossing the port does not change touch mode. Keep Run under the same thumb.
-  const floating=mode==='foot'&&!g.inRanger&&g.weightless
+  const floating=mode==='foot'&&g.linked&&g.weightless
   if(mode==='foot'){
+   power.querySelector('[data-hold="ShiftLeft"]').hidden=floating
    const jump=power.querySelector('[data-hold="Space"]')
    jump.hidden=!g.surface?.out&&(g.inRanger||!!g.seatMove||!!g.ladderMove||!!g.ladderStopped)
-   const title=floating?'Push off':'Jump'
+   const title=g.spokeDrift?'Grab':floating?'Push off':'Jump'
    if(jump.textContent!==title){jump.textContent=title;jump.setAttribute('aria-label',title)}
   }
   const label=rcs?'Move':floating?'Float':mode==='foot'?'Walk':mode==='camera'?'Move':'Steer'

@@ -1,4 +1,5 @@
 import {clamp} from './render'
+import {DodecahedronGeometry,Euler,Vector3} from 'three'
 // Sample the actual triangles of the nonuniform ground grid. Sampling the
 // fractal directly between vertices creates invisible peaks at long range.
 export const divisions=282
@@ -26,17 +27,33 @@ export function terrain(x,z,id){
  return b[i+1]*(u+v-1)+a[i+1]*(1-v)+b[i]*(1-u)
 }
 // One stable distribution for the visible rocks, boots and undercarriage.
+// Cache the upward-facing planes of each rendered boulder for vertical probes.
+export const rockGeometry=()=>new DodecahedronGeometry(1,0)
+function rockPlanes(rock,position){
+ const {x,y,z,rotation,stretch}=rock
+ const faces=[]
+ const point=i=>new Vector3().fromBufferAttribute(position,i).multiply(stretch).applyEuler(rotation)
+ for(let i=0;i<position.count;i+=3){
+  const a=point(i),b=point(i+1).sub(a),c=point(i+2).sub(a)
+  const det=b.x*c.z-b.z*c.x
+  if(det>=-1e-10)continue
+  faces.push({x:x+a.x,z:z+a.z,y:y+a.y,b,c,det})
+ }
+ return faces
+}
 const fields=new Map()
 export function rockField(id){
  if(fields.has(id))return fields.get(id)
  let seed=id*3943
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
- const rocks=[],cells=new Map()
+ const rocks=[],cells=new Map(),geometry=rockGeometry()
  for(let i=0;i<1000&&id!==2;i++){
   const r=14+random()**2*102,a=random()*Math.PI*2,x=r*Math.sin(a),z=r*Math.cos(a)
-  const w=.05+random()**3*r*.055,rock={x,z,a,w:r<50?w*.29:w}
+  const w=(.05+random()**3*r*.055)*(r<50?.29:1)
+  const rock={x,z,a,w,y:terrain(x,z,id)-w*.51,rotation:new Euler(.34,a,.21),stretch:new Vector3(w,w*(id===3?1.66:.73),w*1.14)}
+  rock.faces=rockPlanes(rock,geometry.attributes.position)
   rocks.push(rock)
-  const radius=rock.w*1.14
+  const radius=Math.max(rock.stretch.y,rock.stretch.z)
   for(let u=Math.floor((x-radius)/8);u<=Math.floor((x+radius)/8);u++){
    for(let v=Math.floor((z-radius)/8);v<=Math.floor((z+radius)/8);v++){
     const key=u*64+v
@@ -45,20 +62,38 @@ export function rockField(id){
    }
   }
  }
+ geometry.dispose()
  fields.set(id,rocks)
  rocks.cells=cells
  return rocks
 }
 export function groundLevel(x,z,id){
  let level=terrain(x,z,id)
- if(id===2||Math.abs(x)>125||Math.abs(z)>125)return level
+ if(id===2||Math.abs(x)>128||Math.abs(z)>128)return level
  const rocks=rockField(id).cells.get(Math.floor(x/8)*64+Math.floor(z/8))
  if(rocks)for(const rock of rocks){
-  const {w,a}=rock,dx=x-rock.x,dz=z-rock.z,c=Math.cos(a),s=Math.sin(a)
-  const inside=1-((dx*c-dz*s)/w)**2-((dx*s+dz*c)/(w*1.14))**2
-  if(inside>0)level=Math.max(level,terrain(rock.x,rock.z,id)+w*((id===3?1.66:.73)*Math.sqrt(inside)-.51))
+  if(Math.abs(x-rock.x)>rock.w*1.66||Math.abs(z-rock.z)>rock.w*1.66)continue
+  for(const face of rock.faces){
+   const {b,c,det}=face,dx=x-face.x,dz=z-face.z
+   const u=(dx*c.z-dz*c.x)/det,v=(dz*b.x-dx*b.z)/det
+   if(u>=0&&v>=0&&u+v<=1)level=Math.max(level,face.y+u*b.y+v*c.y)
+  }
  }
  return level
+}
+// Skids translate out of the bay before they can lift the hull.
+export const skidX=2.84,skidZ=4.6
+export const skidStroke=t=>.95*t*t*(3-2*t)
+export const gearDrop=t=>Math.max(0,skidStroke(t)-.63)
+// Underside profile, in meters relative to the Ranger origin.
+const belly=[[0,0,1.24],[0,5.56,1.062],[0,8,1.01],[0,-6.54,.234],[0,-9.55,-.1]]
+const pads=[]
+for(const side of [-1,1]){
+ belly.push([side*1.8,7.8,1],[side*1.8,3,1.05],[side*3.956,.31,1.186],
+  [side*5.6,.54,.842],[side*3.09,-3.23,.171],[side*2.755,-6.54,.234],[side*2.297,-10.196,-.184])
+ for(const end of [-1,1]){
+  for(const offset of [-.97,0,.97])pads.push([side*skidX,end*skidZ+offset])
+ }
 }
 // Match the skid stations and the ship's pitch, bank and heading.
 export function contactFloor(s){
@@ -74,12 +109,14 @@ export function contactFloor(s){
   if(Math.abs(px-13)<1.44&&Math.abs(pz+23.55)<.45)return Math.max(ground,.62)
   return ground
  }
- let level=surface(x,z)
- for(const a of [-2.84,2.84])for(const b of [-4.6,4.6]){
-  const u=a*cb+height*sb,v=a*sb-height*cb,f=v*sp+b*cp
+ let level=-Infinity
+ function probe(a,b,depth){
+  const u=a*cb+depth*sb,v=a*sb-depth*cb,f=v*sp+b*cp
   const floor=surface(x+u*cs+f*sn,z-u*sn+f*cs)
   level=Math.max(level,floor-(height+v*cp-b*sp))
  }
+ for(const [a,b,depth] of belly)probe(a,b,depth)
+ if(s.gearHeight>0)for(const [a,b] of pads)probe(a,b,height)
  return level
 }
 function relief(x,z,id){

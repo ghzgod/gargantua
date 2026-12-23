@@ -57,7 +57,7 @@ export const spokeEnd=floorR-eyeHeight,hubFloor=1.91,hubEye=hubFloor-eyeHeight
 export const landing=spokeZ+.92,opening=.61
 // The aisle runs along Z. Duck through the transfer sleeve, then stand
 // on the hub floor with local +X underfoot. Pitch only changes the view.
-export function walkHub(p,across,along,open){
+export function walkHub(p,across,along,open,floating=false){
  const z=p.z,previous=p.y
  p.z=T.MathUtils.clamp(p.z+along,hub.back+.42,open?receiver:hub.front+.6)
  const sleeve=T.MathUtils.smootherstep(p.z,landing,hub.front-.08)
@@ -67,7 +67,7 @@ export function walkHub(p,across,along,open){
  p.y=T.MathUtils.clamp(p.y+across,-width,width)
  // Walk around the shaft on either side, never across the opening.
  const side=opening+.19,lip=landing-spokeZ
- if(Math.abs(p.z-spokeZ)<lip&&Math.abs(p.y)<side){
+ if(!floating&&Math.abs(p.z-spokeZ)<lip&&Math.abs(p.y)<side){
   if(Math.abs(previous)>=side)p.y=Math.sign(previous)*side
   else p.z=spokeZ+(z>=spokeZ?lip:-lip)
  }

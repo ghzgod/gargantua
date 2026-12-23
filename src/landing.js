@@ -3,11 +3,11 @@ import {manual,poweredFlight} from './poweredFlight'
 import {guidance,checkIce} from './ice'
 import {gravity as localGravity} from './gravity'
 import {V,clamp} from './render'
-import {terrain,contactFloor} from './terrain'
+import {terrain,contactFloor,gearDrop} from './terrain'
 import {period} from './breaker'
 import {service,recoveryAction,floatHull,speed,weather} from './swell'
 import {Euler,MathUtils} from 'three'
-import {crewStep,boarding,localXZ} from './airlock'
+import {crewStep,boarding} from './airlock'
 export {onHull,atPort} from './airlock'
 export const sampleRange=s=>Math.hypot(s.x-13,s.z+22)
 export const risk=s=>s.id===2?'Wave':''
@@ -23,6 +23,7 @@ export function beginLanding(g,entry=null){
   local,water:0,passes:0,waveOrigin:0,heave:0,heaveRate:0,swell:0,flood:null,spool:0,hatch:0,crewInside:true,inPassage:true,
   yaw:0,yawRate:0,rollRate:0,pitchRate:0,pitch:0,orbitYaw:g.orbitYaw??0,orbitPitch:g.orbitPitch??.22,
   attitude:local.attitude.clone(),move:0,pace:0,impact:0,sink:entry?.sink??54,vx:entry?.lateral??0,vz:entry?.longitudinal??0,shipZ:0,bank:0,bot:V(4,0,10),stride:0,robotSpeed:0,roll:0,heading:Math.PI,wind:0,touch:-100,warning:0,shipX:0}
+ g.surface.gearHeight=gearDrop(g.gearTravel)
  weather(g,g.surface)
  g.omega.set(0,0,0)
 }
@@ -41,7 +42,7 @@ export function surfaceAct(g,k){
   g.engine=saved.engine;g.spool=saved.spool;g.thrust=g.liftPower=0
   beginLanding(g)
   Object.assign(g.surface,{local:saved.frame,phase:'landed',guided:false,h:0,sink:0,
-   heave:saved.heave,shipX:saved.x,shipZ:saved.z,yaw:saved.yaw,gearHeight:.32*g.gearTravel,
+   heave:saved.heave,shipX:saved.x,shipZ:saved.z,yaw:saved.yaw,gearHeight:gearDrop(g.gearTravel),
    sample:saved.sample,t:saved.elapsed})
   g.surface.attitude.setFromEuler(new Euler(0,saved.yaw,0,'YXZ'))
   g.scans=saved.scans.slice();g.altitude=saved.heave
@@ -86,7 +87,18 @@ export function surfaceAct(g,k){
 }
 export function surfaceStep(g,dt,c){
  const s=g.surface
- s.t+=dt;s.run+=dt;s.gearHeight=.32*g.gearTravel;weather(g,s)
+ s.t+=dt;s.run+=dt
+ const drop=gearDrop(g.gearTravel)
+ if(s.id!==2&&drop!==s.gearHeight){
+  // Clearance changes in flight, not the ship's altitude.
+  if(s.phase!=='landed'){
+   s.h+=s.gearHeight-drop
+   if(s.hold!=null)s.hold+=s.gearHeight-drop
+  }
+  s.gearHeight=drop
+  if(s.phase==='landed')s.heave=contactFloor(s)
+ }
+ weather(g,s)
  if(s.phase==='landed'){
   crewStep(g,s,dt,c)
   if(s.recovering){
@@ -251,7 +263,7 @@ export function surfaceStep(g,dt,c){
  }else g.thrust=0
  checkIce(s,g)
  s.wind=s.flood==='riding'?1:s.id!==2?.12:clamp(1-s.left/78,0,1)*clamp((s.left+34)/22,0,1)
- const {basis,normal,radius,scale,attitude}=s.local
+ const {basis,radius,scale,attitude}=s.local
  // The pose and planet-relative location remain continuous at the change of scale.
  s.attitude.setFromEuler(new Euler(s.pitch,s.yaw,s.bank,'YXZ'))
  if(s.abortAttitude)s.attitude.slerp(s.abortAttitude,Math.exp(-s.run*1.6))

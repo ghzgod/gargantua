@@ -53,7 +53,9 @@ export function targets(){
 }
 // The fictional Miller ratio is prescribed, independent of the enlarged
 // map radius. Blend into it on entry and reverse that path on departure.
-export const cockpitPitch=.052
+export const stationPitch=.052
+// The Ranger sightline passes between the raised sill and the header.
+export const cockpitPitch=-.036
 export const diveBurn=3,lostHold=3.9
 // Final plunge: radial infall on the geodesic from the horizon, shown on a slowed clock. The remaining
 // proper time to the singularity shrinks by e every plungeClock wall seconds. A hull element feels the real
@@ -385,7 +387,12 @@ export class Flight{
  get enduranceChase(){return this.linked&&this.view===2&&!this.aboardWalk&&!this.assisting&&!this.fall}
  // Velocity in the local orbital frame. The Solar System and the gate
  // already use the close-range scale instead of gravitational radii.
- get maneuverSpeed(){return this.docked?0:this.vel.length()*(this.sol||this.gateZone?U:metresPerM)}
+ get maneuverSpeed(){
+  if(this.docked)return 0
+  if(this.entry)return this.entry.velocity.length()
+  const near=!this.carrier&&!this.liftAxis&&this.sol===this.stationSol&&this.range<4000
+  return this.vel.length()*(near||this.sol||this.gateZone?U:metresPerM)
+ }
  get atSpeedLimit(){
   if(this.surface||this.entry||this.docked||this.fall||this.seal)return false
   if(!this.carrier&&!this.liftAxis&&this.sol===this.stationSol&&this.range<4000)return this.vel.length()>=speedLimit-1e-10
@@ -415,6 +422,12 @@ export class Flight{
  vented(i){const s=this.sections['E'+i];return !!s?.area&&s.pressure<60}
  walkRanger(v,dt,boost=false){
   const p=this.walkPos
+  if(this.linked&&this.weightless){
+   // Handrails are within reach throughout the narrow Ranger aisle.
+   if(v.lengthSq())this.crewVelocity.lerp(v.clampLength(0,1),1-Math.exp(-dt*5))
+   v=this.crewVelocity
+   boost=false
+  }
   const stride=dt*(boost?4.2:1.56)/Math.max(1,v.length())
   const forward=p.z+v.z*stride,open=this.openPort>.99
   // Guide off-center walkers through the narrowing aisle in either direction.
@@ -476,10 +489,49 @@ export class Flight{
  get ladderDirection(){
   if(!this.linked||!this.walk||this.inRanger||this.seatMove||this.dead||this.fall)return 0
   const p=this.walkPos
+  if(this.spokeDrift)return this.spokeDrift
   if(this.zone==='ring')return this.deck===0&&Math.hypot(p.y,p.z-spokeZ)<1.65?-1:0
-  if(this.ladderStopped)return this.ladderStopped
+  if(this.ladderStopped)return this.weightless&&Math.abs(this.pitch)>.65?(this.pitch>0?-1:1):this.ladderStopped
   if(p.x>hub.radius)return this.pitch>0?-1:1
   return Math.hypot(p.y,p.z-spokeZ)<1.65&&p.z<=hub.front?1:0
+ }
+ get canFloatSpoke(){
+  return this.weightless&&!this.ladderMove&&!this.spokeDrift&&!!this.ladderDirection&&
+   (this.crewRise<.08||this.crewRise>=(this.zone==='ring'?.49:.72)||!!this.ladderStopped)
+ }
+ // Push from a hatch rim and coast through the spoke. Keep the camera free.
+ // Grabbing a rung with L switches to the ordinary climb at this height.
+ floatSpoke(){
+  const direction=this.ladderDirection
+  if(!this.canFloatSpoke||!this.ladderClear(direction>0))return
+  this.resetCrewMotion()
+  this.ladderStopped=0
+  this.spokeDrift=direction
+  this.crewVelocity.y=-direction*1.65
+  this.zone='float'
+ }
+ driftSpoke(dt,grab){
+  const p=this.walkPos,down=this.spokeDrift>0
+  if(!this.weightless||grab||!this.ladderClear(down)){
+   this.ladderStopped=this.spokeDrift
+   this.spokeDrift=0
+   this.crewVelocity.set(0,0,0)
+   this.footfall='grip'
+   return
+  }
+  // Pull the body over the opening before releasing the handhold.
+  const distance=Math.hypot(p.y,p.z-spokeZ)
+  if(distance>.001){
+   const f=Math.min(1,dt*1.28/distance)
+   p.y*=1-f;p.z+=(spokeZ-p.z)*f
+   return
+  }
+  p.x-=this.crewVelocity.y*dt
+  if(down?p.x<spokeEnd:p.x>hubEye)return
+  p.set(down?spokeEnd:hubEye,0,spokeZ)
+  this.zone=down?'ring':'float'
+  this.resetCrewMotion()
+  this.footfall='grip'
  }
  ladderClear(down){
   if(!this.vented(13)&&!this.vented(down?0:12))return true
@@ -538,6 +590,7 @@ export class Flight{
   }
  }
  resetCrewMotion(){
+  this.spokeDrift=0
   this.crewVelocity=V()
   this.crewRise=0;this.jumpHeld=false
   this.stride=0;this.headBob=0;this.footfall=null
@@ -550,9 +603,16 @@ export class Flight{
   const accel=this.weightless?0:gravity(this.zone==='ring'?floorR:hubFloor,this.ringRate)
   if(this.weightless){
    // Push from a floor, ceiling or rail. In free drift only looking changes.
-   const reach=this.crewRise<.08||this.crewRise>=(this.zone==='ring'?.49:.72)
+   const p=this.walkPos
+   const wall=this.zone==='ring'
+    ?Math.abs(p.z)>(this.deck<0?.55:2.55)
+    :Math.abs(p.y)>.65||p.z<hub.back+.8||p.z>hub.front-.3
+   const reach=wall||this.crewRise<.08||this.crewRise>=(this.zone==='ring'?.49:.72)
    if(reach&&v.lengthSq())velocity.lerp(v.clampLength(0,1).multiplyScalar(1.28),this.crewRise>.08?1:1-Math.exp(-dt*5))
-   if(push&&reach)velocity.y=this.crewRise<.08?1.3:-1.3
+   if(push&&reach){
+    if(wall&&this.crewRise>=.08&&this.crewRise<.49)velocity.set(0,0,0)
+    else velocity.y=this.crewRise<.08?1.3:-1.3
+   }
   }else if(!this.crewRise){
    velocity.copy(v).clampLength(0,1).multiplyScalar(speed)
    if(push)velocity.y=Math.min(2.8,Math.sqrt(2*accel))
@@ -560,7 +620,7 @@ export class Flight{
   this.crewRise+=dt*(velocity.y-.5*accel*dt)
   velocity.y-=accel*dt
   const dx=velocity.x*dt,dz=velocity.z*dt,p=this.walkPos
-  const clearance=this.zone==='ring'?.5:walkHub(p,dx,dz,this.openPort>.99)
+  const clearance=this.zone==='ring'?.5:walkHub(p,dx,dz,this.openPort>.99,this.weightless)
   if(this.crewRise<=0||this.crewRise>=clearance){
    this.crewRise=clamp(this.crewRise,0,clearance)
    velocity.y=0
@@ -580,8 +640,11 @@ export class Flight{
  }
  walkStation(v,dt,{boost=false,brake=false}){
   const p=this.walkPos
-  if(this.weightless&&!this.ladderMove&&!this.ladderStopped&&v.y*this.ladderDirection<-.6)this.useLadder()
-  if(this.ladderMove||this.ladderStopped){
+  if(!this.ladderStopped&&this.canFloatSpoke&&v.y*this.ladderDirection<-.6)this.floatSpoke()
+  if(this.spokeDrift){
+   this.driftSpoke(dt,brake&&!this.jumpHeld)
+   this.jumpHeld=brake
+  }else if(this.ladderMove||this.ladderStopped){
    this.jumpHeld=!!brake
    if(this.ladderMove)this.moveLadder(dt)
   }else if(this.zone==='ring'||p.x<=hub.radius){
