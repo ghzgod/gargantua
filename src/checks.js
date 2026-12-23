@@ -52,6 +52,33 @@ function t(sec,cmd={}){
  assert(peak>.98&&lit>=459&&lit<=460)
  console.log('Stellar transient follows elapsed Earth days through rise, peak and fade.')
 }
+import {ringIce} from './worlds'
+import {solarRadius} from './solar'
+{
+ const radius=solarRadius(5)
+ function flyby(x,z,time){
+  const ice=[]
+  ringIce(V(x*radius,0,z),time,(px,py,pz,size)=>{
+   const r=Math.hypot(px,py)/radius
+   assert((r>=1.526&&r<1.95)||(r>2.03&&r<=2.214))
+   assert(size>0&&size<1.1&&Math.abs(pz)<=3)
+   ice.push({px,py,pz,size})
+  })
+  return ice
+ }
+ assert.equal(flyby(1.3,0,0).length,0)
+ assert.equal(flyby(1.66,100,0).length,0)
+ for(const x of [1.71,2.1]){
+  const first=flyby(x,0,0),later=flyby(x,0,1)
+  assert(first.length>300&&first.length<=625)
+  const a=first.find(p=>p.size>.3),b=later.find(p=>p.pz===a.pz)
+  assert(b&&b.py>a.py&&Math.abs(Math.hypot(a.px,a.py)-Math.hypot(b.px,b.py))<1e-8)
+  const r=Math.hypot(a.px,a.py)/radius
+  assert(Math.abs(Math.atan2(b.py,b.px)-Math.atan2(a.py,a.px)-Math.sqrt(3.79312e7/(60268*r)**3))<1e-10)
+ }
+ console.log('Close ring ice, Cassini Division, prograde motion and distance culling passed.')
+}
+
 assert.equal(isco(0),6);assert.equal(horizon(0),2)
 assert(Math.abs(isco(.998)-1.237)<.003)
 assert(timeRate(6,.94)>timeRate(35,.94))
@@ -150,7 +177,23 @@ g.viewAs(2);g.viewAs(1);assert(!g.walk&&g.carrier&&g.view===1)
 g.teleport(12);g.viewAs(2);g.viewAs(1);assert(g.walk&&g.deck===12)
 g.ranger();t(.1);assert(!g.carrier&&g.docked)
 console.log('Seat retention during travel, cabin camera switching and station return passed.')
-import {beginLanding,surfaceAct,sampleRange,atPort} from './landing'
+import {beginLanding,surfaceAct,sampleRange,atPort,atSurveyUnit} from './landing'
+import {surveyUnit,contactFloor,groundLevel,gearDrop,rockField,rockGeometry,terrain} from './terrain'
+{
+ for(const [id,call] of [[2,'water'],[3,'ice'],[4,'arrive']]){
+  const heard=[],h=new Flight(k=>{if(reportable(h,k))heard.push(k)})
+  h.go(id);h.sleepToArrival()
+  assert.equal(heard.at(-1),call)
+  assert(h.offerEntry&&h.arrival===id&&h.linked)
+  h.startDescent(false);assert(!h.offerEntry)
+  h.reset();h.go(id,'solo');h.sleepToArrival()
+  assert(h.offerEntry&&h.inRanger&&!h.linked&&heard.at(-1)===call)
+  h.startDescent();assert(!h.offerEntry&&h.guided)
+  h.practice(id)
+  assert(!reportable(h,call),'A new phase cancels the arrival call')
+ }
+ console.log('Planet-specific arrival callouts and landing offers after sleep passed.')
+}
 for(let id of [2,3,4]){
  g.reset();g.go(id);g.sleep(g.auto.duration+.1)
  let a=g.auto,length=a.meters,duration=a.duration
@@ -170,6 +213,15 @@ for(let id of [2,3,4]){
   }
  }
  moveTo(13,-22);assert(sampleRange(s)<3);surfaceAct(g,'collect');assert(s.sample&&g.scans.includes(id))
+ if(id===3){
+  surfaceAct(g,'restartUnit');assert(!g.surveyLog,'Unit must be within reach')
+  moveTo(16.5,-21.5);moveTo(surveyUnit.x,surveyUnit.z)
+  assert(atSurveyUnit(s)&&Math.hypot(s.x-surveyUnit.x,s.z-surveyUnit.z)>=1.03)
+  surfaceAct(g,'isolateUnit');assert.equal(g.surveyLog,'recovered')
+  surfaceAct(g,'restartUnit');assert.equal(g.surveyLog,'recovered')
+  assert.equal(g.scans.filter(n=>n===3).length,1)
+  moveTo(16.5,-20.5)
+ }
  moveTo(8,14);moveTo(0,14);t(.4);assert(atPort(s))
  surfaceAct(g,'board');assert(s.out&&!s.seatMotion)
  g.yaw=Math.atan2(s.x,s.z-8);t(9,{drive:1});t(.4)
@@ -198,6 +250,17 @@ surfaceAct(g,'ignite');assert(!ship.spark&&g.engine==='off')
 t(3);surfaceAct(g,'ignite');t(4);assert.equal(ship.flood,'ready')
 surfaceAct(g,'launch');t(25);assert(g.entry.departing)
 console.log('Wave ride, flooded engine interlock, drain, purge, restart and climb passed')
+for(const walking of [false,true]){
+ g.practice(2);t(35)
+ const s=g.surface
+ g.walk=g.aboardWalk=walking
+ Object.assign(s,{flood:'drain',water:1,charge:1,vent:0})
+ g.engine='off';g.spool=0
+ if(walking){surfaceAct(g,'drain');assert.equal(s.flood,'drain','Unseated crew do not operate valves manually')}
+ surfaceAct(g,'recover');t(35)
+ assert(!s.recovering&&s.flood==='ready'&&s.pulses===3&&s.water===0&&g.engine==='ready')
+}
+console.log('Automatic oxygen pulses and restart with the pilot seated or in the cabin passed.')
 console.log('Real-time transfers, all three descents, EVA, recovery, liftoff, storms and late launch passed.')
 import {standOff,speedLimit} from './rendezvous'
 g.reset();g.go(1);const dockTime=g.auto.duration
@@ -689,8 +752,12 @@ surfaceAct(g,'launch');t(42);assert(!g.surface&&g.entry?.departing)
 g.practice(3,true);t(175,{drive:1})
 assert(g.dead&&g.surface.impact)
 console.log('Approach burn, coast, reverse, manual deployment, guided ice descent, no timer, ascent and ice collision passed.')
-import {airDensity,ceiling} from './approach'
+import {airDensity,ceiling,cloudProfile} from './approach'
 for(const [id,top] of [[2,2400],[3,2700],[4,2940]]){
+ const layers=[-1,0,1].map(delta=>cloudProfile(id,ceiling+delta))
+ for(const layer of layers)assert(layer.cover===1&&layer.immersed===1)
+ assert.equal(cloudProfile(id,50).cover,0)
+ assert.equal(cloudProfile(id,14000).haze,0)
  assert.equal(airDensity(id,top+1),0)
  assert.equal(airDensity(id,top),0)
  let previous=0
@@ -768,7 +835,41 @@ patch.update(sample,.1);const initialWave=waveEnergy();assert(initialWave>0)
 for(let i=0;i<140;i++)patch.update(sample,.1)
 assert(waveEnergy()<initialWave*.12)
 console.log('Shallow-water touchdown impulse propagated and dissipated.')
-import {lockHeight,manual} from './poweredFlight'
+import {lockHeight,manual,poweredFlight} from './poweredFlight'
+{
+ function ridge(speed,clearance){
+  const h=new Flight();h.practice(4)
+  h.gear=true;h.gearTravel=1
+  const s=h.surface
+  Object.assign(s,{shipX:0,shipZ:-200,gearHeight:gearDrop(1),yaw:0,pitch:0,bank:0,sink:0,vx:0,vz:-speed})
+  const floor=contactFloor(s)
+  assert(floor>groundLevel(0,-200,4)+5,'The forward skid or nose reaches the ridge first')
+  s.h=floor+clearance
+  poweredFlight(h,s,1/60,{})
+  return h
+ }
+ const clear=ridge(101,3)
+ assert(clear.surface.clearance>1&&clear.integrity===100&&!clear.surface.impact&&clear.surface.phase!=='landed')
+ const soft=ridge(2,.01),scrape=ridge(6,.01),hard=ridge(15,.01)
+ assert(soft.surface.phase==='landed'&&soft.integrity===100)
+ assert(scrape.integrity>0&&scrape.integrity<100&&!scrape.surface.impact)
+ assert(hard.surface.impact&&hard.surface.crash==='Terrain collision')
+ console.log('Edmunds ridge flyover, gentle contact, scrape and destructive collision passed.')
+}
+{
+ g.practice(3);t(35)
+ const s=g.surface
+ assert(g.lastLanding&&s.phase==='landed')
+ Object.assign(s,{out:true,inPassage:false,x:surveyUnit.x,z:surveyUnit.z+1.6})
+ surfaceAct(g,'restartUnit')
+ assert(g.surveyLog==='lost'&&s.unitBurst===s.t&&!g.scans.includes(3))
+ surfaceAct(g,'isolateUnit');assert.equal(g.surveyLog,'lost')
+ s.x=13;s.z=-20.8
+ surfaceAct(g,'collect');assert(s.sample&&g.scans.includes(3),'Recorder remains accessible after a power cell rupture')
+ g.dead=true;surfaceAct(g,'retryLanded')
+ assert(!g.dead&&!g.surface.sample&&!g.surveyLog&&!g.scans.includes(3),'Restart restores the original touchdown')
+ console.log('Survey robot restart, independent recorder and touchdown restore passed.')
+}
 import {crewLocation,sensors,reportable} from './sensors'
 import {forecastHazard,weather,water} from './swell'
 for(const id of [2,3,4]){
@@ -836,7 +937,48 @@ assert(lab.scores.every(r=>r.rmse<.065)&&lab.scores[2].rmse<.012)
 console.log('Flume comparison passed. Crest-aligned t=20 RMS error (% of peak)',(100*lab.scores[1].profile).toFixed(2))
 
 import {readFileSync} from 'node:fs'
-import {Box3,Ray,Raycaster} from 'three'
+import {Box3,Ray,Raycaster,Mesh} from 'three'
+{
+ const geometry=rockGeometry(),mesh=new Mesh(geometry)
+ for(const id of [3,4]){
+  const rocks=rockField(id),ray=new Raycaster(V(),V(0,-1,0))
+  let count=0,delta=0
+  for(const {x,z,w} of rocks.filter(v=>v.w>1.3).slice(0,32)){
+   const px=x+.12*w,pz=z-.14*w
+   ray.ray.origin.set(px,2000,pz)
+   let h=terrain(px,pz,id)
+   for(const rock of rocks){
+    if(Math.hypot(rock.x-px,rock.z-pz)>1.67*rock.w)continue
+    mesh.position.set(rock.x,rock.y,rock.z)
+    mesh.scale.copy(rock.stretch);mesh.rotation.copy(rock.rotation)
+    mesh.updateMatrixWorld()
+    const hit=ray.intersectObject(mesh)[0]
+    if(hit)h=Math.max(h,hit.point.y)
+   }
+   if(h>terrain(px,pz,id))count++
+   delta=Math.max(delta,Math.abs(h-groundLevel(px,pz,id)))
+  }
+  assert(count>=30&&delta<1e-8,'Collision surface must match the visible triangles')
+ }
+ geometry.dispose();mesh.material.dispose()
+ console.log('64 boulder probes on Mann and Edmunds match the rock mesh.')
+}
+{
+ g.practice(4);t(35)
+ const s=g.surface,initial=s.local.normal.clone()
+ const light=V(-.84,.53,.2).normalize(),radius=s.local.radius*s.local.scale
+ for(const arcs of [0,.5,1,1.5,2]){
+  s.shipZ=-arcs*Math.PI*radius
+  t(1/60)
+  const radial=g.pos.clone().sub(g.body[s.id]).normalize()
+  const day=V(0,1,0).applyQuaternion(s.basis)
+  const sun=light.clone().applyQuaternion(s.basis.clone().invert())
+  assert(day.distanceTo(radial)<1e-10)
+  assert(Math.abs(sun.y-light.dot(radial))<1e-9)
+  assert(Math.abs(initial.dot(radial)-Math.cos(arcs*Math.PI))<1e-9)
+ }
+ console.log('Planetary daylight, terminator crossing and full great-circle position passed.')
+}
 import {aftHatch,floorInterface,group,makeLander,makeStation,shapeProw} from './model'
 import {deckY,shellScale,floorPort,rangerEye,seatX,seatZ,transom} from './airframe'
 import {contactRange,receiver,rangerFace} from './rendezvous'
@@ -1182,7 +1324,11 @@ import {burnCost} from './transfers'
  surfaceAct(aboard,'exit')
  for(let i=0;i<12*60;i++)aboard.step(1/60,{drive:1})
  record(true)
+ const legacySurface=JSON.parse(stored.get(key))
+ delete legacySurface.flight.surface.basis
+ stored.set(key,JSON.stringify(legacySurface))
  const field=new Flight();logbook(field)
+ assert(field.surface?.basis?.angleTo(aboard.surface.basis)<1e-6,'Restore local lighting before the first frame of an older flight')
  assert(field.surface?.out&&field.surface.phase==='landed')
  assert.deepEqual(field.surface.path,aboard.surface.path)
  assert(field.surface.bot.equals(aboard.surface.bot))
@@ -1529,6 +1675,22 @@ import {pick,fits,toneOf,talkOrder} from './lines'
 import {chatter,dilation} from './chatter'
 import {audio} from './sound'
 import {crewSounds} from './footsteps'
+{
+ const bank=readFileSync('assets/footsteps.bin')
+ const frames=8640
+ assert.equal(bank.length,24*frames*2)
+ const samples=new Int16Array(bank.buffer,bank.byteOffset,bank.length/2)
+ const takes=[]
+ for(let i=0;i<24;i++){
+  const clip=samples.subarray(i*frames,(i+1)*frames)
+  const peak=Math.max(...clip.map(Math.abs))
+  assert(peak>4000&&peak<32000&&clip[0]===0&&clip.at(-1)===0)
+  assert(clip.subarray(0,480).some(v=>Math.abs(v)>500),'Footstep attack must be within 20 ms of contact')
+  assert(!takes.some(a=>a.every((v,n)=>v===clip[n])),'Use distinct recordings for the two feet')
+  takes.push(clip)
+ }
+ console.log('Recorded footsteps for six surfaces, unique takes and onset within 20 ms passed.')
+}
 {
  const clips=[],sides=[]
  const context={

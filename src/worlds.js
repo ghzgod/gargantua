@@ -218,6 +218,32 @@ void main(){
  gl_FragColor=vec4(c,alpha);
  #include <colorspace_fragment>
 }`
+// At flyby scale resolve nearby ice in the equatorial plane. The map
+// compresses the planet, so individual chunks are sized against the Ranger.
+// Each annulus keeps its own phase as the camera passes through it.
+const iceRange=88,laneWidth=8
+export function ringIce(eye,seconds,emit){
+ if(Math.abs(eye.z)>=iceRange)return
+ const distance=Math.hypot(eye.x,eye.y),angle=Math.atan2(eye.y,eye.x)
+ const center=Math.round(distance/laneWidth),radius=solarRadius(5)
+ const random=n=>{const x=Math.sin(n*17.27)*43758.5453;return x-Math.floor(x)}
+ for(let i=center-12;i<=center+12;i++){
+  const r=(i+.8*random(i)-.4)*laneWidth,ratio=r/radius
+  if(ratio<1.526||ratio>2.214||ratio>=1.95&&ratio<=2.03)continue
+  const count=Math.round(2*Math.PI*r/laneWidth),step=2*Math.PI/count
+  const phase=2*Math.PI*random(i+2000)+seconds*Math.sqrt(3.79312e7/(60268*ratio)**3)
+  const first=Math.round((angle-phase)/step)
+  for(let j=first-12;j<=first+12;j++){
+   const k=i*8192+((j%count)+count)%count
+   const a=phase+step*(j+.8*random(k)-.4)
+   const x=r*Math.cos(a),y=r*Math.sin(a),z=6*random(k+483)-3
+   const d=Math.hypot(eye.x-x,eye.y-y,eye.z-z)
+   if(d>=iceRange)continue
+   const size=(.07+1.02*random(k+159)**4)*(1-T.MathUtils.smoothstep(d,.62*iceRange,iceRange))
+   emit(x,y,z,size,a,random(k+63))
+  }
+ }
+}
 export function worlds(scene){
  let points=new Uint8Array(256*256*2)
  for(let i=0;i<65536;i++)points[2*i]=Math.random()*256
@@ -268,29 +294,27 @@ export function worlds(scene){
    }`
  }))
  objs[6].add(rings);rings.rotation.x=Math.PI/2
- // Resolve the brightest clumps of ring ice only on close passes.
- // Circular angular motion uses Saturn's mass parameter and real radii.
- const ice=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshStandardMaterial({color:0xbdb7a5,roughness:.92}),512)
- const shard=new T.Object3D()
- const particles=Array.from({length:ice.count},(_,i)=>{
-  const r=(i%3?1.54:2.05)+((i*73)%509)/509*(i%3?.38:.16)
-  return {r,rate:Math.sqrt(3.79312e7/(60268*r)**3),phase:i*2.39996323}
- })
- ice.visible=false;ice.frustumCulled=false;rings.add(ice)
- function resolveIce(t,near){
-  ice.visible=near
-  if(!near)return
-  for(let i=0;i<particles.length;i++){
-   const {r,phase,rate}=particles[i],angle=phase+rate*t
-   shard.position.set(r*Math.cos(angle),r*Math.sin(angle),.00003*Math.sin(phase*11))
-   shard.rotation.set(phase+.007*t,angle,phase)
-   shard.scale.set(.000024,.000017,.000012).multiplyScalar(.5+i%5*.25)
-   shard.updateMatrix();ice.setMatrixAt(i,shard.matrix)
-  }
-  ice.instanceMatrix.needsUpdate=true
+ // Orient ice by the pole, independently of the planet's daily rotation.
+ const ice=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshStandardMaterial({color:0xc2c4c6,roughness:.92}),625)
+ const shard=new T.Object3D(),north=V(0,0,1)
+ ice.visible=false;ice.frustumCulled=false;scene.add(ice)
+ function resolveIce(t,eye,saturn){
+  ice.position.copy(saturn.position)
+  ice.quaternion.setFromUnitVectors(north,V(0,1,0).applyQuaternion(saturn.quaternion))
+  const local=eye.clone().sub(ice.position).applyQuaternion(ice.quaternion.clone().invert())
+  ice.count=0
+  ringIce(local,t,(x,y,z,size,a,seed)=>{
+   shard.position.set(x,y,z)
+   shard.rotation.set(seed*6+t*(.004+.014*seed),a,seed*17)
+   shard.scale.set(size,.77*size,.52*size)
+   shard.updateMatrix();ice.setMatrixAt(ice.count++,shard.matrix)
+  })
+  ice.visible=ice.count>0
+  if(ice.visible)ice.instanceMatrix.needsUpdate=true
  }
  let used=-1
  return (g,cam)=>{
+  ice.visible=false
   time.value=g.t
   const ms=Date.now(),viewing=g.sol&&g.scope>=0
   const offset=g.pos.clone().sub(g.body[5]),distance=offset.length()/radii[5]
@@ -328,7 +352,18 @@ export function worlds(scene){
      o.material.uniforms.galaxy.value=galaxy
     }else if(galaxy){galaxy.dispose();galaxy=null;o.material.uniforms.galaxy.value=stars}
    }
-   if(i!==6){o.position.copy(g.body[i]).multiplyScalar(U);o.rotation.y=g.t*.008}
+   if(i!==6){
+    o.position.copy(g.body[i]).multiplyScalar(U);o.rotation.y=g.t*.008
+    if(i<=4){
+     // Miller's orbital sphere can be only 43 scene units below the
+     // Ranger. Keep the whole globe behind the cloud shell at all FOVs
+     // without changing its apparent radius or the landing bearing.
+     const distance=o.position.distanceTo(cam.position)-radii[i]*U
+     const factor=g.entry?.id===i?Math.max(1,64/Math.max(1,distance)):1
+     o.scale.setScalar(radii[i]*U*factor)
+     if(factor>1)o.position.sub(cam.position).multiplyScalar(factor).add(cam.position)
+    }
+   }
    else if(g.sol){
     rings.visible=idx===5;o.material.uniforms.scope.value=idx
     sunDirection.value.copy(heliocentric(idx,ms)).negate().normalize()
@@ -360,7 +395,7 @@ export function worlds(scene){
      o.position.copy(cam.position).addScaledVector(vector,compression)
      o.scale.setScalar(solarRadius(idx)*compression)
     }
-    resolveIce(g.t,idx===5&&!viewing&&o.position.distanceTo(cam.position)<3*o.scale.x)
+    if(idx===5&&!viewing&&o.position.distanceTo(cam.position)<3*o.scale.x)resolveIce(g.t,cam.position,o)
     if(idx===5||idx===4)o.scale.y*=idx===5?54364/60268:.935
    }
   }

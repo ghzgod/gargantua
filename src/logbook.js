@@ -1,6 +1,7 @@
 import {Quaternion,Vector2,Vector4,Euler,CatmullRomCurve3} from 'three'
 import {V} from './render'
 import {U} from './flight'
+import {surfaceBasis} from './landing'
 import {commandEye} from './layout'
 import {contactRange,rangerFace,receiver} from './rendezvous'
 // An active course is persisted. Rebuild the arc from the departure
@@ -121,6 +122,7 @@ export function logbook(g,prefs={}){
    g.freeSpeed=0;g.fastCamera=false
    if(g.docked||g.seal){g.thrust=g.liftPower=0;g.translation.set(0,0,0)}
    if(g.surface?.entry)g.surface.local=g.surface.entry
+   if(g.surface)surfaceBasis(g.surface)
    if(v.prefs?.panel==='damage'&&!g.damage.length)v.prefs.panel=''
    // Saves from the earlier contact-only build had no section map.
    if(g.damage.some(e=>!e.hits))g.damage=g.damage.filter(e=>e.hits)

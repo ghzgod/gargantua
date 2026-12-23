@@ -119,7 +119,7 @@ export function floatHull(g,s,dt){
 // The keyboard, touch controls and the valve all use the same interlocks.
 export function recoveryAction(g){
  const s=g.surface
- if(!s||s.phase!=='landed'||s.impact||s.out||s.hatch||g.dead||g.aboardWalk)return null
+ if(!s||s.phase!=='landed'||s.impact||s.out||s.hatch||g.dead||(g.aboardWalk&&!s.recovering))return null
  if(s.flood==='drain')return 'drain'
  if(s.flood==='purge'&&s.vent<=.05&&s.charge>.24&&s.water>0&&g.fuel>=.75)return 'purge'
  if(s.flood==='ignite'&&!s.water&&s.vent<=0&&s.charge>=.78&&g.fuel>0)return 'ignite'

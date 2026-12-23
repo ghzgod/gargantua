@@ -1,7 +1,7 @@
 import {V,clamp} from './render'
 import {atPost,crewRoute,order} from './companion'
 import {gravity} from './gravity'
-import {terrain,groundLevel} from './terrain'
+import {terrain,groundLevel,unitRange} from './terrain'
 import {MathUtils} from 'three'
 import {deckY,transom,rangerEye} from './airframe'
 import {commandEye} from './layout'
@@ -99,6 +99,7 @@ function allowed(s,x,z){
  if(!s.sample&&Math.hypot(x-13,z+22)<.83)return false
  if(Math.abs(x-13)<1.76&&Math.abs(z+23.55)<.71)return false
  if(s.id===3&&Math.abs(x-13)<2.57&&Math.abs(z+26)<1.64)return false
+ if(s.id===3&&unitRange(x,z)<1.03)return false
  const [u,v]=localXZ(s,x,z),d=Math.abs(u)
  if(d>5.83||v< -10.6||v>8.66)return true
  if(v<.95)return false
@@ -151,7 +152,7 @@ export function crewStep(g,s,dt,c){
   else s.strideVel.z=0
   if(airborne){
    // Follow the ballistic arc in world space, even over changing terrain.
-   const height=(x,z)=>deckHeight(s,x,z,terrain(x,z,s.id)+floor(s))
+   const height=(x,z)=>deckHeight(s,x,z,groundLevel(x,z,s.id)+floor(s))
    const fall=s.jumpHeight+height(a,b)-height(s.x,s.z),gLocal=gravity[s.id]
    const speed=s.jumpSpeed
    s.jumpHeight=fall+speed*dt-.5*gLocal*dt*dt

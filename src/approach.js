@@ -10,6 +10,15 @@ import {Quaternion,Matrix4} from 'three'
 const span=[0,0,12000,13500,14700]
 
 export const ceiling=1800
+// Optical haze is visible above the altitude where we start applying drag.
+// Both scene scales use the same radial coordinate in scaled meters.
+export function cloudProfile(id,h){
+ const smooth=(a,b)=>{const t=clamp((h-a)/(b-a),0,1);return t*t*(3-2*t)}
+ const reveal=smooth(id===3?900:370,ceiling-90)
+ return {radius:span[id],haze:1-smooth(ceiling,span[id]*.76),
+  cover:reveal*(1-smooth(ceiling+90,ceiling+2600)),
+  immersed:reveal*(1-smooth(ceiling+90,ceiling+730))}
+}
 // The scaled atmosphere ends below the station's 1.23-radius holding orbit.
 // Taper to vacuum above the solid deck. Heat, drag and haze share the cutoff.
 export function airDensity(id,h){

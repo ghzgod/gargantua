@@ -100,7 +100,7 @@ export function abandon(g,U,n=null){
  const drift=g.vel.clone().multiplyScalar(U).add(g.stationVelocity).addScaledVector(outward,n?2.2:.6)
  if(n){pos.addScaledVector(n,2);drift.addScaledVector(n,1.1)}
  g.eva={pos,drift,oxygen:180,orientation:g.q.clone(),origin:g.pos.clone().multiplyScalar(U)}
- g.message(n?'Cabin destroyed · Thrown clear · Suit on emergency oxygen':'Hatch open · Clear of the Ranger · Suit on emergency oxygen',5)
+ g.message(n?'Cabin destroyed · Thrown clear of the Ranger':'Hatch open · Clear of the Ranger',5)
 }
 export function drift(g,dt,c){
  const e=g.eva

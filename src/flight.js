@@ -36,11 +36,11 @@ const stationOffset=V(466,-44,-810).divideScalar(U)
 export const portQ=look(stationOffset),port=V(0,0,1).applyQuaternion(portQ)
 export const solarNames=['Mercury','Venus','Earth','Mars','Jupiter','Saturn','Uranus','Neptune']
 export const destinations=[
- ['Gargantua','Kerr black hole','A hundred million solar masses. Survey the lensing arcs from a stable orbit, or take the guided tour.'],
+ ['Gargantua','Kerr black hole','The dark center is the black hole’s shadow. Light from the far side of the disk bends above and below it. Take a scenic orbit to see both arcs.'],
  ['Endurance','Interstellar craft','Match the rotating port to dock, refuel and deliver your surveys. Automatic docking is available.'],
- ['Miller’s Planet','Ocean world','Water from horizon to horizon. Scan the giant tidal fronts from above the cloud layer.'],
- ['Mann’s Planet','Frozen world','An atmosphere of suspended ice. Map fractures in the luminous blue cloud deck.'],
- ['Edmunds’ Planet','Rocky world','Iron-rich highlands and silicate deserts. Scan the surface for possible landing sites.'],
+ ['Miller’s Planet','Ocean world · 1.3 g','Scan the tidal fronts from orbit or retrieve the flight recorder before the next wave.'],
+ ['Mann’s Planet','Frozen world · 0.8 g','Fly between the ice shelves. Look for the damaged survey robot beside the outpost.'],
+ ['Edmunds’ Planet','Rocky world · 1 g estimated','Follow the flag to the wreckage in the highlands. Recover the flight recorder or scan from orbit.'],
  ['Wormhole','The Passage','Look for a dark lens bending the starlight. Fly Endurance through to the Solar System near Saturn.']
 ]
 export const secs=n=>[Math.floor(n/3600),Math.floor(n/60)%60,Math.floor(n)%60].map(v=>String(v).padStart(2,'0')).join(':')
@@ -160,6 +160,7 @@ export class Flight{
  reset(){
   this.resetCrewMotion()
   this.lastLanding=null
+  this.surveyLog=null
   this.spinRisk=null
   this.spinReportUntil=0
   this.ladderMove=null;this.ladderStopped=0;this.boosting=false;this.departure=null;this.freeSpeed=0;this.cameraRate=0;this.fastCamera=false
@@ -167,7 +168,7 @@ export class Flight{
   Object.assign(this,{descentStart:null,momentum:null,stationSpin:spinRate,spinPauseUntil:0,stationVelocity:V(),spinBias:0,sections:{},damage:[],integrity:100,eva:null,crossing:null,solarAxis:null,solarFrame:null,solarBody:-1,gateZone:false,scope:-1,precision:false,liftAxis:null,resumeClimb:false,gear:false,gearTravel:0,liftPower:0,inRanger:true,seatMove:null,translation:V(),tanks:{ranger:100,endurance:100},warp:1,interrupted:null,manualEntry:false,engine:"ready",spool:1,pos:start.clone(),surface:null,entry:null,orbitYaw:0,orbitPitch:.22,guided:false,frame:null,q:Q(),vel:V(),omega:V(),thrust:0,local:0,far:0,t:0,auto:null,fall:0,spag:0,lam:1,plunge:null,lostAt:null,seal:0,securedAt:-100,dead:false,docked:false,carrier:false,anchor:null,mount:portQ.clone(),dockAxis:port.clone(),aboardWalk:false,stationSol:false,arrival:0,entryOffer:0,scans:[],scan:0,won:false,called:false,sol:false,alarm:'',seen:{},r:27,roll:0,freePos:V(0,8,35),freeQ:Q(),view:2,walk:false,zone:'float',walkPos:V(...rangerEye),yaw:0,pitch:0,lean:0,thrustKey:0,notification:'',until:0})
   this.tars=atPost()
   this.crewView=1;this.chat.reset()
-  // Gargantua sits dead ahead in the cockpit windscreen, which is pitched down by the seat camera offset.
+  // Center Gargantua in the pilot's line of sight.
  this.q.copy(look(this.pos.clone().negate(),up)).multiply(euler(cockpitPitch,0,0))
  this.updateEnvironment()
  }
@@ -308,7 +309,7 @@ export class Flight{
   return !this.entry||this.assisting
  }
  get inPlanetOrbit(){
-  return this.linked&&this.arrival>=2&&this.arrival<=4&&!this.auto&&!this.sol&&!this.seal&&!this.interrupted&&!this.fall&&!this.dead
+  return this.arrival>=2&&this.arrival<=4&&!this.entry&&!this.surface&&!this.eva&&!this.auto&&!this.sol&&!this.seal&&!this.interrupted&&!this.fall&&!this.dead
  }
  get offerEntry(){return this.inPlanetOrbit&&this.entryOffer===this.arrival}
  get linked(){return this.docked||this.carrier}
@@ -693,6 +694,7 @@ export class Flight{
   if(this.eva||this.surface||this.auto||this.sol||this.fall||this.arrival<2||this.arrival>4)return
   if(this.engine!=='ready'){this.message('Press I to start engines before descent');return}
   if(!this.inRanger||this.aboardWalk){this.message('Return through the hub to the Ranger pilot seat');return}
+  this.entryOffer=0
   const view=guided&&this.view>2||this.view>=7?2:this.view
   if(this.carrier)this.ranger()
   if(this.docked){
@@ -1128,9 +1130,11 @@ export class Flight{
    }
    else if(a.tourAfter){this.updateEnvironment();this.go(id,'tour')}
    else if(id>=2&&id<=4){
-    if(a.curve)this.say('arrive')
-    if(a.curve&&this.linked){this.entryOffer=id;this.message("Arrived at "+destinations[id][0]+" · Shall I land?",6)}
-    else this.message(destinations[id][0]+' · Orbit established',5)
+    if(a.curve){
+     this.entryOffer=id
+     this.updateEnvironment()
+     this.say(id===2?'water':id===3?'ice':'arrive')
+    }else this.message(destinations[id][0]+' · Orbit established',5)
    }
    else if(type==='cross'&&id===5){
     this.updateEnvironment();this.transit()
