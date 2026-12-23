@@ -3,14 +3,25 @@ import {manual,poweredFlight} from './poweredFlight'
 import {guidance,checkIce} from './ice'
 import {gravity as localGravity} from './gravity'
 import {V,clamp} from './render'
-import {terrain,contactFloor,gearDrop} from './terrain'
+import {terrain,contactFloor,gearDrop,unitRange} from './terrain'
 import {period} from './breaker'
 import {service,recoveryAction,floatHull,speed,weather} from './swell'
 import {Euler,MathUtils} from 'three'
 import {crewStep,boarding} from './airlock'
 export {onHull,atPort} from './airlock'
 export const sampleRange=s=>Math.hypot(s.x-13,s.z+22)
+export const atSurveyUnit=s=>s?.id===3&&s.out&&!s.inPassage&&s.phase==='landed'&&!s.impact&&unitRange(s.x,s.z)<2.7
 export const risk=s=>s.id===2?'Wave':''
+// Transport the ship's local up and heading along the great circle
+// from the approach point. A long flight can cross the terminator.
+export function surfaceBasis(s){
+ const {shipX:x,shipZ:z,local}=s
+ s.basis??=local.basis.clone()
+ const distance=Math.hypot(x,z)
+ if(distance===0)return s.basis.copy(local.basis)
+ const axis=V(z/distance,0,-x/distance)
+ return s.basis.setFromAxisAngle(axis,distance/(local.radius*local.scale)).premultiply(local.basis)
+}
 export function beginLanding(g,entry=null){
  if(g.surface||g.carrier||g.docked||g.auto||g.sol||g.arrival<2||g.arrival>4)return
  if(g.view>=7)g.view=2
@@ -23,6 +34,7 @@ export function beginLanding(g,entry=null){
   local,water:0,passes:0,waveOrigin:0,heave:0,heaveRate:0,swell:0,flood:null,spool:0,hatch:0,crewInside:true,inPassage:true,
   yaw:0,yawRate:0,rollRate:0,pitchRate:0,pitch:0,orbitYaw:g.orbitYaw??0,orbitPitch:g.orbitPitch??.22,
   attitude:local.attitude.clone(),move:0,pace:0,impact:0,sink:entry?.sink??54,vx:entry?.lateral??0,vz:entry?.longitudinal??0,shipZ:0,bank:0,bot:V(4,0,10),stride:0,robotSpeed:0,roll:0,heading:Math.PI,wind:0,touch:-100,warning:0,shipX:0}
+ surfaceBasis(g.surface)
  g.surface.gearHeight=gearDrop(g.gearTravel)
  weather(g,g.surface)
  g.omega.set(0,0,0)
@@ -44,8 +56,9 @@ export function surfaceAct(g,k){
   Object.assign(g.surface,{local:saved.frame,phase:'landed',guided:false,h:0,sink:0,
    heave:saved.heave,shipX:saved.x,shipZ:saved.z,yaw:saved.yaw,gearHeight:gearDrop(g.gearTravel),
    sample:saved.sample,t:saved.elapsed})
+  surfaceBasis(g.surface)
   g.surface.attitude.setFromEuler(new Euler(0,saved.yaw,0,'YXZ'))
-  g.scans=saved.scans.slice();g.altitude=saved.heave
+  g.scans=saved.scans.slice();g.altitude=saved.heave;g.surveyLog=saved.surveyLog??null
   weather(g,g.surface);g.message('Restored last touchdown')
   return
  }
@@ -69,6 +82,19 @@ export function surfaceAct(g,k){
   g.message('Climbing out');return
  }
  if(s.phase!=='landed')return
+ if(k==='isolateUnit'||k==='restartUnit'){
+  if(!atSurveyUnit(s)||g.surveyLog)return
+  if(k==='isolateUnit'){
+   g.surveyLog='recovered'
+   g.message('Log recovered · No breathable air below the ice',6)
+   if(!g.scans.includes(s.id))g.scans.push(s.id)
+  }else{
+   g.surveyLog='lost';s.unitBurst=s.t
+   g.message('Power cell ruptured · Survey log lost',5)
+  }
+  s.manualHome=false
+  return
+ }
  if(!s.out&&s.flood&&s.flood!=='ready'){
   if(k==='launch'||k==='exit')g.message('Intakes flooded · Complete engine recovery')
   service(g,s,k);return
@@ -263,20 +289,21 @@ export function surfaceStep(g,dt,c){
  }else g.thrust=0
  checkIce(s,g)
  s.wind=s.flood==='riding'?1:s.id!==2?.12:clamp(1-s.left/78,0,1)*clamp((s.left+34)/22,0,1)
- const {basis,radius,scale,attitude}=s.local
+ const {radius,scale,attitude}=s.local
+ const basis=surfaceBasis(s)
  // The pose and planet-relative location remain continuous at the change of scale.
  s.attitude.setFromEuler(new Euler(s.pitch,s.yaw,s.bank,'YXZ'))
  if(s.abortAttitude)s.attitude.slerp(s.abortAttitude,Math.exp(-s.run*1.6))
  if(s.phase==='down'&&!s.free)s.attitude.slerp(attitude,MathUtils.smoothstep(s.h,1110,1800))
  g.q.copy(basis).multiply(s.attitude)
- const radial=V(s.shipX,radius*scale,s.shipZ).applyQuaternion(basis).normalize()
+ const radial=V(0,1,0).applyQuaternion(basis)
  g.pos.copy(g.body[s.id]).addScaledVector(radial,radius+(s.h+s.heave)/scale)
  g.altitude=s.h+s.heave
  if(flying&&s.phase==='landed'&&!s.impact&&s.flood!=='riding'&&s.touch===s.t){
   g.lastLanding={id:s.id,frame:s.local,time:g.t,local:g.local,far:g.far,spinBias:g.spinBias,
    pos:g.pos.clone(),q:g.q.clone(),gear:g.gear,gearTravel:g.gearTravel,integrity:g.integrity,
    fuel:g.tanks.ranger,engine:g.engine,spool:g.spool,x:s.shipX,z:s.shipZ,yaw:s.yaw,
-   heave:s.heave,elapsed:s.t,sample:s.sample,scans:g.scans.slice()}
+   heave:s.heave,elapsed:s.t,sample:s.sample,scans:g.scans.slice(),surveyLog:g.surveyLog}
  }
  if(s.phase==='up'&&s.h>=1800){
   g.descentStart=null;g.surface=null;g.omega.set(0,0,0)

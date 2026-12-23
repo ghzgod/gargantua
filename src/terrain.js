@@ -7,6 +7,16 @@ const axis=Float32Array.from({length:divisions+1},(_,i)=>{
  const v=i*2/divisions-1
  return v*94+v**3*1950+v**15*12500
 })
+// Reflect alternate tiles so that the last height on one tile is exactly
+// the first on the next. The ship, cameras and mission objects stay in
+// world coordinates. Only queries into the underlying relief are folded.
+export const tileWidth=axis[divisions]*2
+export const tileIndex=v=>Math.floor(v/tileWidth+.5)
+export const tileSign=i=>i%2===0?1:-1
+function fold(v){
+ const i=tileIndex(v)
+ return (v-i*tileWidth)*tileSign(i)
+}
 const heights=new Map()
 export function grid(id){
  if(!heights.has(id))heights.set(id,Array.from(axis,z=>Float32Array.from(axis,x=>relief(x,z,id))))
@@ -19,6 +29,7 @@ function cell(v){
 }
 export function terrain(x,z,id){
  if(id===2)return 0
+ x=fold(x);z=fold(z)
  const {rows}=grid(id),i=cell(x),j=cell(z)
  const u=clamp((x-axis[i])/(axis[i+1]-axis[i]),0,1)
  const v=clamp((z-axis[j])/(axis[j+1]-axis[j]),0,1)
@@ -42,6 +53,9 @@ function rockPlanes(rock,position){
  return faces
 }
 const fields=new Map()
+// A damaged survey unit lies beside the eastern wall of the ice shelter.
+export const surveyUnit={x:16.5,z:-25,height:1.04}
+export const unitRange=(x,z)=>Math.hypot(x-surveyUnit.x,z-surveyUnit.z)
 export function rockField(id){
  if(fields.has(id))return fields.get(id)
  let seed=id*3943
@@ -50,6 +64,7 @@ export function rockField(id){
  for(let i=0;i<1000&&id!==2;i++){
   const r=14+random()**2*102,a=random()*Math.PI*2,x=r*Math.sin(a),z=r*Math.cos(a)
   const w=(.05+random()**3*r*.055)*(r<50?.29:1)
+  if(id===3&&unitRange(x,z)<1.9+w*1.66){i--;continue}
   const rock={x,z,a,w,y:terrain(x,z,id)-w*.51,rotation:new Euler(.34,a,.21),stretch:new Vector3(w,w*(id===3?1.66:.73),w*1.14)}
   rock.faces=rockPlanes(rock,geometry.attributes.position)
   rocks.push(rock)
@@ -95,24 +110,27 @@ for(const side of [-1,1]){
   for(const offset of [-.97,0,.97])pads.push([side*skidX,end*skidZ+offset])
  }
 }
+// The aircraft and exterior cameras share the same solid surface.
+export function surfaceHeight(s,px,pz){
+ const id=s.id
+ const ground=groundLevel(px,pz,id)
+ if(id===3&&unitRange(px,pz)<.7)return Math.max(ground,surveyUnit.height)
+ if(Math.abs(px-13)>2.25||pz< -27.28||pz> -21.4)return ground
+ if(id===3&&Math.abs(pz+26)<=1.28)return Math.max(ground,2.25)
+ if(!s.sample&&Math.hypot(px-13,pz+22)<.48)return Math.max(ground,2.04)
+ if(Math.abs(px-13)<1.44&&Math.abs(pz+23.55)<.45)return Math.max(ground,.62)
+ return ground
+}
 // Match the skid stations and the ship's pitch, bank and heading.
 export function contactFloor(s){
  const x=s.shipX,z=s.shipZ,id=s.id
  if(id===2)return 0
  const sn=Math.sin(s.yaw),cs=Math.cos(s.yaw),sp=Math.sin(s.pitch),cp=Math.cos(s.pitch)
  const sb=Math.sin(s.bank),cb=Math.cos(s.bank),height=1.24+(s.gearHeight||0)
- const surface=(px,pz)=>{
-  const ground=groundLevel(px,pz,id)
-  if(Math.abs(px-13)>2.25||pz< -27.28||pz> -21.4)return ground
-  if(id===3&&Math.abs(pz+26)<=1.28)return Math.max(ground,2.25)
-  if(!s.sample&&Math.hypot(px-13,pz+22)<.48)return Math.max(ground,2.04)
-  if(Math.abs(px-13)<1.44&&Math.abs(pz+23.55)<.45)return Math.max(ground,.62)
-  return ground
- }
  let level=-Infinity
  function probe(a,b,depth){
   const u=a*cb+depth*sb,v=a*sb-depth*cb,f=v*sp+b*cp
-  const floor=surface(x+u*cs+f*sn,z-u*sn+f*cs)
+  const floor=surfaceHeight(s,x+u*cs+f*sn,z-u*sn+f*cs)
   level=Math.max(level,floor-(height+v*cp-b*sp))
  }
  for(const [a,b,depth] of belly)probe(a,b,depth)

@@ -1,5 +1,7 @@
 import {icon} from './icons'
 
+export const compactLayout='(any-pointer:coarse),(max-width:600px),(max-width:960px) and (max-height:500px)'
+
 // Map each contact to a held command. Lifting a finger cannot release a
 // different finger or a physical key. Ship dynamics live in the flight loop.
 export function touchDeck(g,tapLift,toggleGear){
@@ -22,7 +24,7 @@ export function touchDeck(g,tapLift,toggleGear){
  })
  const contacts=new Map(),pending=new Set()
  let axisX=0,axisY=0,pointer=null,mode='',fine=false,rcs=false
- const enabled=matchMedia('(any-pointer:coarse),(max-width:600px)')
+ const enabled=matchMedia(compactLayout)
  function down(code){
   for(const entry of contacts.values())if(entry.keys.includes(code))return true
   return pending.has(code)
@@ -110,7 +112,7 @@ export function touchDeck(g,tapLift,toggleGear){
  }
  function sync(){
   if(!enabled.matches)return
-  const next=g.view===3&&!g.entry?'camera':g.walk?'foot':g.aboardWalk||g.docked&&!g.enduranceChase||g.seal?'linked':g.surface||g.entry||g.liftAxis?'air':!g.linked&&g.sol===g.stationSol&&g.range<4000?'dock':'space'
+  const next=g.view===3&&!g.entry?'camera':g.eva?'eva':g.walk?'foot':g.aboardWalk||g.docked&&!g.enduranceChase||g.seal?'linked':g.surface||g.entry||g.liftAxis?'air':!g.linked&&g.sol===g.stationSol&&g.range<4000?'dock':'space'
   const trim=root.children[1],power=root.children[2]
   if(mode!==next){
    expand(toggle,false)
@@ -134,7 +136,7 @@ export function touchDeck(g,tapLift,toggleGear){
     if(next==='foot')button(power,'Space','Jump')
     else{button(power,'CameraUp','Up');button(power,'CameraDown','Down')}
     button(power,'ShiftLeft',next==='foot'?'Run':'Fast')
-   }else if(next!=='linked'){
+   }else if(next!=='linked'&&next!=='eva'){
     if(!sameDeck){button(trim,'ArrowLeft','roll','Roll left');button(trim,'ArrowRight','roll','Roll right')}
     if(mode==='air'){
      button(trim,'gear','Gear','Toggle landing gear')
@@ -162,7 +164,7 @@ export function touchDeck(g,tapLift,toggleGear){
    const title=g.spokeDrift?'Grab':floating?'Push off':'Jump'
    if(jump.textContent!==title){jump.textContent=title;jump.setAttribute('aria-label',title)}
   }
-  const label=rcs?'Move':floating?'Float':mode==='foot'?'Walk':mode==='camera'?'Move':'Steer'
+  const label=rcs?'Move':floating?'Float':mode==='foot'?'Walk':mode==='camera'?'Move':mode==='eva'?'Look':'Steer'
   if(stick.lastChild.textContent!==label){stick.lastChild.textContent=label;stick.setAttribute('aria-label',label)}
   for(const [key,on] of [['fine',fine],['rcs',rcs],['gear',g.gear],['Space',mode==='air'&&(g.surface||g.entry)?.hold!=null]]){
    const b=root.querySelector('[data-hold="'+key+'"]')

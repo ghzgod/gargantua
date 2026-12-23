@@ -26,6 +26,10 @@ export function reportable(g,k){
  const s=g.surface
  if(['stay','exit','down','sample','seal','idle','walkby','boost','boostoff','turn','cruise'].includes(k))return false
  if(k==='seatFirst')return g.linked&&!g.rangerSeated
+ if(k==='water'||k==='ice'||k==='arrive'){
+  const world=k==='water'?2:k==='ice'?3:4
+  return !g.auto&&!g.entry&&!s&&g.arrival===world&&!g.sol&&!g.fall
+ }
  if(k==='spinHigh')return !!g.spinRisk&&!g.unconscious&&!g.spinRisk.wake
  if(k==='spinRestored')return g.t<g.spinReportUntil
  if(k==='dockCountdown')return g.dockCountdown>0

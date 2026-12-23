@@ -76,6 +76,20 @@ https://huggingface.co/hexgrad/Kokoro-82M
 The organ score, propulsion noise, cabin ambience and effects use Web Audio.
 There are no film recordings or soundtrack samples.
 
+Footsteps combine short excerpts of CC0 recordings. The mixes use separate
+contacts for the cabin, deck, rungs, gravel, ice and shallow water.
+https://creativecommons.org/publicdomain/zero/1.0/
+Stone steps by Fantozzi
+https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+Metal steps by Thimras
+https://opengameart.org/content/metal-footsteps-on-concrete
+Snow and ice by Corsica_S, isolated by Iwan Gabovitch
+https://opengameart.org/content/42-snow-and-gravel-footsteps
+Gravel by TinyWorlds
+https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+Water splashes by Peludo (https://rnan.itch.io)
+https://opengameart.org/content/water-splash-and-sand-footsteps
+
 SOFTWARE AND TYPE
 
 WebGPU rendering modules by DRG Software Solutions LLC, MIT license. GPU, uniform, texture,

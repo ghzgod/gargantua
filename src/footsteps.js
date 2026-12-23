@@ -1,20 +1,51 @@
-// Bake the sole, floor and early reflections into one short mono sample.
+import {asset} from './assets'
+
+// Each material has four 360 ms mono recordings, alternating left and right.
+// The raw signed 16-bit PCM bank also loads from the offline archive.
+const rate=24000,frames=8640
+const surfaces=['deck','cabin','water','ice','gravel','rung']
+const material={rush:'cabin',run:'deck',land:'deck',grip:'rung',up:'rung',down:'rung'}
+const pace={run:1.09,rush:1.09,land:.83,grip:1.16,up:1.04,down:.91}
+async function recordings(ac){
+ const response=await fetch(asset('footsteps.bin'))
+ if(!response.ok)return
+ const pcm=new Int16Array(await response.arrayBuffer())
+ if(pcm.length!==surfaces.length*4*frames)return
+ const bank=new Map()
+ let offset=0
+ for(const surface of surfaces){
+  const takes=[]
+  for(let i=0;i<4;i++){
+   const clip=ac.createBuffer(1,frames,rate),data=clip.getChannelData(0)
+   for(let j=0;j<frames;j++)data[j]=pcm[offset++]/32768
+   takes.push(clip)
+  }
+  bank.set(surface,takes)
+ }
+ return bank
+}
+
 // Only the one-shot source is new on a step. Both stereo positions persist.
-const rate=24000
 export function crewSounds(ac,master){
- const feet=[-.16,.16].map(x=>{
+ let bank
+ // Start on audio unlock. A missed download must never delay a footfall.
+ recordings(ac).then(clips=>{bank=clips}).catch(()=>{})
+ const feet=[-.16,.16].map((x,side)=>{
   const pan=ac.createStereoPanner()
   pan.pan.value=x;pan.connect(master)
-  return {pan,clips:new Map()}
+  return {pan,side,clips:new Map(),take:new Map()}
  })
  function sample(foot,kind){
+  const surface=material[kind]||kind,takes=bank?.get(surface)
+  if(takes){
+   const index=foot.take.get(surface)??foot.side
+   foot.take.set(surface,index^2)
+   return takes[index]
+  }
+  // Keep the original synthesized contacts available during loading and offline.
   if(!foot.clips.has(kind))foot.clips.set(kind,contact(ac,kind))
   return foot.clips.get(kind)
  }
- // Warm the synthesis loop after audio unlock, before the crew leaves a seat.
- const warm=()=>sample(feet[0],'cabin')
- if(globalThis.requestIdleCallback)globalThis.requestIdleCallback(warm)
- else warm()
  let side=0,next=0
  return kind=>{
   const t=ac.currentTime
@@ -23,7 +54,7 @@ export function crewSounds(ac,master){
   side=1-side
   const src=ac.createBufferSource()
   src.buffer=sample(foot,kind)
-  src.playbackRate.value=.965+Math.random()*.07
+  src.playbackRate.value=(bank?pace[kind]||1:1)*(.965+Math.random()*.07)
   src.connect(foot.pan);src.start()
   next=t+.14
  }
@@ -33,7 +64,7 @@ function contact(ac,kind){
  const rung=kind==='grip'||kind==='up'||kind==='down'
  const cabin=kind==='cabin'||kind==='rush'
  const run=kind==='run'||kind==='rush',land=kind==='land'
- const buffer=ac.createBuffer(1,rate*.36,rate),data=buffer.getChannelData(0)
+ const buffer=ac.createBuffer(1,frames,rate),data=buffer.getChannelData(0)
  const pitch=.974+Math.random()*.052
  // A soft heel excites the deck at low frequencies. A steel rail has a
  // shorter, brighter attack and several independently ringing overtones.
@@ -85,10 +116,13 @@ function contact(ac,kind){
   strike(0,weight,run?.41:.31)
   strike((land?.032:run?.048:.075)+Math.random()*.012,weight*(land?.79:.46),.48)
  }
+ let peak=0
  for(let i=0;i<data.length;i++){
   if(i>=431)data[i]+=data[i-431]*.13
   if(i>=751)data[i]-=data[i-751]*.085
-  data[i]*=Math.min(1,(data.length-1-i)/480)
+  data[i]*=Math.min(1,i/16,(data.length-1-i)/480)
+  peak=Math.max(peak,Math.abs(data[i]))
  }
+ if(peak>.8)for(let i=0;i<data.length;i++)data[i]*=.8/peak
  return buffer
 }

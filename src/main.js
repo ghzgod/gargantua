@@ -492,6 +492,7 @@ function main(){
   model.lighting.keyLight.value.set(key.color.r,key.color.g,key.color.b).multiplyScalar(baseKey/4.7)
   model.lighting.starlight.value=1-.1*outside
   model.lighting.diskWrap.value=outside
+  clouds.light(model.lighting,g)
   hemi.color.copy(hemiSky).lerp(starSky,outside);hemi.groundColor.copy(hemiGround).lerp(starGround,outside)
   hemi.intensity=1.34-.54*outside;fill.intensity=.82-.52*outside
   // Baked environment: stars, Milky Way and a lobe toward the light. The cube is rebuilt only when the
