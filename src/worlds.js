@@ -2,6 +2,8 @@ import {asset,starMap} from './assets'
 import * as T from 'three'
 import {V} from './render'
 import {U,radii} from './flight'
+import {approachFrame,planetSun,globeSurface} from './atmosphere'
+import {iceField} from './ice'
 import {solarPosition,solarRadius,heliocentric} from './solar'
 import {planetRotation} from './rotation'
 // Corresponding edges in the 8192-sample ring profile and in Saturn
@@ -42,47 +44,21 @@ const planet=`
 varying vec3 n,worldNormal,incident;
 uniform vec3 sunDirection;
 ${ringProfile}
-uniform float time;
-uniform float kind,scope;
+uniform float kind,scope,airWeight;
+uniform mat3 skyBasis;
 uniform sampler2D albedo,cloudMap,cityMap,ringMap;
-uniform sampler2D noiseMap;
-float N(vec3 p){
- vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
- vec2 coord=i.xy+f.xy+i.z*vec2(37.,113.);
- vec2 r=texture2D(noiseMap,(coord+.5)/256.).rg;
- return mix(r.x,r.y,f.z);
-}
-float fbm(vec3 p){
- float r=0.,a=.5;
- for(int i=0;i<7;i++){r+=a*N(p);p=p.yzx*2.08+17.6;a*=.5;}
- return r;
-}
+${globeSurface}
 void main(){
- vec3 loc=normalize(n),p=loc*4.;
+ vec3 loc=normalize(n);
  vec3 view=normalize(cameraPosition-(modelMatrix*vec4(loc,1.)).xyz);
- vec3 light=kind<4.5?normalize(vec3(-.84,.53,.2)):normalize(sunDirection);
+ vec3 light=normalize(sunDirection);
  vec3 normal=normalize(worldNormal);
  float limb=1.-max(0.,dot(normal,view)),sun=dot(normal,light);
- float land=fbm(p+fbm(p*1.52)*1.3);
- vec3 c,air;
- float clouds=fbm(p*2.8+3.*land+time*.014);
- if(kind<2.5){
-   float tide=pow(max(0.,sin(6.*p.y+6.*land+2.*clouds+time*.2)),9.);
-   c=mix(vec3(.008,.04,.11),vec3(.024,.27,.39),land);
-   c+=vec3(.27,.47,.56)*tide*clouds;
-   c+=pow(max(0.,dot(view,reflect(-light,normal))),65.)*vec3(.83,.78,.62);
-   air=vec3(.13,.5,1.3);
-   c=mix(c,vec3(.84,.9,1.),smoothstep(.535,.72,clouds));
- }else if(kind<3.5){
-   c=mix(vec3(.015,.083,.15),vec3(.75,.92,1.),smoothstep(.24,.74,land));
-   c+=vec3(.35,.47,.49)*smoothstep(.51,.68,clouds);
-   c*=.53+.47*smoothstep(.0,.04,abs(land-.417));
-   air=vec3(.36,.8,1.);
- }else if(kind<4.5){
-   c=mix(vec3(.043,.026,.016),vec3(.62,.27,.106),smoothstep(.14,.66,land));
-   c*=.66+.78*clouds;
-   c=mix(c,vec3(.92,.67,.48),smoothstep(.5,.8,land)*smoothstep(.4,.69,clouds));
-   air=vec3(.78,.32,.11);
+ vec3 c;
+ if(kind<4.5){
+   vec3 air=kind<2.5?vec3(.13,.5,1.3):kind<3.5?vec3(.36,.8,1.):vec3(.78,.32,.11);
+   c=globe(skyBasis*normal,skyBasis*view,skyBasis*light,kind);
+   c+=air*pow(limb,8.)*smoothstep(-.21,.74,sun)*(1.-airWeight);
  }else{
    vec2 uv=vec2(.5+atan(loc.x,loc.z)/6.283185,.5+asin(clamp(loc.y,-1.,1.))/3.141593);
    vec2 dx=dFdx(uv),dy=dFdy(uv);
@@ -125,9 +101,6 @@ void main(){
    #include <colorspace_fragment>
    return;
  }
- float relief=clamp(1.+15.*(dFdx(land)+dFdy(land)),.45,1.44);
- if(kind<4.5)c*=mix(1.,relief,.25);
- c=c*(.004+1.23*pow(max(0.,sun),.82))+air*pow(limb,8.)*smoothstep(-.4,.74,sun);
  gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
 }`
@@ -244,19 +217,17 @@ export function ringIce(eye,seconds,emit){
   }
  }
 }
-export function worlds(scene){
- let points=new Uint8Array(256*256*2)
- for(let i=0;i<65536;i++)points[2*i]=Math.random()*256
- for(let i=0;i<65536;i++)points[i*2+1]=points[2*((i+37+256*113)%65536)]
- let noiseMap=new T.DataTexture(points,256,256,T.RGFormat);noiseMap.wrapS=noiseMap.wrapT=T.RepeatWrapping;noiseMap.magFilter=noiseMap.minFilter=T.LinearFilter;noiseMap.needsUpdate=true
- let objs=[],time={value:0},stars=starMap()
+export function worlds(scene,noiseMap){
+ let objs=[],stars=starMap()
+ const skyBasis={value:new T.Matrix3()}
+ const localLight={value:planetSun.clone()}
  let galaxy=null
  const skyFrame=new T.Matrix3(),basis=new T.Matrix4(),identity=new T.Quaternion()
  let geo=new T.SphereGeometry(1,96,64)
  const sunDirection={value:V(-.84,.53,.2).normalize()}
  const travelAxis={value:V(0,0,-1)},phase={value:1}
  for(let i=2;i<=6;i++){
-  let m=new T.ShaderMaterial({vertexShader:solarVertex,fragmentShader:'uniform mat4 modelMatrix;'+(i===5?gate:planet),uniforms:{sunDirection,albedo:{value:stars},cloudMap:{value:stars},cityMap:{value:stars},ringMap:{value:stars},travelAxis,phase,galaxy:{value:stars},skyFrame:{value:skyFrame},scope:{value:-1},kind:{value:i},noiseMap:{value:noiseMap},time,stars:{value:stars}}})
+  let m=new T.ShaderMaterial({vertexShader:solarVertex,fragmentShader:'uniform mat4 modelMatrix;'+(i===5?gate:planet),uniforms:{sunDirection:i===6?sunDirection:localLight,skyBasis,airWeight:{value:0},albedo:{value:stars},cloudMap:{value:stars},cityMap:{value:stars},ringMap:{value:stars},travelAxis,phase,galaxy:{value:stars},skyFrame:{value:skyFrame},scope:{value:-1},kind:{value:i},noiseMap:{value:noiseMap},stars:{value:stars}}})
   let o=new T.Mesh(i===6?new T.SphereGeometry(1,192,128):geo,m);objs[i]=o;scene.add(o);o.scale.setScalar((radii[i]||.85)*U)
   if(i===5){
    o.scale.multiplyScalar(lensExtent)
@@ -312,10 +283,33 @@ export function worlds(scene){
   ice.visible=ice.count>0
   if(ice.visible)ice.instanceMatrix.needsUpdate=true
  }
- let used=-1
- return (g,cam)=>{
+ // The cliffs are hundreds of meters wide. Keep the same geometry in
+ // the orbital sky and local scene rather than spawning it inside cloud.
+ let used=-1,shelves
+ return (g,cam,air,ship,active=scene)=>{
+  const local=g.surface?.basis
+  const inverse=local?.clone().invert()
+  if(local)skyBasis.value.setFromMatrix4(basis.makeRotationFromQuaternion(local))
+  else skyBasis.value.identity()
+  localLight.value.copy(planetSun)
+  if(inverse)localLight.value.applyQuaternion(inverse)
+  if(air?.id===3&&air.weight>0){
+   shelves??=iceField()
+   if(shelves.parent!==active)active.add(shelves)
+   shelves.children[0].material.opacity=air.weight
+   shelves.scale.setScalar(air.scale)
+   if(local){
+    shelves.position.set(0,0,0)
+    shelves.quaternion.identity()
+   }else{
+    const {x,z,basis}=approachFrame(g,air)
+    shelves.quaternion.copy(basis)
+    shelves.position.set(-x,-air.alt,-z).applyQuaternion(basis).multiplyScalar(air.scale).add(ship.position)
+   }
+  }else if(shelves){
+   shelves.removeFromParent();shelves.userData.release();shelves=null
+  }
   ice.visible=false
-  time.value=g.t
   const ms=Date.now(),viewing=g.sol&&g.scope>=0
   const offset=g.pos.clone().sub(g.body[5]),distance=offset.length()/radii[5]
   phase.value=1
@@ -342,10 +336,13 @@ export function worlds(scene){
    used=idx
   }
   for(let i=2;i<=6;i++){
-   let o=objs[i];o.visible=!g.fall&&(g.sol?i===6||i===5&&g.scope<0:i!==6)
+   let o=objs[i]
+   if(i<=5&&o.parent!==active)active.add(o)
+   o.visible=!g.fall&&(g.sol?i===6||i===5&&g.scope<0:i!==6)
    if(i===5){
-    const position=g.view===3?g.freePos.clone().divideScalar(U):g.pos
+    const position=g.view===3&&!local?g.freePos.clone().divideScalar(U):g.pos
     const orientation=g.sol?identity:g.sky(identity,position)[3]
+    if(local)orientation.multiply(local)
     skyFrame.setFromMatrix4(basis.makeRotationFromQuaternion(orientation))
     if(position.distanceTo(g.body[5])<radii[5]*10){
      if(!galaxy){galaxy=loader.load(asset('milkyway.jpg'));galaxy.wrapS=T.RepeatWrapping}
@@ -353,15 +350,18 @@ export function worlds(scene){
     }else if(galaxy){galaxy.dispose();galaxy=null;o.material.uniforms.galaxy.value=stars}
    }
    if(i!==6){
-    o.position.copy(g.body[i]).multiplyScalar(U);o.rotation.y=g.t*.008
+    o.position.copy(g.body[i]).multiplyScalar(U)
+    if(inverse)o.position.addScaledVector(g.pos,-U).applyQuaternion(inverse).add(ship.position)
     if(i<=4){
-     // Miller's orbital sphere can be only 43 scene units below the
-     // Ranger. Keep the whole globe behind the cloud shell at all FOVs
-     // without changing its apparent radius or the landing bearing.
-     const distance=o.position.distanceTo(cam.position)-radii[i]*U
-     const factor=g.entry?.id===i?Math.max(1,64/Math.max(1,distance)):1
-     o.scale.setScalar(radii[i]*U*factor)
-     if(factor>1)o.position.sub(cam.position).multiplyScalar(factor).add(cam.position)
+     // Move the observer and globe by the same scale. Their bearing,
+     // surface features and angular radius stay fixed across the handoff.
+     const focus=air?.id===i
+     o.material.uniforms.airWeight.value=focus?air.weight:0
+     if(focus){
+      const radial=inverse?V(0,1,0):air.radial
+      o.position.copy(ship.position).addScaledVector(radial,-(air.radius+air.alt)*air.scale)
+      o.scale.setScalar(air.radius*air.scale)
+     }else o.scale.setScalar(radii[i]*U)
     }
    }
    else if(g.sol){

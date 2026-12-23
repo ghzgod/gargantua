@@ -1,14 +1,15 @@
-import {iceField} from './ice'
+import {approachFrame,nearSurface,planetSun,skyKey,skyFill,soilFill,night,globeSurface} from './atmosphere'
 import {deckHeight} from './airlock'
 import {mounted} from './mounts'
 import {exhaust} from './power'
 import * as T from 'three'
+import {crouch} from './airframe'
 import {V,clamp} from './render'
 import {walker} from './sable'
 import {batch,group,glow,metal,amber,black,makeLander} from './model'
 import {ripples,width} from './ripples'
 import {waveShader,lead} from './breaker'
-import {front,water,windSea} from './swell'
+import {front,water,weather as oceanWeather,windSea,windStrength} from './swell'
 import {astronaut} from './suit'
 const shared=`
 uniform float t,storm,front,world,touch,alt,stepRate,hullYaw,planing;
@@ -26,18 +27,7 @@ float fb(vec2 p){
  }
  return y;
 }
-vec3 sky(vec3 d){
- float vertical=max(.0,d.y);
- vec2 p=d.xz/(vertical+.095);
- float clouds=fb(p*1.35+vec2(t*.012,0.))+.18*fb(p*5.-vec2(0.,t*.026));
- float shine=max(dot(d,sun),0.);
- float holes=smoothstep(.35,.68,clouds);
- vec3 c=mix(air*.94,deep,smoothstep(.0,.68,vertical));
- c=mix(c,mix(air*1.13,deep*.76,holes),smoothstep(.0,.25,vertical)*.95);
- c+=lightColor*(.5*pow(shine,14.)+pow(shine,105.)+.81*pow(shine,4900.))*(1.-holes*.82);
- c=mix(c,air,.38*(1.-smoothstep(.0,.11,vertical)));
- return mix(c,deep*.76,storm*.52)*(.054+.946*smoothstep(-.13,.14,sun.y));
-}
+
 `
 const patchShader=`
 uniform sampler2D wake;
@@ -49,9 +39,9 @@ vec4 localWave(vec2 p){
 }
 `
 const groundVert=patchShader+`
-uniform float t,world,front;uniform vec2 craft;uniform vec4 hullPlane;
+uniform float t,world,front,globeRadius,relief;uniform vec2 craft;uniform vec4 hullPlane;uniform vec3 patchEye;
 varying vec3 P,N;
-varying float swell;
+varying float swell,lod;
 void main(){
  P=position;N=normal;swell=0.;
  if(world<2.5){
@@ -73,19 +63,31 @@ void main(){
   float waterline=hullPlane.z+dot(hullPlane.xy,rel);
   P.y=mix(P.y,min(P.y,waterline),hullPlane.w*proximity);
  }
- gl_Position=projectionMatrix*modelViewMatrix*vec4(P,1.);
  if(world>2.5){
   P=(modelMatrix*vec4(P,1.)).xyz;
   N=mat3(modelMatrix)*N;
  }
+ // Resolve local relief around the observer on the same spherical surface
+ // as the orbital globe. Keep the immediate landing footprint planar.
+ vec2 delta=P.xz-craft;
+ float range=length(delta);
+ float sag=dot(delta,delta)/(globeRadius+sqrt(max(0.,globeRadius*globeRadius-dot(delta,delta))));
+ lod=1.-smoothstep(840.,1730.,length(vec3(patchEye.x-P.x,patchEye.y,patchEye.z-P.z)));
+ // Keep the kilometer-high tide visible over the geometric horizon
+ // long after capillary waves and the lander's wake are subpixel.
+ if(world<2.5)lod=max(lod,relief*smoothstep(.001,.05,swell));
+ P.y=P.y*lod-sag*smoothstep(80.,480.,range);
+ gl_Position=projectionMatrix*(world<2.5?modelViewMatrix:viewMatrix)*vec4(P,1.);
 }`
-const groundFrag=patchShader+shared+`
-uniform float detail,craftY,gear;
+const groundFrag=patchShader+shared+globeSurface+`
+uniform float detail,craftY,gear,globeRadius;
+uniform mat3 toWorld;uniform vec3 patchEye;
 varying vec3 P,N;
-varying float swell;
+varying float swell,lod;
 uniform vec4 hullPlane;
 void main(){
- vec3 toEye=cameraPosition-P;
+ if(lod<.001)discard;
+ vec3 toEye=patchEye-P;
  float dist=length(toEye);
  vec3 v=normalize(toEye);
  vec2 p=P.xz;
@@ -183,9 +185,15 @@ void main(){
  color*=1.-.43*exp(-dot(p-boots,p-boots)*1.8);
  color*=1.-.74*exp(-dot(p-robot,p-robot)*3.);
  color*=1.-.65*exp(-dot(p-vec2(13.,-22.),p-vec2(13.,-22.))*2.);
- float fog=1.-exp(-dist*(world<2.5?.000038:.00158)*(1.+storm*2.15+(world>2.5?pow(storm,5.)*145.:0.)));
- color=mix(color,air*(1.-storm*.4),fog);
- gl_FragColor=vec4(color*(.106+.894*smoothstep(-.13,.14,sun.y)),1.);
+ // Spray and suspended dust stay near ground level. The long path through
+ // the atmosphere is integrated by the shared sky pass, once per pixel.
+ float nearFog=1.-exp(-dist*(world<2.5?.000032:.00046)*(1.+storm*2.15+pow(storm,5.)*12.));
+ color=mix(color,air*(1.-storm*.4),nearFog);
+ vec3 radial=normalize(vec3(P.x-craft.x,P.y+globeRadius,P.z-craft.y));
+ float mu=dot(radial,sun);
+ color*=${night}+(1.-${night})*smoothstep(-.13,.34,mu);
+ if(lod<1.)color=mix(globe(toWorld*radial,toWorld*v,toWorld*sun,world),color,lod);
+ gl_FragColor=vec4(color,1.);
  #include <colorspace_fragment>
 }`
 import {terrain,groundLevel,surfaceHeight,grid,divisions,tileWidth,tileIndex,tileSign,rockField,rockGeometry,skidX,skidZ,skidStroke,surveyUnit} from './terrain'
@@ -223,24 +231,16 @@ function landscape(id,uniforms){
  let mesh=new T.Mesh(geom,new T.ShaderMaterial({uniforms,vertexShader:groundVert,fragmentShader:groundFrag,side:T.DoubleSide}))
  mesh.frustumCulled=false;return mesh
 }
-export function groundRenderer(view,model,interior,clouds){
- const {renderer,camera,scene:space}=view
+export function groundRenderer(view,model,interior,noiseMap){
+ const {renderer,camera}=view
  const scene=new T.Scene(),unit=walker(scene),suit=astronaut(scene)
- const sky=new T.Mesh(new T.SphereGeometry(18000,40,28),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,
- vertexShader:'varying vec3 D;void main(){D=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:shared+`
- varying vec3 D;
- void main(){gl_FragColor=vec4(sky(normalize(D)),1.);
- #include <colorspace_fragment>
- }`}))
- sky.renderOrder=-2;scene.add(sky)
  const randomField=new T.DataTexture(Uint8Array.from({length:65536},()=>Math.random()*256),256,256,T.RedFormat)
  randomField.wrapS=randomField.wrapT=T.RepeatWrapping;randomField.magFilter=randomField.minFilter=T.LinearFilter;randomField.needsUpdate=true
- const u={};for(let [k,v] of Object.entries({detail:0,randomField,hullPlane:new T.Vector4(),wake:randomField,wakeOrigin:new T.Vector2(),t:0,planing:0,hullYaw:0,stepRate:0,front:0,storm:0,world:2,alt:0,touch:-1,robot:new T.Vector2(),craft:new T.Vector2(),boots:new T.Vector2(),sun:V(),air:new T.Color(),lightColor:new T.Color(),deep:new T.Color()}))u[k]={value:v}
+ const u={};for(let [k,v] of Object.entries({detail:0,randomField,noiseMap,globeRadius:0,toWorld:new T.Matrix3(),hullPlane:new T.Vector4(),wake:randomField,wakeOrigin:new T.Vector2(),t:0,planing:0,hullYaw:0,stepRate:0,front:0,storm:0,world:2,alt:0,touch:-1,robot:new T.Vector2(),craft:new T.Vector2(),boots:new T.Vector2(),sun:V(),air:new T.Color(),lightColor:new T.Color(),deep:new T.Color()}))u[k]={value:v}
  u.craftY={value:0};u.gear={value:0};u.pixelHeight={value:0}
- sky.material.uniforms=u
- const sun=new T.DirectionalLight(0xffeed9,2.4)
- const ambient=new T.HemisphereLight(0xe2edff,0x897265,1.65)
+ u.relief={value:1};u.patchEye={value:V()}
+ const sun=new T.DirectionalLight(skyKey,2.4)
+ const ambient=new T.HemisphereLight(skyFill,soilFill,1.65)
  scene.add(sun,ambient)
  let lander
  const beacon=group(scene,13,0,-22),b=batch(beacon)
@@ -317,11 +317,12 @@ export function groundRenderer(view,model,interior,clouds){
  for(let j=0;j<points.length;j++)points[j]=Math.random()
  rain.setAttribute('position',new T.BufferAttribute(points,3))
  let weather=new T.Points(rain,new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:u,vertexShader:`
- uniform float t,world,storm;
+ uniform float t,world,storm,alt;
+ uniform vec3 sun;
  varying float a;
  void main(){
  vec3 p=fract(position+vec3(.089+storm*.3,world<2.5?-.44:-.09,.07)*t)-.5;
- a=.5-smoothstep(.25,.55,length(p))*.5;
+ a=.5*(1.-smoothstep(.25,.55,length(p)))*(1.-smoothstep(330.,1220.,alt))*smoothstep(-.2,.22,sun.y);
  vec4 v=viewMatrix*vec4(cameraPosition+p*vec3(34.,22.,34.),1.);
  gl_Position=projectionMatrix*v;gl_PointSize=clamp(20./max(1.,-v.z),1.,7.);
  }`,fragmentShader:`varying float a;uniform float world,storm;
@@ -349,13 +350,12 @@ export function groundRenderer(view,model,interior,clouds){
   a*=.39*(1.-age);gl_Position=projectionMatrix*v;gl_PointSize=clamp(pixels*(.26+age)/max(1.,-v.z),1.,57.);
  }`,fragmentShader:`varying float a;void main(){gl_FragColor=vec4(.9,.94,.96,a*(1.-smoothstep(.0,.5,length(gl_PointCoord-.5))));}`}))
  spray.frustumCulled=false;scene.add(spray)
- let field,rocks,id,shelves,solver,wake
+ let field,rocks,id,solver,wake
  function release(){
   if(!field)return
   if(lander){scene.remove(lander);lander.traverse(o=>o.geometry?.dispose());lander=null}
-  if(shelves){scene.remove(shelves);shelves.userData.release();shelves=null}
   if(wake){wake.dispose();solver=wake=null;u.wake.value=randomField}
-  scene.remove(field,rocks);field.geometry.dispose();field.material.dispose()
+  field.removeFromParent();scene.remove(rocks);field.geometry.dispose();field.material.dispose()
   rocks.dispose();rocks.geometry.dispose();rocks.material.dispose();field=rocks=id=null
  }
  function generate(k){
@@ -372,7 +372,6 @@ export function groundRenderer(view,model,interior,clouds){
   crawler.position.y=terrain(surveyUnit.x,surveyUnit.z,id)
   let ice=id===3
   if(ice){
-   shelves=iceField();scene.add(shelves)
    lander=makeLander(scene)
    lander.rotation.set(.05,-1.35,-.12,'YXZ')
   }
@@ -401,21 +400,29 @@ export function groundRenderer(view,model,interior,clouds){
   }
   scene.add(rocks)
  }
- function render(g,sound,dt,chaseHeight,orbit){
+ function lighting(air,basis){
+  u.globeRadius.value=air.radius;u.relief.value=air.weight
+  u.toWorld.value.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(basis))
+  u.sun.value.copy(planetSun).applyQuaternion(basis.clone().invert())
+ }
+ function render(g,sound,dt,chaseHeight,orbit,air){
   u.detail.value=+view.ultra()
   u.pixelHeight.value=renderer.domElement.height
   let s=g.surface
   if(s.id!==id)generate(s.id)
   const wet=id===2,h=s.h,time=s.t,hit=s.impact
+  if(field.parent!==scene){
+   scene.add(field)
+   field.position.set(0,0,0);field.quaternion.identity();field.scale.setScalar(1)
+  }
   // Project the same world light used by the orbital planet shader.
-  model.lighting.dir.set(-.84,.53,.2).normalize()
-  u.sun.value.copy(model.lighting.dir).applyQuaternion(s.basis.clone().invert())
+  model.lighting.dir.copy(planetSun)
+  lighting(air,s.basis)
   sun.position.copy(u.sun.value)
-  const day=T.MathUtils.smoothstep(u.sun.value.y,-.13,.14)
-  ambient.intensity=.23+1.42*day;sun.intensity=2.4*day
-  model.lighting.keyLight.value.set(sun.color.r,sun.color.g,sun.color.b).multiplyScalar(day)
+  ambient.intensity=1.65*air.sky;sun.intensity=2.4*air.sun
+  model.lighting.keyLight.value.set(sun.color.r,sun.color.g,sun.color.b).multiplyScalar(air.sun)
   model.lighting.diskWrap.value=0
-  model.lighting.starlight.value=.08+.92*day
+  model.lighting.starlight.value=air.sky
   // A separate crew transport crosses the ice field beyond the landing site.
   if(lander){
    if(h<310&&s.phase==='down')s.flybyStart??=time
@@ -429,16 +436,16 @@ export function groundRenderer(view,model,interior,clouds){
   u.planing.value=s.flood==='riding'?T.MathUtils.smoothstep(Math.hypot(s.vx,s.vz),26,100):0
   u.hullYaw.value=s.yaw;u.stepRate.value=Math.min(1,s.move);u.t.value=s.weatherTime??time;u.storm.value=s.wind;u.front.value=wet?front(s):0;u.world.value=id;u.alt.value=h
   u.craft.value.set(s.shipX,s.shipZ)
-  if(wet){
+  if(wet&&s.flood==='riding'){
    const normal=V(0,1,0).applyQuaternion(s.attitude)
-   u.hullPlane.value.set(-normal.x/normal.y,-normal.z/normal.y,s.heave+.03,s.flood==='riding'?1:0)
-  }
+   u.hullPlane.value.set(-normal.x/normal.y,-normal.z/normal.y,s.heave+.03,1)
+  }else u.hullPlane.value.set(0,0,0,0)
   u.touch.value=s.touch<0?-1:time-s.touch;u.robot.value.set(s.out?s.bot.x:400,s.out?s.bot.z:400);u.boots.value.set(s.out?s.x:400,s.out?s.z:400)
   const ship=model.ship
-  scene.add(ship,interior.room)
+  if(ship.parent!==scene)scene.add(ship,interior.room)
   // One Ranger: the hull is drawn from the seat too, its glass the cabin's windows.
   ship.visible=true
-  const envelope=T.MathUtils.smoothstep(h,410,1800)
+  const envelope=1-nearSurface(s)
   ship.position.set(s.shipX,h+(wet?.96:1.24+s.gearHeight)+s.heave+hit*2,s.shipZ)
   u.craftY.value=ship.position.y;u.gear.value=s.gearHeight/.32
   ship.quaternion.copy(s.attitude)
@@ -475,7 +482,7 @@ export function groundRenderer(view,model,interior,clouds){
    mast.rotation.z=g.surveyLog==='lost'?.23+1.23*T.MathUtils.smoothstep(age,0,.53):.23
   }
   if(s.out){
-   const sleeve=s.inPassage?T.MathUtils.smootherstep(s.depth,5.25,6.83)*(1-T.MathUtils.smootherstep(s.depth,8.35,9.78)):0
+   const sleeve=s.inPassage?crouch(s.depth):0
    const eyeHeight=T.MathUtils.lerp(s.eye||1.628,1.21,sleeve)
    const phase=(s.gait||0)*2*Math.PI,bob=(s.effort||0)*(s.jumpHeight?0:1)
    camera.position.set(s.x,height+(s.jumpHeight||0)-.071*(s.landFlex||0)+eyeHeight-Math.cos(phase*2)*.027*bob,s.z)
@@ -578,14 +585,6 @@ export function groundRenderer(view,model,interior,clouds){
    p.y=Math.max(p.y,.62+(wet?water(s,p.x,p.z):surfaceHeight(s,p.x,p.z)))
    s.cameraAnchor.copy(p)
    camera.rotation.set(-s.orbitPitch,s.orbitYaw,s.cameraBank,'YXZ')
-   s.cameraBank*=Math.exp(-dt*1.6)
-   if(s.phase==='up'&&h>1540){
-    const blend=T.MathUtils.smootherstep(h,1540,1800)
-    const offset=V(0,0,26).applyEuler(new T.Euler(-s.orbitPitch,s.orbitYaw,0,'YXZ')).applyQuaternion(ship.quaternion)
-    const facing=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(offset,V(),V(0,1,0).applyQuaternion(ship.quaternion)))
-    camera.position.lerp(offset.add(ship.position),blend)
-    camera.quaternion.slerp(facing,blend)
-   }
    s.cameraTravel=null
   }else s.cameraAnchor=null
   if(s.out&&unit.bot.visible){
@@ -594,17 +593,32 @@ export function groundRenderer(view,model,interior,clouds){
    const fraction=clamp(delta.dot(ray)/Math.max(ray.lengthSq(),.001),0,1)
    if(delta.addScaledVector(ray,-fraction).length()<.83)unit.bot.visible=false
   }
-  let shake=.001*s.wind+.000091*Math.abs(s.heaveRate)+.028*Math.exp(-Math.abs(time-s.touch)*2)+.087*hit
-  camera.rotateZ(Math.sin(time*19)*shake+hit*.42);camera.rotateX(Math.sin(time*41)*shake)
-  camera.updateMatrixWorld();sky.position.copy(camera.position)
+  if(g.view!==3){
+   const shake=.001*s.wind*(1-envelope)+.000091*Math.abs(s.heaveRate)+.028*Math.exp(-Math.abs(time-s.touch)*2)+.087*hit
+   camera.rotateZ(Math.sin(time*19)*shake+hit*.42);camera.rotateX(Math.sin(time*41)*shake)
+  }
+  u.patchEye.value.copy(camera.position)
   if(!wet){
    const i=tileIndex(camera.position.x),j=tileIndex(camera.position.z)
    field.position.set(i*tileWidth,0,j*tileWidth)
    field.scale.set(tileSign(i),1,tileSign(j))
   }
-  clouds(scene,camera,g)
-  renderer.setRenderTarget(null);renderer.clear();renderer.render(scene,camera)
-  space.add(ship,interior.room)
+  return scene
+ }
+ // Above Miller's local flight frame, project the same moving crest into
+ // the orbital scene. Use the mission clock even before local touchdown.
+ render.tide=(stage,g,air)=>{
+  const {x,z,basis}=approachFrame(g,air)
+  const ocean={id:2,shipZ:z}
+  oceanWeather(g,ocean);lighting(air,basis)
+  if(field.parent!==stage)stage.add(field)
+  field.position.set(-x,-air.alt,-z).applyQuaternion(basis).multiplyScalar(air.scale).add(model.ship.position)
+  field.quaternion.copy(basis);field.scale.setScalar(air.scale)
+  field.worldToLocal(u.patchEye.value.copy(camera.position))
+  u.world.value=2;u.alt.value=u.craftY.value=air.alt;u.craft.value.set(x,z)
+  u.t.value=ocean.weatherTime;u.front.value=front(ocean);u.storm.value=windStrength(ocean)
+  u.touch.value=-1;u.robot.value.set(400,400);u.boots.value.set(400,400)
+  u.hullPlane.value.set(0,0,0,0);u.planing.value=u.stepRate.value=0
  }
  render.gear=g=>{
   legs.visible=g.gearTravel>.001

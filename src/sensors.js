@@ -25,7 +25,6 @@ export function reportable(g,k){
  if(!g.realisticFuel&&['fuel','empty'].includes(k))return false
  const s=g.surface
  if(['stay','exit','down','sample','seal','idle','walkby','boost','boostoff','turn','cruise'].includes(k))return false
- if(k==='seatFirst')return g.linked&&!g.rangerSeated
  if(k==='water'||k==='ice'||k==='arrive'){
   const world=k==='water'?2:k==='ice'?3:4
   return !g.auto&&!g.entry&&!s&&g.arrival===world&&!g.sol&&!g.fall

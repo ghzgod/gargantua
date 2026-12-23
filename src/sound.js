@@ -6,6 +6,7 @@ import {clamp} from './render'
 import {voiceChain} from './voiceChain'
 import {createScore} from './score'
 import {crewSounds} from './footsteps'
+import {airLoad,nearSurface} from './atmosphere'
 export function audio(){
  let s={volume:.54,music:.38,musicCredit:'',muted:false,ready:false,caption:'',level:0,failed:false}
  let ac,master,floor,motor,score,voice,ana,pan,until=0,started=false,queue,chosen,token=0
@@ -176,16 +177,16 @@ export function audio(){
   env.gain.exponentialRampToValueAtTime(.0001,t+duration)
  }
  let powerState,hatchState,lastService
- function environment(s,t){
+ function environment(s,t,near,load){
   if(previous!==s){previous=s;crashed=touched=false;beatAt=0}
   const out=s?.out,wet=s?.id===2,strength=s?s.wind:0,hit=s?.impact||0
-  const factor=s?(out?1:.45)*Math.exp(-hit*1.35):0
+  const factor=near*(out?1:.45)*Math.exp(-hit*1.35)
   let gust=.79+.08*Math.sin(t*.53)+.13*Math.sin(t*1.92)
   function level(bus,v){bus.gain.setTargetAtTime(v,t,.092)}
-  level(wind,factor*(.073+.45*strength)*gust)
-  level(roar,factor*(.29+1.24*strength**2+Math.min(s?.h||0,110)*.003))
+  level(wind,load*.43+factor*(.073+.45*strength)*gust)
+  level(roar,load*.66+factor*(.29+1.24*strength**2+Math.min(s?.h||0,110)*.003))
   level(sea,factor*(wet?.044+.037*Math.sin(t*1.3)+strength*.22:.007+strength*.065))
-  level(low,factor*(.008+.063*strength**2))
+  level(low,load*.044+factor*(.008+.063*strength**2))
   level(breath,out?.046*Math.pow(.5+.5*Math.sin(t*(2+strength*2)),2):0)
   if(!s||hit>=3)return
   if(s.pulses&&s.lastPulse!==s.pulses){
@@ -309,7 +310,8 @@ export function audio(){
    burst(122,1.6,.65);burst(806,.48,.19)
    if(g.eva)burst(2040,.7,1.4)
   }
-  environment(g.surface,t)
+  const near=nearSurface(g.surface)
+  environment(g.surface,t,near,airLoad(g))
   if(powerState!==g.engine){
    powerState=g.engine
    if(powerState==='start'){burst(580,.19,1.56);burst(98,.49,2.8)}
@@ -322,12 +324,6 @@ export function audio(){
    s.clunk(.23)
   }
   hatchState=stage
-  if(g.entry){
-   const v=g.entry.heat
-   wind.gain.setTargetAtTime(v*.43,t,.15)
-   roar.gain.setTargetAtTime(v*.66,t,.13)
-   low.gain.setTargetAtTime(v*.044,t,.1)
-  }
   // Follow the same six arm stops and seal travel as the station model.
   // Time compression can skip stops. Only sound the latest contact.
   const sec=g.seal
@@ -342,9 +338,9 @@ export function audio(){
   latch=sec
   master.gain.setTargetAtTime(s.muted?0:s.volume,t,.04)
   const power=Math.max(Math.abs(g.thrust),g.liftPower)
-  motor.gain.setTargetAtTime(g.enduranceChase?power*.38:(g.view===1||g.surface)?g.spool*.011+power*.64:0,t,.15)
+  motor.gain.setTargetAtTime(g.enduranceChase?power*.38:(g.view===1?1:near)*(g.spool*.011+power*.64),t,.15)
 
-  score.gain.setTargetAtTime((g.surface?.impact?0:g.surface?.32:1)*s.music*(s.caption?.45:1),t,.19)
+  score.gain.setTargetAtTime((g.surface?.impact?0:1-.68*near)*s.music*(s.caption?.45:1),t,.19)
   pan.pan.setTargetAtTime(clamp(panX,-1,1)*.68,t,.06)
   ana.getByteTimeDomainData(meter);s.level=meter.reduce((p,v)=>p+Math.abs(v-128),0)/2304
   musicTick()

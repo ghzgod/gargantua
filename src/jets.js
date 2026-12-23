@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {V} from './render'
 import {hull} from './layout'
+import {jetPort} from './ranger'
+import {shellScale} from './airframe'
 // Transparent expanding vapor, emitted in pairs on opposite corners.
 // Pulse strength follows angular acceleration so braking swaps the active jets.
 export function attitudeJets(parent,ring=false){
@@ -13,7 +15,7 @@ export function attitudeJets(parent,ring=false){
  geo.setAttribute('position',new T.Float32BufferAttribute(coords,3))
  for(let side of [-1,1])for(let aft of [-1,1])for(let vertical of [-1,0,1]){
   const dir=V(vertical?side*.37:side,vertical,.07*aft).normalize()
-  const origin=aft>0?V(side*30,vertical<0?4:14,-98):V(side*20,vertical<0?5:16,-198)
+  const origin=ring?V():jetPort(side,aft,vertical).origin
   if(ring){
    // Pods on the outer faces. The reaction couple is resolved in ring axes.
    origin.set(side*(vertical?hull.outer-2.5:hull.outer+.1),vertical*(hull.half+.1),aft*(hull.depth-1.2))
@@ -39,7 +41,7 @@ export function attitudeJets(parent,ring=false){
     }`})
   const puff=new T.Points(geo,mat)
   puff.name=ring?'Endurance RCS':'Ranger RCS'
-  if(ring)puff.scale.setScalar(.23)
+  puff.scale.setScalar(ring?.23:shellScale)
   puff.position.copy(origin);puff.quaternion.setFromUnitVectors(V(0,0,1),dir)
   puff.frustumCulled=false;puff.visible=false;parent.add(puff)
   ports.push({puff,side,aft,vertical,uniforms})

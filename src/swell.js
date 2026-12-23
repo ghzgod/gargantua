@@ -3,6 +3,7 @@ import {clamp} from './render'
 import {speed,spacing,lead,period,nominalHeight,depthScale,envelope,spill} from './breaker'
 export {speed,spacing}
 export const front=s=>s.waveFront
+export const windStrength=s=>s.flood==='riding'?1:s.id!==2?.12:clamp(1-s.left/78,0,1)*clamp((s.left+34)/22,0,1)
 export function forecastHazard(id,t,z=0){
  const until=(offset,period,tail)=>((offset-t+tail)%period+period)%period-tail
  if(id===2)return until(120+z/speed,period,0)

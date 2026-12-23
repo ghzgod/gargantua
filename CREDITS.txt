@@ -24,9 +24,11 @@ The supplied Interstellar Screenshots (LLM).zip provided references for
 the hull-mounted view, pressure door, ramp, helmet, backpack and suit.
 The stills are not included in the game.
 
-The user supplied Ranger+v3_stls.zip. The exterior uses the 25,846 triangles
-of obj_1_Ranger2.stl, converted for the browser with normal, occlusion and
-window data, with additional engine lighting, glass and hull materials.
+The supplied Ranger+v3_stls.zip includes obj_1_Ranger2.stl. The game retains
+the rear service housing from that model. The nose, wings, pressure shell,
+recessed glazing and jet fittings are new geometry built for the game from
+the supplied plan, elevation and stills. The stern has working engine
+lights, a pressure door, a loading ramp and a separate docking seal.
 The design brief links to the following model page.
 https://makerworld.com/en/models/755740-interstellar-ranger-with-display-stand
 
@@ -47,7 +49,6 @@ sharing a copy publicly.
 The Endurance model, cockpit layouts and station rooms were built for this game.
 The film's visual design informed these approximations. The set dimensions and
 instrument layouts are unverified. Reference stills are not bundled.
-The game uses the supplied Ranger mesh with its own materials.
 Visual references included DNEG's production gallery, the Interstellar
 backdrops gallery on TMDB and Space.com's spacecraft diagram.
 https://www.dneg.com/show/interstellar/

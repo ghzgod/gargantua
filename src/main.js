@@ -6,9 +6,10 @@ import {frameAt} from './layout'
 import {reportable} from './sensors'
 import {lockHeight} from './poweredFlight'
 import {contactRange,receiver} from './rendezvous'
-import {mounted,dockCam,ventralCam} from './mounts'
+import {mounted} from './mounts'
 import {exhaust} from './power'
 import {cloudDeck} from './clouds'
+import {airLoad,atmosphereNoise,localSky,planetSun,skyKey,skyFill,soilFill} from './atmosphere'
 import {logbook} from './logbook'
 import {watchBuild} from './version'
 import {groundRenderer} from './ground'
@@ -55,7 +56,8 @@ function main(){
  scene.add(hemi)
  ui.syncSound()
  const damageView=breakup(scene)
- let av=instruments(),model=makeShip(scene),station=makeStation(scene),updateWorld=worlds(scene),interior=cabin(scene,av),updateDeck=deck(scene,av)
+ const noise=atmosphereNoise(),updateWorld=worlds(scene,noise),clouds=cloudDeck(noise)
+ let av=instruments(),model=makeShip(scene),station=makeStation(scene),interior=cabin(scene,av),updateDeck=deck(scene,av)
  // ?debug exposes live state for headless checks.
  model.loaded.then(()=>interior.fit(model.ceiling))
  if(new URLSearchParams(location.search).has('debug'))globalThis.__game={g,camera,model,station,sound,view,interior,T}
@@ -74,7 +76,7 @@ function main(){
  // A cabin-scale near plane costs depth precision on distant hull plates, which then
  // z-fight as the ring turns. Push it out to half the clearance to the nearest hull.
  function nearPlane(){
-  if(g.surface&&!g.surface.out&&[2,3].includes(g.view))return .4
+  if((g.entry||g.surface)&&!g.surface?.out&&[2,3].includes(g.view))return .4
   if(g.entry||g.surface||g.fall||g.eva||!model.ready())return .025
   if(!shipRadius){const s=new T.Box3().setFromObject(model.ship).getBoundingSphere(new T.Sphere());shipRadius=s.radius+s.center.distanceTo(model.ship.position)}
   let gap=camera.position.distanceTo(model.ship.position)-shipRadius
@@ -149,7 +151,7 @@ function main(){
   if(k==='KeyL')ui.act('gear')
   if(k==='KeyX'&&(g.entry||g.surface&&g.surface.phase!=='landed')){ui.act('autopilot');return}
   if(k==='KeyB'&&(g.entry||g.surface))return
-  if(k==='KeyX'&&g.offerEntry&&g.inRanger&&!g.aboardWalk){ui.act('land');return}
+  if(k==='KeyX'&&g.offerEntry&&g.canStartDescent){ui.act('land');return}
   if(k==='KeyX'&&g.carrier&&$('seatPrompt')){ui.act('stand');return}
   if(k==='KeyX')Array.from($('actions').querySelectorAll('button')).find(b=>b.querySelector('kbd')?.textContent==='X')?.click()
   if(k==='KeyQ')$('actions').querySelector('[data-do="scan"]')?.click()
@@ -289,9 +291,6 @@ function main(){
    const f=.0038*options.sense/100
    if(surfaceFree()){
     g.surface.orbitYaw-=dx*f;g.surface.orbitPitch=clamp(g.surface.orbitPitch+dy*f,-1.54,1.54)
-   }else if(g.entry&&g.view===3){
-    const rig=g.surface||g
-    rig.orbitYaw-=dx*f;rig.orbitPitch=clamp(rig.orbitPitch+dy*f,-1.25,1.35)
    }else if(g.walk){g.yaw-=dx*f;g.pitch=clamp(g.pitch-dy*f,-g.walkTilt,g.walkTilt)}
    else g.freeQ.multiply(euler(-dy*f,-dx*f,0))
   }
@@ -309,48 +308,95 @@ function main(){
   const localLift=(g.surface&&!g.surface.out||g.entry||g.liftAxis)&&!g.walk&&!g.aboardWalk
   return {vtol:!!localLift&&!!pressed('Space'),precision:pressed('KeyZ')||axes?.precision,strafe:clamp(lateral+(axes?.strafe||0),-1,1),lift:g.freeCamera?0:clamp(pressed('KeyU')-pressed('KeyN')+(axes?.lift||0),-1,1),...movement,z:foot?0:roll,brake:localLift?pressed('KeyB'):pressed('Space')||pendingJump&&g.walk&&!g.inRanger}
  }
- const clouds=cloudDeck()
  let roll=-.058,ground,local=false
  const shearM=new T.Matrix4()
  function prepare(id){
-  ground??=groundRenderer(view,model,interior,clouds)
+  ground??=groundRenderer(view,model,interior,noise)
   ground.prepare(id)
  }
+ function placeStation(stage,air){
+  if(station.parent!==stage)stage.add(station)
+  station.visible=!g.ringLost&&(g.sol===g.stationSol||g.carrier)
+  station.position.copy(g.body[1]).multiplyScalar(U)
+  station.quaternion.copy(g.stationQ)
+  // The port and Ranger share meter-scale coordinates when near one
+  // another. Once clear, the orbital separation expands with the globe.
+  if(air?.weight&&!g.linked&&!g.seal){
+   const outer=T.MathUtils.smootherstep(g.range,130,320)
+   station.position.addScaledVector(g.pos,-U).multiplyScalar(T.MathUtils.lerp(1,air.magnification,outer))
+   if(g.surface){
+    const inverse=g.surface.basis.clone().invert()
+    station.position.applyQuaternion(inverse)
+    station.quaternion.premultiply(inverse)
+   }
+   station.position.add(model.ship.position)
+  }
+ }
+ function buffeting(){
+  if(g.view===3||reducedMotion.matches)return
+  const wind=airLoad(g)
+  if(!wind)return
+  camera.rotateX(.007*Math.sin(g.t*18)*wind)
+  camera.rotateZ(.012*Math.cos(g.t*15)*wind)
+ }
  function draw(dt){
+  const air=localSky(g,U),proximity=air?.weight||0
   const orbit=look.frame(canOrbit(),pressed('KeyR'))
   const scale=Math.max(1,.74/camera.aspect)
   const chaseY=(pad.enabled.matches&&camera.aspect<1?(innerHeight<730?2.16:3.18):5.57)+Math.sin(g.t*.5)*.077
   if(g.surface){
    camera.near=nearPlane();camera.updateProjectionMatrix()
    if(model.ready()&&$('boot'))$('boot').remove()
-   view.surfaceSize(true)
+   view.surfaceSize(1-T.MathUtils.smoothstep(g.surface.h,220,1430))
    if(!local){
+    // Carry the independent camera into the same tangent frame as the
+    // ship, including its bank. A fixed launch orbit would reset the view.
+    const s=g.surface
+    if(g.view===3&&s.entry&&!s.cameraAnchor&&!g.fromCam){
+     const inv=s.basis.clone().invert()
+     s.cameraAnchor=g.freePos.clone().sub(shipWas||g.pos.clone().multiplyScalar(U)).applyQuaternion(inv)
+     s.cameraAnchor.add(V(s.shipX,air.alt,s.shipZ))
+     const pose=new T.Euler().setFromQuaternion(g.freeQ.clone().premultiply(inv),'YXZ')
+     s.orbitPitch=-pose.x;s.orbitYaw=pose.y;s.cameraBank=pose.z
+    }
     prepare(g.surface.id);local=true
     // Surface views share one camera. A distant chase view can leave its
     // near plane two meters out, cutting away the cockpit and nearby crew.
     camera.near=nearPlane();camera.updateProjectionMatrix()
-    view.suspend()
+    view.environment.clear()
     updateDeck.release(g)
-    scene.remove(station)
-    station.traverse(o=>{o.geometry?.dispose();if(o.isSprite)o.material.dispose()})
-    station=null
    }
-   if(!station&&g.surface.phase==='up'&&g.surface.h>600)station=makeStation(scene)
    if(g.view===1||g.surface.out)av.update(g)
-   ground(g,sound,dt,chaseY*scale,orbit);updateHud(g,camera,sound)
+   const stage=ground(g,sound,dt,chaseY*scale,orbit,air)
+   buffeting()
+   camera.updateMatrixWorld()
+   placeStation(stage,air)
+   updateWorld(g,camera,air,model.ship,stage)
+   clouds(stage,camera,g,air,model.ship)
+   const pose=camera.quaternion.clone().premultiply(g.surface.basis)
+   if(g.view===3){
+    shipWas=(shipWas||V()).copy(g.pos).multiplyScalar(U)
+    g.freePos.copy(camera.position).sub(model.ship.position).applyQuaternion(g.surface.basis).add(shipWas)
+    g.freeQ.copy(pose);g.fromCam=false
+   }
+   const [r,a,el,o]=g.sky(pose,g.view===3?g.freePos.clone().divideScalar(U):g.pos)
+   view.render(g.t,r,a,el,o,1,false,false,false,g.far,stage)
+   updateHud(g,camera,sound)
    return
   }
   if(local){
-   local=false;view.surfaceSize(false);ground.release()
+   local=false;view.surfaceSize(0)
+   scene.add(model.ship,interior.room)
   }
-  if(!station)station=makeStation(scene)
-  if(g.entry&&!g.entry.departing&&g.entry.alt<5100)prepare(g.entry.id)
-  else if(ground&&(!g.entry||g.entry.alt>6800))ground.release()
+  const tide=air?.id===2&&air.weight>0
+  if(tide)prepare(2)
+  else if(g.entry&&!g.entry.departing&&g.entry.alt<5100)prepare(g.entry.id)
+  else ground?.release()
   station.userData.actuate(g)
   model.ship.position.copy(g.pos).multiplyScalar(U);model.ship.quaternion.copy(g.q)
   // One Ranger in every view: the hull and the cabin inside it are both drawn, from the pilot seat and from outside.
-  model.ship.visible=true;station.visible=!g.ringLost&&(g.sol===g.stationSol||g.carrier)
-  station.position.copy(g.body[1]).multiplyScalar(U);station.quaternion.copy(g.stationQ)
+  model.ship.visible=true
+  placeStation(scene,air)
   if(g.carrier||g.docked){
    if(g.carrier)station.position.copy(g.pos).multiplyScalar(U)
    model.ship.position.copy(station.position).add(V(0,0,contactRange).applyQuaternion(g.mount))
@@ -360,17 +406,15 @@ function main(){
   interior.update(g,sound,dt)
   let free=g.view===3
   // The free camera rides along with the ship's orbit; its own thrust moves it relative to that frame.
-  if(free&&!g.fromCam&&shipWas&&!g.surface&&!g.entry)g.freePos.add(model.ship.position).sub(shipWas)
+  if(free&&!g.fromCam&&shipWas)g.freePos.add(model.ship.position).sub(shipWas)
   shipWas=(shipWas||V()).copy(model.ship.position)
-  if(free&&g.fromCam){if(!g.surface&&!g.entry){g.freePos.copy(camera.position);g.freeQ.copy(camera.quaternion)}else g.freeMoved=true;g.fromCam=false}
+  if(free&&g.fromCam){g.freePos.copy(camera.position);g.freeQ.copy(camera.quaternion);g.fromCam=false}
   camera.quaternion.copy(g.q)
   if(!g.linked||g.view!==2)tracking=false
-  if(g.view===8)ventralCam(camera,model.ship)
-  else if(g.view===7)dockCam(camera,g,station,model.ship)
-  else if(g.view>=4)mounted(camera,g,g.carrier?station:model.ship)
+  if(g.view>=4)mounted(camera,g,model.ship,station)
   else if(g.view===2){
    const y=chaseY
-   const touch=pad.enabled.matches&&!hide&&!g.entry&&!g.fall
+   const touch=pad.enabled.matches&&!hide&&!g.fall
    const focal=innerHeight*camera.projectionMatrix.elements[5]/2
    let tilt=0,raise=1
    if(g.linked){
@@ -410,7 +454,8 @@ function main(){
    orbit?.(g.linked?station.position:model.ship.position)
    // Frame the ship above the touch controls, keeping the nose view level on release.
    if(touch&&!g.linked){
-    tilt=raise*Math.atan(Math.min(innerHeight*.18,100)/focal)
+    // The change to a local flight frame must not move the horizon.
+    tilt=raise*(1-proximity)*Math.atan(Math.min(innerHeight*.18,100)/focal)
    }
    if(tilt)camera.rotateX(-tilt)
    // Leave the flight computer its own strip of sky beside the maneuver.
@@ -418,11 +463,6 @@ function main(){
     const framing=T.MathUtils.smoothstep(g.auto.elapsed,0,1.25)*(1-T.MathUtils.smoothstep(g.seal,0,1.6))
     camera.rotateY(-framing*Math.atan(Math.min(306/innerHeight,.60)*.46))
    }
-  }else if(free&&g.entry){
-   const relative=V(0,0,26).applyEuler(new T.Euler(-g.orbitPitch,g.orbitYaw,0,'YXZ')).applyQuaternion(g.q)
-   camera.position.copy(model.ship.position).add(relative)
-   camera.quaternion.setFromRotationMatrix(new T.Matrix4().lookAt(relative,V(),V(0,1,0).applyQuaternion(g.q)))
-   g.freePos.copy(camera.position);g.freeQ.copy(camera.quaternion)
   }else if(free){
    camera.position.copy(g.freePos);camera.quaternion.copy(g.freeQ)
    let off=camera.position.clone().sub(model.ship.position)
@@ -430,6 +470,14 @@ function main(){
    let local=camera.position.clone().sub(station.position).applyQuaternion(station.quaternion.clone().invert())
    if(station.visible&&Math.abs(local.z)<7&&Math.hypot(local.x,local.y)<35){
     local.z=Math.sign(local.z||1)*7;camera.position.copy(station.position).add(local.applyQuaternion(station.quaternion))
+   }
+   if(air){
+    const radial=camera.position.clone().sub(model.ship.position).addScaledVector(air.radial,(air.radius+air.alt)*air.scale)
+    const below=air.radius*air.scale+.62-radial.length()
+    if(below>0){
+     camera.position.addScaledVector(radial.lengthSq()?radial.normalize():air.radial,below)
+     g.freePos.copy(camera.position)
+    }
    }
   }else if(!g.inRanger){
    // Step along the local vertical before applying the player's look angle.
@@ -474,6 +522,7 @@ function main(){
    const source=g.solarFrame?solarPosition(g,10).sub(g.pos):sun.clone()
    keyDir.lerp(source.normalize(),sunlight).normalize()
   }
+  if(proximity)keyDir.lerp(planetSun,proximity).normalize()
   sunAxes[0].set(0,1,0).cross(keyDir);if(sunAxes[0].lengthSq()<1e-6)sunAxes[0].set(1,0,0);sunAxes[0].normalize()
   sunAxes[1].copy(keyDir).cross(sunAxes[0])
   // Snap the shadow frustum to whole texels so shadow edges hold still while the ring turns.
@@ -492,31 +541,40 @@ function main(){
   model.lighting.keyLight.value.set(key.color.r,key.color.g,key.color.b).multiplyScalar(baseKey/4.7)
   model.lighting.starlight.value=1-.1*outside
   model.lighting.diskWrap.value=outside
-  clouds.light(model.lighting,g)
   hemi.color.copy(hemiSky).lerp(starSky,outside);hemi.groundColor.copy(hemiGround).lerp(starGround,outside)
   hemi.intensity=1.34-.54*outside;fill.intensity=.82-.52*outside
+  hemi.position.set(0,1,0)
+  if(proximity){
+   key.intensity=T.MathUtils.lerp(key.intensity,2.4*air.sun,proximity)
+   key.color.lerp(skyKey,proximity)
+   model.lighting.keyLight.value.lerp(V(skyKey.r,skyKey.g,skyKey.b).multiplyScalar(air.sun),proximity)
+   model.lighting.starlight.value=T.MathUtils.lerp(model.lighting.starlight.value,air.sky,proximity)
+   model.lighting.diskWrap.value*=1-proximity
+   hemi.position.lerp(air.radial,proximity).normalize()
+   hemi.color.lerp(skyFill,proximity);hemi.groundColor.lerp(soilFill,proximity)
+   hemi.intensity=T.MathUtils.lerp(hemi.intensity,1.65*air.sky,proximity)
+   fill.intensity*=1-proximity
+  }
   // Baked environment: stars, Milky Way and a lobe toward the light. The cube is rebuilt only when the
   // light source (sun or disk) or the spin changes; the live direction just rotates it. Software
   // rendering and the economy tier skip or shrink it.
   {
    const size=ultra?(view.constrained?256:512):options.profile==='economy'?64:128
-   if(view.slow||!view.hdr)view.environment.clear()
+   if(view.slow||!view.hdr||proximity===1)view.environment.clear()
    else{
     view.environment.update(lit?sunColor:diskColor,2.2,1,size,(lit?'sun':'disk')+Math.round(g.spin*200))
     q.setFromUnitVectors(keyDir,envHome);scene.environmentRotation.setFromQuaternion(q)
-    scene.environmentIntensity=g.view===1||g.view===8?.12:1
+    scene.environmentIntensity=(g.view===1||g.view===8?.12:1)*(1-proximity)
    }
   }
   panelLight.intensity=cockpit?.084:0;lamp.intensity=cockpit?.78:g.view===8?9.5:0
+  panelLight.intensity*=1-proximity;lamp.intensity*=1-proximity
   if(g.view===8)lamp.position.copy(camera.position).add(V(-1.6,2,-1.7).applyQuaternion(model.ship.quaternion))
   if(cockpit){
    panelLight.position.copy(V(...g.inRanger?[-.86,1.083+deckOffset(true),-.326]:[25.87,0,-1.19]).applyQuaternion(g.inRanger?model.ship.quaternion:station.quaternion)).add(g.inRanger?model.ship.position:station.position)
    lamp.position.copy(camera.position).add(V(.29,.674,.25).applyQuaternion(g.q))
   }
-  if(g.entry){
-   const wind=g.entry.heat
-   camera.rotateX(.007*Math.sin(g.t*18)*wind);camera.rotateZ(.012*Math.cos(g.t*15)*wind)
-  }
+  buffeting()
   const telescope=g.sol&&g.scope>=0
   if(telescope){
    const direction=solarPosition(g,g.scope).sub(g.pos).normalize()
@@ -525,11 +583,12 @@ function main(){
   const near=nearPlane()
   if(Math.abs(camera.near-near)>1e-4){camera.near=near;camera.updateProjectionMatrix()}
   camera.updateMatrixWorld()
+  if(tide)ground.tide(scene,g,air)
   roll+=(-.057+g.omega.y*.44-roll)*(1-Math.exp(-dt*3.1))
   const drift=g.docked||g.carrier?0:T.MathUtils.smoothstep(g.range,50,100)
   if(g.view>=4||g.view===1)model.body.rotation.set(0,0,0)
   else model.body.rotation.set(drift*(-.023+g.omega.x*.22),0,drift*roll)
-  if(g.gearTravel>0)ground??=groundRenderer(view,model,interior,clouds)
+  if(g.gearTravel>0)ground??=groundRenderer(view,model,interior,noise)
   ground?.gear(g)
   model.update(g.t,exhaust(g),g.carrier||g.docked||g.seal||g.fall||g.eva?null:g.omega,1,null,g.translation,g.liftPower,g.precision,g.openPort)
   interior.follow(model.body)
@@ -551,7 +610,7 @@ function main(){
    }
   }
   let [r,a,el,o]=g.sky(camera.quaternion,free?g.freePos.clone().divideScalar(U):g.pos)
-  updateWorld(g,camera);clouds(scene,camera,g)
+  updateWorld(g,camera,air,model.ship);clouds(scene,camera,g,air,model.ship)
   if(g.sol){
    r=110;o.copy(camera.quaternion)
    if(telescope){model.ship.visible=false;station.visible=false;interior.room.visible=false}

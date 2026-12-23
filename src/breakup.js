@@ -43,7 +43,7 @@ function splitRing(station,event,parts,group){
 }
 
 // Keep each original mesh part in the batched draw call until damaged.
-// For the one-piece STL, cluster adjacent triangles into small hull panels.
+// Group adjacent pressure shell triangles into small hull panels.
 // The intact geometry stays immutable so a restart restores every face.
 function fracture(root,event,name,losses,fragments,group,age){
  const inverse=root.matrixWorld.clone().invert()

@@ -80,7 +80,8 @@ function moveSeat(g,dt){
  const [x,z,yaw]=out?[0,1.24,s.yaw+Math.PI]:s.seatFrom
  const travel=Math.min(lead,s.seatTime)
  const shift=lead?MathUtils.smoothstep(travel,0,Math.min(.33,lead)):0
- const a=onHull(s,-.86+(x*(1-shift)+.86)*MathUtils.smoothstep(k,0,.68),.451+(z-travel*1.56-.451)*MathUtils.smoothstep(k,.55,1))
+ const a=onHull(s,MathUtils.lerp(rangerEye[0],x*(1-shift),MathUtils.smoothstep(k,0,.68)),
+  MathUtils.lerp(rangerEye[2],z-travel*1.56,MathUtils.smoothstep(k,.55,1)))
  s.x=a.x;s.z=a.z;s.depth=localXZ(s,s.x,s.z)[1]
  s.eye=MathUtils.lerp(rangerEye[1],1.628,k);s.inPassage=true;g.yaw=s.yaw+Math.atan2(Math.sin(yaw-s.yaw),Math.cos(yaw-s.yaw))*k
  g.pitch=-.052-.08*k

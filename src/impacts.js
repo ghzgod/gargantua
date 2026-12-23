@@ -19,7 +19,6 @@ export function dockFault(g){
 // A hub open to vacuum keeps the hatch shut, docked or not.
 export const hubVented=g=>{const s=g.sections.E12;return !!s?.area&&s.pressure<60}
 // Bounds follow the rotating module frames in makeStation, in meters.
-// Sample the fore and aft ends, the pressure cabin and both wing roots.
 const modules=[]
 for(let i=0;i<12;i++){
  const a=i*Math.PI/6,c=a+Math.PI/12
@@ -27,27 +26,59 @@ for(let i=0;i<12;i++){
  if(hull.pods.includes(i))modules.push([c,28.3,2.7,1.9,1.9])
 }
 modules.push([0,(2.3+hull.inner)/2,(hull.inner-2.3)/2,1.95,1.95,spokeZ],[0,0,3.6,6.1,3.38,-.32],[0,0,7.6,8.7,3.2,-7.2],[0,-6.6,2.3,1.6,1.6,-1.23])
+// The receiver protrudes from the hub. Leave the final centimeter of
+// the gasket to the low-speed capture and alignment checks.
+const neck=receiver-.01-3
+modules.push([0,0,1.18,1.18,neck/2,3+neck/2])
 // The docked Lander extends aft of the cradle. Leave the space between its pods open.
 modules.push([0,0,2.4,8.9,1.35,-11.8])
 for(const s of [-1,1])for(const end of [-1,1])modules.push([0,s*4.38,2.92,3.8,2.52,-12.8,end*4.85])
-const probes=[[0,0,-8.6,1],[0,0,-4,1.8],[0,0,0,2],[0,0,4,1.7],[0,0,rangerFace-1,1],[4.2,0,2,1.4],[-4.2,0,2,1.4]]
+const frames=modules.map(([angle,d,w,b,h,zc=0,offset=0])=>({angle,d,w,b,h,zc,offset,c:Math.cos(angle),s:Math.sin(angle)}))
+
+// Overlapping contact spheres fit the longitudinal pressure cabin, both
+// swept wings and the underside of each drive bay. The last row stays
+// inside the sealing plane. Positions and radii are in hull meters.
+const nose=rangerFace-18.5
+export const rangerProbes=[
+ [0,0,nose+.84,1.01],[0,0,-7,1.42],[0,0,-4.56,1.61],[0,0,-2.04,1.83],
+ [0,.1,.65,2],[0,.07,3.17,1.94],[0,0,5.72,1.73],
+ [0,0,rangerFace-1,1],[0,-.62,rangerFace-.81,.81]
+]
+for(const side of [-1,1])for(const [x,y,z,r] of [
+ [1.15,.025,nose+.77,.94],[2.15,.07,nose+.72,.9],[2.26,.13,-8.39,1.32],[2.51,.11,-6.54,1.57],
+ [1.19,-.12,-8.14,.89],[1.13,-.17,-5.78,1.11],[1.32,-.19,-3.27,1.14],
+ [2.66,0,-4.57,1.68],[3.27,-.095,-2.65,1.86],[1.73,.12,-1.61,1.71],[3.76,-.23,-.43,1.75],
+ [4.51,-.63,1.12,1.41],[2.15,.13,1.07,1.93],[3.51,.06,2.87,1.63],[1.74,.17,2.93,1.81],
+ [2.42,.06,4.38,1.77],[1.11,.09,5.01,1.49],[2.09,.02,6.13,1.71],[2.54,-.17,7.3,1.005],
+ [1.05,.1,6.97,1.36],[2.41,-.62,7.48,.86],[1.61,-.68,7.42,.924],[.93,-.665,7.4,.942],[.422,-.69,7.49,.85],
+])rangerProbes.push([side*x,y,z,r])
+
 export function structureHit(g,U){
  if(g.range>46)return
  const inverse=g.stationQ.clone().invert()
  const center=g.pos.clone().sub(g.body[1]).multiplyScalar(U).applyQuaternion(inverse)
+ const pose=inverse.multiply(g.q),pos=vec()
  let hit=null
- for(const [x,y,z,r] of probes){
-  const pos=vec(x,y,z).applyQuaternion(g.q).applyQuaternion(inverse).add(center)
-  for(const [angle,d,w,b,h,zc=0,offset=0] of modules){
+ for(const [x,y,z,r] of rangerProbes){
+  pos.set(x,y,z).applyQuaternion(pose).add(center)
+  for(const {angle,d,w,b,h,zc,offset,c,s} of frames){
    if(Math.abs(pos.z-zc)>h+r)continue
-   const c=Math.cos(angle),s=Math.sin(angle)
    const u=pos.x*c+pos.y*s-d,v=-pos.x*s+pos.y*c-offset
    if(Math.abs(u)>w+r||Math.abs(v)>b+r)continue
-   const normal=vec(u,v,pos.z-zc)
-   normal.sub(normal.clone().clamp(vec(-w,-b,-h),vec(w,b,h)))
-   const pen=r-normal.length()
-   if(pen<=0||pen<=hit?.pen)continue
-   if(!normal.lengthSq())normal.set(0,0,pos.z>=0?1:-1)
+   const dz=pos.z-zc
+   const normal=vec(u-Math.max(-w,Math.min(w,u)),v-Math.max(-b,Math.min(b,v)),dz-Math.max(-h,Math.min(h,dz)))
+   let pen=r-normal.length()
+   if(pen<=0)continue
+   if(!normal.lengthSq()){
+    // A fast grazing strike can put the probe center inside a module
+    // during a step. Separate through its nearest face, including depth.
+    const du=w-Math.abs(u),dv=b-Math.abs(v),dw=h-Math.abs(dz)
+    pen+=Math.min(du,dv,dw)
+    if(du<=dv&&du<=dw)normal.x=Math.sign(u)||1
+    else if(dv<=dw)normal.y=Math.sign(v)||1
+    else normal.z=Math.sign(dz)||1
+   }
+   if(pen<=hit?.pen)continue
    normal.normalize().applyAxisAngle(spinAxis,angle)
    const point=pos.clone().addScaledVector(normal,-r).applyQuaternion(g.stationQ)
    hit={point,pen,normal:normal.applyQuaternion(g.stationQ)}

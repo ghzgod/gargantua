@@ -1,30 +1,11 @@
 import {liftDemand,driftBrake} from './poweredFlight'
 import {aimInputs} from './controls'
 import {gravity as localGravity} from './gravity'
+import {airDensity,airTop,ceiling,landingSite,planetRadius as span} from './atmosphere'
 import {V,clamp} from './render'
 import {beginLanding} from './landing'
 import {Quaternion,Matrix4} from 'three'
 
-// Chart radii are exaggerated. In a body's local frame a radius maps to
-// this many meters. Keep the 2g long-course clock separate from local flight.
-const span=[0,0,12000,13500,14700]
-
-export const ceiling=1800
-// Optical haze is visible above the altitude where we start applying drag.
-// Both scene scales use the same radial coordinate in scaled meters.
-export function cloudProfile(id,h){
- const smooth=(a,b)=>{const t=clamp((h-a)/(b-a),0,1);return t*t*(3-2*t)}
- const reveal=smooth(id===3?900:370,ceiling-90)
- return {radius:span[id],haze:1-smooth(ceiling,span[id]*.76),
-  cover:reveal*(1-smooth(ceiling+90,ceiling+2600)),
-  immersed:reveal*(1-smooth(ceiling+90,ceiling+730))}
-}
-// The scaled atmosphere ends below the station's 1.23-radius holding orbit.
-// Taper to vacuum above the solid deck. Heat, drag and haze share the cutoff.
-export function airDensity(id,h){
- const t=clamp((h-ceiling)/(.2*span[id]-ceiling),0,1)
- return Math.exp(-Math.max(0,h)/4200)*(1-t*t*(3-2*t))
-}
 export function altitude(g,id,radius){
  return (g.pos.distanceTo(g.body[id])/radius-1)*span[id]
 }
@@ -70,8 +51,9 @@ export function entryInputs(g,id,radius,dt){
   const tangent=right.cross(toward).normalize()
   const tilt=noseTarget(id,alt)
   const aim=toward.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(tangent,Math.sin(tilt)).normalize()
-  const turn=new Quaternion().setFromUnitVectors(forward,aim)
-  const goal=g.q.clone().rotateTowards(turn.multiply(g.q),dt*.21)
+  // Give the rate controller the entire remaining rotation so it can
+  // brake before reaching the requested pitch instead of overshooting.
+  const goal=new Quaternion().setFromUnitVectors(forward,aim).multiply(g.q)
   return {...aimInputs(g,dt,goal),drive:clamp(forward.dot(toward)*1.6,0,1)}
 }
 export function approachPlanet(g,id,radius,dt,forward,drive,boost,brake,vtol=false,airbrake=false){
@@ -85,7 +67,7 @@ export function approachPlanet(g,id,radius,dt,forward,drive,boost,brake,vtol=fal
   // under power toward the world without a 130 m dead zone.
   if(g.range<130&&!g.guided&&alt>ceiling&&!g.manualEntry&&!(drive>0&&forward.dot(toward)>.45))return false
   if(g.manualEntry&&!drive&&!g.guided&&g.range<18)return false
-  entry=g.entry={id,alt,velocity:g.vel.clone().multiplyScalar(g.range<130?840:scale).clampLength(0,1200),sink:0,heat:0}
+  entry=g.entry={id,alt,velocity:g.vel.clone().multiplyScalar(g.range<130||g.departure?.guiding?840:scale).clampLength(0,1200),sink:0}
   g.manualEntry=false
  }
  entry.band=null
@@ -146,11 +128,11 @@ export function approachPlanet(g,id,radius,dt,forward,drive,boost,brake,vtol=fal
   }
  }
 
- entry.heat=clamp(density*v.lengthSq()/39000,0,1)
  entry.sink=v.dot(toward);entry.braking=slow>0
  g.pos.addScaledVector(v,dt/scale);g.vel.copy(v).divideScalar(scale)
  entry.alt=altitude(g,id,radius)
  entry.density=airDensity(id,entry.alt)
+ if(id!==4&&entry.alt<=airTop(id)&&entry.sink>0)entry.site??=landingSite(entry,frame(g,id,radius))
  if(entry.sink>0&&!lifting)entry.manualLift=false
  if(entry.alt<11000&&entry.sink>=0&&!entry.manualLift&&!lifting&&entry.hold==null)advise(g,entry,id,forward.dot(toward),target)
  if(entry.alt<=ceiling){

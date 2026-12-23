@@ -2,10 +2,11 @@ import {crewLocation} from './sensors'
 import {manual,poweredFlight} from './poweredFlight'
 import {guidance,checkIce} from './ice'
 import {gravity as localGravity} from './gravity'
+import {airDensity,ceiling,planetRadius,siteFrame} from './atmosphere'
 import {V,clamp} from './render'
 import {terrain,contactFloor,gearDrop,unitRange} from './terrain'
 import {period} from './breaker'
-import {service,recoveryAction,floatHull,speed,weather} from './swell'
+import {service,recoveryAction,floatHull,speed,weather,windStrength} from './swell'
 import {Euler,MathUtils} from 'three'
 import {crewStep,boarding} from './airlock'
 export {onHull,atPort} from './airlock'
@@ -24,8 +25,7 @@ export function surfaceBasis(s){
 }
 export function beginLanding(g,entry=null){
  if(g.surface||g.carrier||g.docked||g.auto||g.sol||g.arrival<2||g.arrival>4)return
- if(g.view>=7)g.view=2
- const power=g.thrust
+ const power=g.thrust,site=g.entry?.site
  g.velocityHold();g.guided=false;g.thrust=power;g.scan=0;g.entry=null;g.guided=false
 
  g.resumeClimb=false
@@ -34,9 +34,18 @@ export function beginLanding(g,entry=null){
   local,water:0,passes:0,waveOrigin:0,heave:0,heaveRate:0,swell:0,flood:null,spool:0,hatch:0,crewInside:true,inPassage:true,
   yaw:0,yawRate:0,rollRate:0,pitchRate:0,pitch:0,orbitYaw:g.orbitYaw??0,orbitPitch:g.orbitPitch??.22,
   attitude:local.attitude.clone(),move:0,pace:0,impact:0,sink:entry?.sink??54,vx:entry?.lateral??0,vz:entry?.longitudinal??0,shipZ:0,bank:0,bot:V(4,0,10),stride:0,robotSpeed:0,roll:0,heading:Math.PI,wind:0,touch:-100,warning:0,shipX:0}
+ if(site){
+  const s=g.surface,{x,z,basis}=siteFrame(site,local.normal,planetRadius[id])
+  const inverse=basis.clone().invert()
+  const drift=V(s.vx,0,s.vz).applyQuaternion(local.basis).applyQuaternion(inverse)
+  s.vx=drift.x;s.vz=drift.z;s.shipX=x;s.shipZ=z
+  s.attitude.multiplyQuaternions(inverse,g.q)
+  s.local={...local,basis:site,normal:V(0,1,0).applyQuaternion(site),attitude:s.attitude.clone()}
+ }
  surfaceBasis(g.surface)
  g.surface.gearHeight=gearDrop(g.gearTravel)
  weather(g,g.surface)
+ g.surface.wind=windStrength(g.surface)
  g.omega.set(0,0,0)
 }
 export function surfaceAct(g,k){
@@ -183,7 +192,7 @@ export function surfaceStep(g,dt,c){
   if(wave||survey||(returning&&!auto?.hold))goal=clamp(.65*(s.h-(wave?1310:cruise)),-49,target)
   else if(brake||auto?.hold)goal=0
   else if(climb)goal=-Math.min(55,6+.12*s.h)*Math.abs(drive)
-  const drag=.00051*s.sink*Math.abs(s.sink)*Math.exp(-s.h/3200)
+  const drag=.00051*s.sink*Math.abs(s.sink)*airDensity(s.id,s.h)
   const weight=gravity/(1+s.h/(s.local.radius*s.local.scale))**2
   const lift=clamp(weight-drag+(s.sink-goal)*3.2,0,gravity+17)
   s.sink+=dt*(weight-drag-lift)
@@ -216,7 +225,7 @@ export function surfaceStep(g,dt,c){
   s.pitch+=(-.4*dive-.045*authority+fore*.009-s.pitch)*Math.min(1,dt*3)
 
   g.thrust=survey&&!wave?.5:0;g.liftPower=lift/(gravity+17)
-  if(s.h>=1800&&s.sink<0){s.phase='up';s.abort=true;s.manualLift=true;s.run=0}
+  if(s.h>=ceiling&&s.sink<0){s.phase='up';s.abort=true;s.manualLift=true;s.run=0}
   const floor=contactFloor(s)
   if(!s.explore&&!wave&&s.h<=floor+.001&&s.sink>0){
    const excess=Math.max(0,s.sink-(g.gearTravel>.96?5:2.4))
@@ -288,13 +297,13 @@ export function surfaceStep(g,dt,c){
   }
  }else g.thrust=0
  checkIce(s,g)
- s.wind=s.flood==='riding'?1:s.id!==2?.12:clamp(1-s.left/78,0,1)*clamp((s.left+34)/22,0,1)
+ s.wind=windStrength(s)
  const {radius,scale,attitude}=s.local
  const basis=surfaceBasis(s)
  // The pose and planet-relative location remain continuous at the change of scale.
  s.attitude.setFromEuler(new Euler(s.pitch,s.yaw,s.bank,'YXZ'))
  if(s.abortAttitude)s.attitude.slerp(s.abortAttitude,Math.exp(-s.run*1.6))
- if(s.phase==='down'&&!s.free)s.attitude.slerp(attitude,MathUtils.smoothstep(s.h,1110,1800))
+ if(s.phase==='down'&&!s.free)s.attitude.slerp(attitude,MathUtils.smoothstep(s.h,1110,ceiling))
  g.q.copy(basis).multiply(s.attitude)
  const radial=V(0,1,0).applyQuaternion(basis)
  g.pos.copy(g.body[s.id]).addScaledVector(radial,radius+(s.h+s.heave)/scale)
@@ -305,11 +314,12 @@ export function surfaceStep(g,dt,c){
    fuel:g.tanks.ranger,engine:g.engine,spool:g.spool,x:s.shipX,z:s.shipZ,yaw:s.yaw,
    heave:s.heave,elapsed:s.t,sample:s.sample,scans:g.scans.slice(),surveyLog:g.surveyLog}
  }
- if(s.phase==='up'&&s.h>=1800){
+ if(s.phase==='up'&&s.h>=ceiling){
   g.descentStart=null;g.surface=null;g.omega.set(0,0,0)
   const velocity=radial.clone().multiplyScalar(-s.sink)
   if(s.manualLift)velocity.add(V(s.vx,0,s.vz).applyQuaternion(basis).projectOnPlane(radial))
-  g.entry={id:s.id,alt:g.altitude,sink:s.sink,heat:0,velocity,departing:!s.manualLift,climbed:true,manualLift:!!s.manualLift,hold:s.hold}
+  g.entry={id:s.id,alt:g.altitude,sink:s.sink,velocity,departing:!s.manualLift,climbed:true,manualLift:!!s.manualLift,hold:s.hold}
+  if(s.id!==4)g.entry.site=s.local.basis.clone()
   g.guided=false
   g.vel.copy(g.entry.velocity).divideScalar(scale);g.updateEnvironment()
   g.orbitYaw=s.orbitYaw;g.orbitPitch=s.orbitPitch
