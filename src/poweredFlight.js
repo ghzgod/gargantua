@@ -2,7 +2,8 @@ import {Euler} from 'three'
 import {clamp} from './render'
 import {gravity} from './gravity'
 import {contactFloor} from './terrain'
-import {airDensity} from './atmosphere'
+import {airlockReady} from './airlock'
+import {airDensity,planetRadius} from './atmosphere'
 
 // A manual handoff retains the instantaneous attitude, velocity and rates.
 // Landing guidance and ascent guidance always require separate commands.
@@ -23,7 +24,7 @@ export function manual(g){
 export function lockHeight(g){
  if(g.assisting)return
  const s=g.surface,e=g.entry
- if(!s&&!e||s&&(s.out||s.impact||s.hatch||s.flood&&s.flood!=='ready')||!g.fuel||g.engine!=='ready')return
+ if(!s&&!e||!airlockReady(s)||s&&(s.impact||s.flood&&s.flood!=='ready')||!g.fuel||g.engine!=='ready')return
  const target=s||e
  if(target.hold!=null){target.hold=null;g.message('Altitude hold off',1.6);return}
  if(s?.phase==='landed'){s.phase='up';s.manualLift=true;s.guided=false;s.h=Math.max(0,s.heave);s.heave=s.heaveRate=0}
@@ -32,24 +33,27 @@ export function lockHeight(g){
  target.hold=s?Math.max(s.h,1):e.alt
  g.message('Altitude hold · '+target.hold.toFixed(1)+' m',2)
 }
-// Keep one throttle across entry, surface flight and escape. Start a new
-// press at the actual output, including any thrust left from the last tap.
-export function spoolLift(g,dt,pressed){
+// The hover mark is static balance, before aerodynamic or forward thrust.
+export function hoverPower(g){
+ const s=g.surface,e=g.entry
+ if(!s&&!e)return 0
+ const id=s?.id??e.id,h=s?s.h+s.heave:e.alt
+ return weightAt(id,h)/(gravity[id]+17)
+}
+export const weightAt=(id,h)=>gravity[id]/(1+h/planetRadius[id])**2
+
+// One valve across both flight scales. A full-power cut takes 120 ms.
+// A small pulse stops sooner and a new command ramps from actual output.
+export function spoolLift(g,dt,pressed,setting=0){
  const s=g.surface
- if(!g.fuel||g.engine!=='ready'||!(s||g.entry||g.liftAxis)||s&&(s.out||s.hatch||!s.crewInside||s.impact||s.flood&&s.flood!=='ready')){
+ if(!g.fuel||g.engine!=='ready'||!(s||g.entry||g.liftAxis)||!airlockReady(s)||s&&(s.impact||s.flood&&s.flood!=='ready')){
   g.liftJet=null
   return
  }
- if(pressed){
-  const power=Math.min(1,g.liftPower+dt/.46)
-  g.liftJet={power,peak:power,released:0}
- }else if(g.liftJet){
-  const jet=g.liftJet
-  jet.released+=dt
-  const t=clamp((jet.released-.24)/1.76,0,1)
-  jet.power=jet.peak*(1-t*t*(3-2*t))
-  if(t===1)g.liftJet=null
- }
+ const target=pressed?1:clamp(setting,0,1)
+ const current=g.liftJet?.power??0
+ const power=current+clamp(target-current,-dt/.12,dt/.46)
+ g.liftJet=power>0?{power}:null
 }
 // Positive sink is downward. Hold height using feedback and gravity feed-forward.
 // The force is limited, so arresting a high sink rate requires real clearance.
@@ -68,7 +72,7 @@ export function driftBrake(speed,limit,lift){
 export function poweredFlight(g,s,dt,c){
  const initialFloor=contactFloor(s)
  const {drive=0,brake=false,x=0,y=0,side=0,boost=false}=c
- const weight=gravity[s.id]/(1+s.h/(s.local.radius*s.local.scale))**2
+ const weight=weightAt(s.id,s.h+s.heave)
  const air=airDensity(s.id,s.h),limit=gravity[s.id]+17
  const powered=g.fuel>0&&g.engine==='ready'
  const approach=(v,goal,acc)=>v+clamp(goal-v,-acc*dt,acc*dt)
@@ -87,25 +91,24 @@ export function poweredFlight(g,s,dt,c){
  const speed=Math.hypot(s.vx,s.vz)
  g.thrust=powered?approach(g.thrust,brake?0:drive,3.8):0
  const acceleration=(boost?25:16)*g.thrust
- // Powered lifting body. Dynamic pressure builds with forward airspeed.
- // Trim to one gravity in level powered flight, with less authority in a bank.
- s.transition=Math.sqrt(weight/(.0046*air))
+ // The wing deflects airflow. Its force is perpendicular to the flight
+ // path and stalls at high incidence. Level, zero-incidence lift is zero.
+ const path=Math.atan2(-s.sink,Math.max(0,forward))
+ const aoa=s.pitch-path
  const q=Math.max(0,forward)**2*.0046*air
- const share=clamp(q/weight,0,1)
- const normal=share*clamp((weight+1.32*s.sink)/Math.max(.4,Math.cos(s.bank)),-3,weight*2.35)*Math.max(0,Math.cos(s.pitch))
- const wing=normal*Math.cos(s.bank)
+ const normal=clamp(q*Math.sin(2*aoa),-24,24)
+ const wing=normal*Math.cos(s.bank)*Math.cos(path)
  const passive=wing+acceleration*Math.sin(s.pitch)+.00051*air*s.sink*Math.abs(s.sink)
  const lift=powered?liftDemand(s,s.h,weight,passive,limit,g.liftJet?.power,brake):0
  const arrest=powered&&s.hold!=null&&!drive&&!side?driftBrake(speed,limit,lift):0
  g.liftPower=Math.hypot(lift,arrest)/limit
  s.hover=!!brake||s.hold!=null
- s.airspeed=Math.max(0,forward);s.support=share
+ s.airspeed=Math.max(0,forward);s.support=wing/weight
  s.sink+=dt*(weight-passive-lift)
  s.h+=dt*(-s.sink)
- const thrust=acceleration*Math.cos(s.pitch)
- const lateral=side*9-cross*(.22+.025*speed)-normal*Math.sin(s.bank)
+ const thrust=acceleration*Math.cos(s.pitch)-normal*Math.cos(s.bank)*Math.sin(path)
+ const lateral=(powered?side*9:0)-cross*(.22+.025*speed)-normal*Math.sin(s.bank)
  // Present the broad underside to the flow in a flare or extend the brakes.
- const aoa=s.pitch+Math.atan2(s.sink,Math.max(1,forward))
  const drag=arrest/Math.max(.001,speed)+air*speed*(.00057+.00048*Math.max(0,(normal/weight)**2-1)+.0034*Math.sin(aoa)**2+(c.precision?.004:0)+g.gearTravel*.0008)+(brake?1.27:0)
  s.vx+=dt*(-sn*thrust+cs*lateral-drag*s.vx)
  s.vz+=dt*(-cs*thrust-sn*lateral-drag*s.vz)
@@ -133,7 +136,7 @@ export function poweredFlight(g,s,dt,c){
   const excess=Math.max(0,normalSpeed-(gear&&!tilted?5:2.4),(speed-(gear?13:7))*.06)
   if(excess>0)g.integrity=Math.max(0,g.integrity-8*excess**1.25)
   if(!g.integrity||excess>5){
-   s.crash=s.id===2?'Water impact':'Terrain collision';s.impact=.01;g.thrust=g.liftPower=0
+   s.crash=s.id===2?'Water impact':'Terrain collision';s.impact=.01;g.liftJet=null;g.thrust=g.liftPower=0
    g.message(s.crash,3)
   }else{
    g.resumeClimb=false;s.h=0;s.phase='landed';s.hold=null;s.free=s.manualLift=false

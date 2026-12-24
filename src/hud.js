@@ -2,7 +2,8 @@ import {contactRange} from './rendezvous'
 import {recoveryAction} from './swell'
 import {nextShelf,clearance} from './ice'
 import {mountName} from './mounts'
-import {atPilotSeat} from './airlock'
+import {atPilotSeat,airlockReady,airlockOpen} from './airlock'
+import {hatchLabel} from './sensors'
 import {withinReach} from './companion'
 import {engineLabel,propulsion,relativeSpeed} from './power'
 import {atPort,atSurveyUnit,sampleRange,risk,onHull} from './landing'
@@ -11,7 +12,6 @@ import {solarPlan} from './solar'
 import {eta} from './transfers'
 import {rooms,placeName} from './layout'
 import {icon} from './icons'
-import {compactLayout} from './touch'
 import {arrivalCalls} from './lines'
 import {build,buildDate} from './version'
 import {solarNames,destinations,secs,earthTime,localHour,U,lostHold,timeFactors,dockDecisionSeconds} from './flight'
@@ -34,7 +34,7 @@ const tool=(a,i,t)=>btn(a,icon(i,20),t,'tool')
 const label=(i,txt)=>icon(i,15)+'<span>'+txt+'</span>'
 const keys=(k,t)=>'<span>'+k.split(' ').map(key).join('')+'<em>'+t+'</em></span>'
 const quick=(action,image,title,hotkey='')=>btn(action,icon(image,18)+'<span>'+title+'</span>'+(hotkey?key(hotkey):icon('arrow',15)),title,'quick')
-export function setup(){
+export function setup(compact){
  const shade=document.createElement('div')
  shade.id='vision';shade.hidden=true;shade.setAttribute('aria-hidden','true')
  $('hud').after(shade)
@@ -48,6 +48,7 @@ export function setup(){
   ${tool('full','full','Enter fullscreen')}${tool('pause','pause','Pause (Esc)')}
   <div id="flightOptions" hidden>
    <div class="drawerTitle"><i></i>Gargantua</div>
+   <button id="dockShortcut" class="quick" data-do="dock" hidden>${icon('orbit',18)}<span>Dock to Endurance</span>${icon('arrow',15)}</button>
    <div id="crewOptions"></div>
    ${quick('settings','settings','Flight settings')}${quick('help','keys','Controls','?')}
    ${quick('sound','sound','Sound','M')}${quick('hideHud','eye','Hide HUD','H')}
@@ -67,11 +68,15 @@ export function setup(){
  <section class="throttle"><span id="propulsionLabel">Thrust</span><div class="track"><div id="burn"></div></div><b id="thrust">0%</b></section>
  </div>
  <div id="ball"><canvas id="attitude" width="420" height="272"></canvas></div>
+ <div id="clockRail">
+ <div id="actions"></div>
+ <button class="tars" data-do="tars" aria-label="Talk to TARS" aria-keyshortcuts="E"><span class="vox">${icon('wave',21)}</span><span><span class="talkLabel">Talk to </span>TARS</span>${key('E')}</button>
  <div class="instruments right">
  <div class="clock"><small>${label('clock','Ship time')}</small><b id="shiptime"></b></div>
  <div class="clock"><small>${label('earth','Earth time')}</small><b id="earth"></b></div>
  <div class="clock ratio"><small>Time dilation</small><b id="dilation"></b></div>
  <div id="localHour"></div>
+ </div>
  </div>
  </div>
  <div id="warp" hidden>
@@ -83,7 +88,6 @@ export function setup(){
   <div id="mobileGuide"></div><div id="entryBand"></div><span id="flightReadings"></span><span id="clocks"></span>
  </div>
  <div id="spinMatch" hidden></div>
- <div id="actions"></div>
  <button id="leaveSeat" hidden data-do="stand" aria-label="Leave seat" aria-keyshortcuts="F">${icon('cockpit',18)} Leave seat ${key('F')}</button>
  <button id="centerHead" hidden>Face forward <kbd>V</kbd></button>
  <aside id="arrivalPrompt" hidden aria-label="Planetary arrival">
@@ -105,7 +109,6 @@ export function setup(){
  </aside>
  <div id="subtitle"></div>
  <footer>
- ${btn('tars','<span class="vox">'+icon('wave',23)+'</span><span>TARS</span><i></i>'+key('E'),'Talk to TARS (E)','tars')}
  <div id="flightKeys" class="legend">${keys('W S','Thrust')+keys('A D','Strafe')+keys('← →','Roll')+keys('↑ ↓','Pitch')+keys('Shift','Boost')+keys('Space','Brake')}</div>
  <div id="cameraKeys" class="legend" hidden>${keys('I J K L','Move cam')+keys('U N','Height')+keys('W A S D','Fly')+keys('Shift','Speed')+keys('Drag','Look')}</div>
  <button id="mobileSleep" data-do="sleep" aria-label="Sleep to arrival" hidden>Sleep</button><button id="mobilePilot" data-do="autopilot" hidden></button><button id="trimToggle" aria-expanded="false" aria-controls="trim" hidden>Trim</button>
@@ -114,6 +117,15 @@ export function setup(){
  ${btn('map',icon('orbit',21)+'<span class="fullMap">System map</span><span class="smallMap">Map</span>'+key('G'),'Open system map (G)','map')}
  </footer>
 `
+ const talk=document.querySelector('#hud .tars')
+ function placeControls(){
+  if(compact.matches){
+   $('spinMatch').after($('actions'))
+   document.querySelector('#hud footer').prepend(talk)
+  }else $('clockRail').prepend($('actions'),talk)
+ }
+ placeControls()
+ compact.addEventListener('change',placeControls)
 }
 function put(k,v){let el=$(k);if(el.textContent!=v)el.textContent=v}
 function ball(g){
@@ -199,8 +211,7 @@ function arrangeActions(markup,small,g,details){
    buttons.find(b=>b.dataset.do==='stand'&&$('leaveSeat').hidden)
   for(const button of buttons){
    const cmd=button.dataset.do
-   if(cmd==='autopilot'||button.id==='talkPrompt'){
-    // Autopilot and TARS already have permanent thumb controls.
+   if(cmd==='autopilot'){
     button.remove()
    }else if(button!==primary||!$('warp').hidden){
     if(cmd==='stand'&&!$('leaveSeat').hidden){button.remove();continue}
@@ -234,11 +245,11 @@ export function cueTakeControl(){
  const lit={boxShadow:'0 0 14px 2px #ffbb6e70, inset 0 0 0 1px #ffcb88',borderColor:'#ffdb9a',easing:'ease-in-out'}
  button.animate([dim,lit,dim],{id:'takeControl',duration:1150})
 }
-function manualPrompt(g){
+function manualPrompt(g,small){
  const req=g.interrupted,el=$('coursePrompt')
  el.hidden=!req?.prompt||g.fall||g.dead||g.surface||g.seal||g.linked&&g.walk
  if(el.hidden)return
- el.classList.toggle('folded',req.folded??matchMedia(compactLayout).matches)
+ el.classList.toggle('folded',req.folded??small)
  if(req===lastReq&&g.t<estimateAt)return
  lastReq=req;estimateAt=g.t+3
  const name=req.type==='solar'?solarName(req.destination):req.type==='tour'?'scenic orbit':destinations[req.id][0]
@@ -260,12 +271,12 @@ function spinVision(g){
  shade.style.opacity=String(Math.min(1,depth*2.7))
  shade.style.setProperty('--dark',Math.max(0,(depth-.68)/.32))
 }
-export function updateHud(g,camera,sound){
+export function updateHud(g,camera,sound,small){
  spinVision(g)
- const small=matchMedia(compactLayout).matches
  const st=g.arrival
  const dockButton=!g.ringLost&&!g.walk&&!g.surface&&!g.fall&&(g.auto?.legs||g.seal||g.docked||(!g.carrier&&g.sol===g.stationSol&&g.range<125))
  $('dockCam').hidden=!dockButton
+ $('dockShortcut').hidden=!g.canDock
  const atHub=g.view===7&&dockButton
  document.querySelectorAll('.camera').forEach((el,i)=>{
   const current=String(i===4?!!atHub:i===3?g.view>=4&&!atHub:g.view===i+1)
@@ -341,7 +352,7 @@ export function updateHud(g,camera,sound){
  const elapsed=earthTime(visit?g.surface.t*g.rate:g.far)
  const clockLabel=$('earth').previousElementSibling
  if(clockLabel.dataset.visit!==String(visit)){clockLabel.dataset.visit=String(visit);clockLabel.lastChild.textContent=visit?'Earth · Visit':'Earth · Mission'}
- put('earth',elapsed);$('earth').classList.toggle('longTime',elapsed.length>10)
+ put('earth',elapsed)
  put('dilation',(g.rate>=100?Math.round(g.rate).toLocaleString('en-US'):g.rate.toFixed(3))+'×')
  put('localHour',localHour(g.rate))
  $('meters').classList.toggle('planetTime',!!(g.entry||g.surface))
@@ -378,7 +389,7 @@ export function updateHud(g,camera,sound){
  // Keep this control independent of the frequently replaced guidance panel.
  const assistedSeat=g.view===1&&(g.assisting||g.seal)&&g.canStand
  $('leaveSeat').hidden=!assistedSeat
- const apLabel=g.assisting?'Take control':g.surface?.phase==='landed'?'TARS':'Engage autopilot'
+ const apLabel=g.assisting?'Take control':'Engage autopilot'
  const ap=()=>btn('autopilot',apLabel+' '+key('T'),apLabel)
  let a='',approach=''
  if(g.auto)a=ap()
@@ -473,7 +484,7 @@ export function updateHud(g,camera,sound){
  }
  if(g.auto?.next)a='<div class="guidance">Next · '+destinations[g.auto.next.id][0]+'</div>'+a
  if(g.auto?.type==='tour')a='<div class="guidance">Scenic orbit · '+destinations[g.auto.id][0]+' · '+eta(g.auto.duration-g.auto.elapsed)+'</div>'+ap()
- manualPrompt(g)
+ manualPrompt(g,small)
  $('centerHead').hidden=g.view!==1||g.walk||Math.hypot(g.yaw,g.pitch)<.08
  let s=g.surface
  document.body.classList.toggle('atmo',!!g.entry||!!s&&!s.out&&s.phase!=='landed')
@@ -509,11 +520,12 @@ export function updateHud(g,camera,sound){
   if(s.phase==='landed'&&!s.impact){
    if(s.out&&s.inPassage){
     $('waypoint').hidden=true
-    const wait=s.hatch<1
+    const wait=!airlockOpen(s)||s.closing
+    const status=wait?hatchLabel(s,true):'Hatch open'
     put('status',s.depth<3?'Ranger cabin':s.depth<8.21?'Airlock':'Ramp')
-    put('class',s.seatMotion?'Harness':s.closing?'Sealing':wait?'Opening hatch':'Hatch open')
+    put('class',s.seatMotion?'Harness':status)
     if(!s.seatMotion&&(!seat||!s.crossed&&Math.cos(g.yaw-s.yaw)<0))
-     a='<div class="guidance">'+(wait?'Opening ramp':s.crossed?'Walk between the seats':'W · Walk toward the ramp')+'</div>'
+     a='<div class="guidance">'+(wait?status:s.crossed?'Walk between the seats':'Walk toward the ramp')+'</div>'
    }else if(s.out){
     const unit=s.id===3&&s.sample&&!g.surveyLog
     let home=s.sample&&!unit||warn||s.manualHome,port=atPort(s),d=sampleRange(s)
@@ -542,12 +554,14 @@ export function updateHud(g,camera,sound){
     const hint=g.aboardWalk?'Return to the Ranger pilot seat':action?'':s.flood==='ignite'?(!g.fuel?'Fuel exhausted':'Ignition needs 78% pressure'):s.flood==='purge'?(g.fuel<.75?'Insufficient propellant':'Recharging'):''
     a=s.recovering?'<div class="guidance">TARS · Recovering engines</div>':(hint?'<div class="guidance">'+hint+'</div>':'')+(action?btn(s.flood,action+' '+key('X'),action):'')
    }else{
-    put('class',s.hatch?(s.crewInside?'Sealing airlock':'Waiting for TARS'):engineLabel(g)+' · '+Math.round(g.spool*100)+'%')
-    if(!s.hatch&&!s.launchQueued){
+    const ready=airlockReady(s)
+    put('class',!ready?hatchLabel(s,true):engineLabel(g)+' · '+Math.round(g.spool*100)+'%')
+    if(!ready)a='<div class="guidance">'+hatchLabel(s,true)+'</div>'
+    if(ready&&!s.launchQueued){
      if(g.aboardWalk){
       put('class',g.walkPos.z>3.3?'Airlock · Hatch sealed':'Ranger cabin · Hatch sealed')
       if(g.walk&&!g.seatMove)a=g.walkPos.z>=6.5?btn('exit','Open hatch '+key('X')):'<div class="guidance">Walk aft to open the hatch</div>'
-     }else a=btn('stand','Leave seat '+key('F'))+ap()
+     }else a=btn('stand','Leave seat '+key('F'))
     }else if(s.launchQueued)a=ap()
    }
   }
@@ -631,8 +645,6 @@ export function updateHud(g,camera,sound){
  if(g.fall)a=''
  if(g.walk&&!g.eva&&!g.fall&&!g.dead&&!g.seatMove&&!g.surface?.impact){
   if(seat&&!g.ladderMove)a+='<button id="seatPrompt" data-do="stand" aria-keyshortcuts="F">Sit in pilot seat '+key('F')+'</button>'
-  if((g.surface?.out||g.view===1)&&withinReach(g))
-   a+='<button id="talkPrompt" data-do="tars" aria-keyshortcuts="E">Talk to TARS '+key('E')+'</button>'
   const ladder=g.ladderDirection
   if(ladder||g.ladderMove){
    if(g.canFloatSpoke)a+=btn('floatSpoke',ladder>0?'Float to Command':'Float to hub')
@@ -643,7 +655,7 @@ export function updateHud(g,camera,sound){
  a+=linkedActions(g)
  document.body.classList.toggle('walking',g.walk)
  const offline=g.engine==='off'
- const idle=s?s.phase==='landed'&&!s.launchQueued&&!s.out&&!s.hatch&&!s.impact&&(!s.flood||s.flood==='ready'):!g.entry&&!g.guided&&(!g.carrier&&!g.docked||g.linked&&offline)
+ const idle=s?s.phase==='landed'&&!s.launchQueued&&airlockReady(s)&&!s.impact&&(!s.flood||s.flood==='ready'):!g.entry&&!g.guided&&(!g.carrier&&!g.docked||g.linked&&offline)
  if(idle&&!g.walk&&!g.eva&&!g.fall&&!g.seal&&!g.auto&&g.scope<0&&(offline||g.engine==='ready'))
   a+=btn('engine',(offline?'Start engines':'Shut down engines')+(g.freeCamera?'':' '+key('I')))
  if(g.pendingRelease){
@@ -653,7 +665,7 @@ export function updateHud(g,camera,sound){
  $('mobileSleep').hidden=!small||!g.canSleep
  if(g.canSleep&&!small)a+=btn('sleep','Sleep to arrival')
  const pilot=$('mobilePilot')
- pilot.hidden=!small||!a.includes('data-do="autopilot"')||apLabel==='TARS'
+ pilot.hidden=!small||!a.includes('data-do="autopilot"')
  const command=g.assisting?'Take control':'Autopilot'
  if(pilot.textContent!==command){stopCue(pilot);put('mobilePilot',command)}
  // On a phone, the two-line readout opens the full instrument list.
@@ -693,5 +705,6 @@ export function updateHud(g,camera,sound){
  const caption=g.t<g.spinReportUntil?'I slowed the ring to 5.6 rpm. You blacked out. Don’t do that again.':offered?'':sound.caption
  $('subtitle').innerHTML=caption?'<b>TARS</b> '+caption:''
  $('hud').classList.toggle('talking',!!sound.caption)
+ $('hud').classList.toggle('nearTars',!!g.walk&&!g.eva&&withinReach(g))
  ball(g)
 }

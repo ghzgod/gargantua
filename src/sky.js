@@ -23,11 +23,11 @@ const imageTexture=async name=>{
  GPU.queue.copyExternalImageToTexture({source:bitmap,flipY:true},{texture:out.getGPU()},[width,height])
  bitmap.close();return out
 }
-export async function makeSky(readback=false){
+export async function makeSky(readback,powerPreference){
  const canvas=document.createElement('canvas')
  canvas.id='starfield'
  // Software Vulkan drivers may have a WebGPU device without a presentable swapchain.
- await GPU.init({canvas,headless:readback})
+ await GPU.init({canvas,headless:readback,powerPreference})
  let busy=false,transfer,stage,ctx
  if(readback){
   GPU.format='rgba8unorm'
@@ -82,7 +82,7 @@ export async function makeSky(readback=false){
  },render(W,H,matrix,span,r,a,el,inner,t,exposure,scale,profile,transient){
   if(lost)throw new Error('WebGPU device lost')
   // Do not queue unbounded work behind a slow high-resolution sky frame.
-  if(busy||pending>=2)return
+  if(busy||pending>=2)return false
   if(W!==canvas.width||H!==canvas.height){canvas.width=W;canvas.height=H}
   let w=Math.max(2,Math.round(W*scale)),h=Math.max(2,Math.round(H*scale))
   let key=profile+[...matrix.elements,W,H,w,r,a,el].map(x=>x.toFixed(5)).join(',')
@@ -115,5 +115,6 @@ export async function makeSky(readback=false){
    pending++
    GPU.queue.onSubmittedWorkDone().then(()=>{pending--;canvas.dataset.ready='yes'}).catch(()=>{lost=true})
   }
+  return true
  }}
 }

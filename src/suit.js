@@ -215,44 +215,57 @@ export function astronaut(scene){
   if(!root.visible)return
   const yaw=g.yaw+(s.walkAngle||0),sn=Math.sin(yaw),cs=Math.cos(yaw)
   const air=clamp(s.jumpHeight*4,0,1)
-  const phase=s.gait||0,w=(s.effort||0)*(1-air),run=clamp((s.move-2)/1.7,0,1)
+  const phase=s.gait||0,w=(s.effort||0)*(1-air),run=s.runBlend||0
   root.position.set(s.x,height+s.jumpHeight,s.z);root.rotation.set(0,yaw,0)
   // Bend at the knees and hips under the pressure sleeve. Keep the
   // boots planted with the same leg solver used on uneven terrain.
-  const duck=s.inPassage?crouch(s.depth):0
+  const duck=s.inPassage&&g.linked?crouch(s.depth):0
   const stride=phase*2*Math.PI,sign=s.reverse?-1:1,breath=Math.sin(s.t*2)
-  const load=Math.sin(stride)*w,turn=Math.cos(stride)*w*sign
-  pelvis.position.x=-.031*load
+  const load=Math.sin(stride-.21)*w,turn=Math.cos(stride-.36)*w*sign
+  // Double support gives way to a short flight phase at running speed.
+  const length=s.stepLength||1.36,stance=(.765-.15*run)/length
+  const compression=Math.cos(2*stride-.61-.82*run)
+  pelvis.position.x=-(.033-.014*run)*load
   pelvis.position.z=.103*duck
-  pelvis.rotation.y=-.11*turn
-  body.rotation.y=-1.85*pelvis.rotation.y
-  body.rotation.z=-.047*load
-  body.rotation.x=-.043*s.move-.57*duck-.129*s.landFlex
+  pelvis.rotation.y=-(.13+.035*run)*turn
+  body.rotation.y=(.237+.068*run)*w*sign*Math.cos(stride-.15)
+  body.rotation.z=-.038*load
+  body.rotation.x=-.043*s.move-.57*duck-.129*s.landFlex+.012*w*compression
   body.position.y=.015+.003*breath
   neck.rotation.set(-body.rotation.x*.66+clamp(g.pitch||0,-.52,.41)*.53,
    -pelvis.rotation.y-body.rotation.y-clamp(s.walkAngle||0,-.7,.7)*.56,-body.rotation.z*.71)
-  pelvis.position.y=.905-.266*duck-.105*s.landFlex-w*(.052+.034*Math.cos(2*stride-.4))
+  pelvis.position.y=.905-.266*duck-.105*s.landFlex-w*(.056+.008*run+(.037+.016*run)*compression)
   const hipSin=Math.sin(pelvis.rotation.y),hipCos=Math.cos(pelvis.rotation.y)
   for(const j of joints){
    const {side}=j
    const u=(phase+(side===1?.5:0))%1
-   const stance=.59-run*.18
    const swing=clamp((u-stance)/(1-stance),0,1)
-   const length=s.stepLength||1.42
-   const z=sign*w*length*(u<stance?u-stance*.5:stance*(.5-T.MathUtils.smoothstep(swing,0,1)))
-   const roll=w*sign*(.09*(1-T.MathUtils.smoothstep(u,0,.11))-.21*T.MathUtils.smoothstep(u,stance-.13,stance)+.3*T.MathUtils.smoothstep(swing,.45,1))
-   const lift=(side>0?.148:.088)*air+Math.sin(swing*Math.PI)*w*(.12+run*.115)
-   // Heel strike, full sole, then toe release. Shift the hips over the
-   // supporting boot without dragging the planted foot sideways.
+   const arc=Math.sin(swing*Math.PI)**2
+   const lift=(side>0?.148:.088)*air+arc*w*(.105+run*.07)*(1+.5*run*Math.cos(swing*Math.PI))
+   // The loaded foot travels exactly the distance covered by the body.
+   // Recover that distance in swing with matching velocity at both ends.
+   const track=sign*w*length*(u-stance*.5-T.MathUtils.smoothstep(swing,0,1))
+   const heel=.16-.06*run,toe=.31+.23*run,ease=T.MathUtils.smoothstep
+   const roll=w*sign*(heel*(1-ease(u,0,.1))-toe*ease(u,stance-.14,stance)
+    +(heel+toe)*ease(swing,.21,.83)-(.13+.11*run)*arc)
+   // Rock around the tread contact rather than lifting a flat boot.
+   const pivot=roll>0?.098:-.206
+   const z=track+.101*Math.sin(roll)+pivot*(1-Math.cos(roll))
    const x=side*.128,across=x-pelvis.position.x
    j.z=hipSin*across+hipCos*(z-pelvis.position.z)
    j.across=hipCos*across-hipSin*(z-pelvis.position.z)-x
    const floor=d=>foot(s.x+x*cs+d*sn,s.z+d*cs-x*sn)
-   j.sole=floor(z)-height+.101+lift+Math.abs(roll)*(roll>0?.11:.21)
-   j.pitch=clamp(Math.atan2(floor(z-.1)-floor(z+.1),.2),-.47,.47)+roll-.28*lift
-   // Keep the loaded knee slightly flexed, including on downhill steps.
-   const reach=Math.sqrt(Math.max(.04,.805**2-j.z*j.z-j.across*j.across))
-   pelvis.position.y=Math.min(pelvis.position.y,j.sole+reach)
+   const slope=clamp(Math.atan2(floor(z-.1)-floor(z+.1),.2),-.47,.47)*(1-air)
+   j.sole=floor(z)-height+lift+(.101*Math.cos(roll)+pivot*Math.sin(roll))/Math.cos(slope)
+   j.pitch=slope+roll
+   // A loaded boot limits hip height on the downhill side. In swing the
+   // knee can still flex and lift the boot on its way to heel strike.
+   const reach=Math.sqrt(Math.max(.04,(.805-.012*w-.027*arc)**2-j.z*j.z-j.across*j.across))
+   if(swing){
+    // Ease into full extension to avoid a snap just before contact.
+    const extension=pelvis.position.y-j.sole-reach
+    j.sole+=.5*(extension+Math.sqrt(extension*extension+.014*arc))
+   }else pelvis.position.y=Math.min(pelvis.position.y,j.sole+reach)
   }
   for(const {arm,elbow,hand,leg,knee,ankle,side,z,across,sole,pitch} of joints){
    const down=pelvis.position.y-sole,vertical=Math.hypot(down,across)
@@ -264,11 +277,13 @@ export function astronaut(scene){
    ankle.rotation.x=pitch-leg.rotation.x-knee.rotation.x
    ankle.rotation.z=-leg.rotation.z
    ankle.rotation.y=-pelvis.rotation.y-side*.034
-   const swing=side*sign*w*Math.cos(stride-.21)
-   arm.rotation.z=side*(.117+.043*w+.36*air)
-   arm.rotation.x=(.33+.21*run)*swing-.083+.017*breath-.17*duck
-   elbow.rotation.x=.24+.23*w+.55*run+.19*swing+.45*duck
-   hand.rotation.x=-.11-.08*swing
+   const swing=side*sign*w*Math.cos(stride-.28)
+   const reach=side*sign*w*Math.cos(stride-.53)
+   arm.rotation.z=side*(.126+.086*w+.36*air)
+   arm.rotation.y=side*(.07*w+.22*run)*(.55+.45*swing)
+   arm.rotation.x=(.34+.23*run)*swing-.083-.217*run+.017*breath-.17*duck
+   elbow.rotation.x=.24+.26*w+.81*run+.18*reach+.45*duck
+   hand.rotation.x=-.11-.08*reach
    hand.rotation.z=-side*.077
   }
  }}

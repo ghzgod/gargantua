@@ -1,4 +1,4 @@
-import {liftDemand,driftBrake} from './poweredFlight'
+import {liftDemand,driftBrake,weightAt} from './poweredFlight'
 import {aimInputs} from './controls'
 import {gravity as localGravity} from './gravity'
 import {airDensity,airTop,ceiling,landingSite,planetRadius as span} from './atmosphere'
@@ -95,27 +95,31 @@ export function approachPlanet(g,id,radius,dt,forward,drive,boost,brake,vtol=fal
   }
  }
  if(brake||drive)g.guided=false
+ // Cut a released manual main valve without damping the existing velocity.
+ if(!g.guided&&!drive)g.thrust=0
  const v=entry.velocity
- const gravityAtAltitude=localGravity[id]/(1+alt/span[id])**2
+ const gravityAtAltitude=weightAt(id,alt)
+ const powered=g.fuel>0&&g.engine==='ready'
+ if(!powered){entry.hold=null;g.liftJet=null;g.thrust=0}
  const descent=v.dot(toward)
  const density=airDensity(id,alt)
  // The flight computer reserves braking authority as the cloud deck nears.
  const target=Math.sqrt(Math.max(0,alt-ceiling)*16+86**2)
- const slow=g.guided&&g.fuel>0?clamp((descent-target)*2,0,45):0
+ const slow=g.guided&&powered?clamp((descent-target)*2,0,45):0
  const lifting=g.liftJet?.power
  const thrust=(boost?19.61:9.80665)*g.thrust
  const drag=Math.min(.48,density*(airbrake?.0018:.00016)*v.length())
  const limit=localGravity[id]+17
- const lift=g.fuel>0?liftDemand(entry,alt,gravityAtAltitude,thrust*forward.dot(normal)-drag*descent,limit,lifting,false):0
- if(entry.hold!=null&&!drive&&g.fuel>0){
+ const lift=powered?liftDemand(entry,alt,gravityAtAltitude,thrust*forward.dot(normal)+drag*descent,limit,lifting,brake):0
+ if(entry.hold!=null&&!drive&&powered){
   const lateral=v.clone().projectOnPlane(normal)
   const arrest=driftBrake(lateral.length(),limit,lift)
   v.addScaledVector(lateral.normalize(),-arrest*dt)
   g.liftPower=Math.hypot(lift,arrest)/limit
  }else g.liftPower=Math.min(1,(lift+slow)/limit)
  g.fuel=Math.max(0,g.fuel-dt*.063*g.liftPower)
- if(!g.fuel)entry.hold=null
- if(brake){
+ if(!g.fuel){entry.hold=null;g.liftJet=null;g.thrust=g.liftPower=0}
+ if(brake&&powered){
   v.multiplyScalar(Math.exp(-3.2*dt));if(v.length()<.5)v.set(0,0,0)
  }else{
   v.addScaledVector(toward,dt*(gravityAtAltitude-slow))

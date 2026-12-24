@@ -1,5 +1,5 @@
 import {astronaut} from './suit'
-import {crouch,deckY,seatX,seatZ,pilotRiser,floorPort,transom} from './airframe'
+import {crouch,bayHeight,bayHalf,deckY,seatX,seatZ,pilotRiser,floorPort,transom} from './airframe'
 import {floorInterface,pressureFace} from './model'
 import {fitInside} from './hullfit'
 import {pilotWindow,roof} from './ranger'
@@ -7,7 +7,7 @@ import {walker} from './sable'
 import * as T from 'three'
 import {group,batch,white,dark,metal,amber,black} from './model'
 import {U} from './flight'
-import {frameAt,toStation} from './layout'
+import {placeShipRobot} from './companion'
 import {V,clamp} from './render'
 import {chair,knobs,breakers,dial} from './panels'
 export function cabin(scene,av){
@@ -215,7 +215,7 @@ export function cabin(scene,av){
  }
  // The rounded passage is open all the way to the aft pressure hatch.
  for(const s of [-1,1]){
-  const corner=(r,a,z)=>[s*(.47+r*Math.cos(a)),1.525+r*Math.sin(a),z]
+  const corner=(r,a,z)=>[s*(.47+r*Math.cos(a)),bayHeight-.217+r*Math.sin(a),z]
   for(let i=0;i<12;i++){
    const a=i*Math.PI/24,b=a+Math.PI/24
    for(const [r,R,z,c] of [[.217,.264,3.051,0x353639],[.264,.36,3.04,0xcac6b9],[.36,.41,3.057,0x797871]]){
@@ -223,17 +223,16 @@ export function cabin(scene,av){
     rack.patch(c,corner(r,a,z),corner(r,b,z),corner(r,b,3.37),corner(r,a,3.37))
    }
   }
-  box(0xcac6b9,s*.784,.766,3.156,.098,1.53,.232,0,0,0,.014)
-  box(0x353639,s*.71,.766,3.21,.049,1.53,.32)
-  for(let i=0;i<12;i++)box(metal,s*.784,.106+i*.117,3.034,.058,.009,.012)
-  box(0x99978c,s*.31,1.823,3.041,.083,.176,.039,0,0,0,.009)
-  for(const k of [-1,1])cyl(dark,s*.31,1.823+k*.055,3.064,.012,.012)
+  box(0xcac6b9,s*.784,.884,3.156,.098,1.768,.232,0,0,0,.014)
+  box(0x353639,s*.71,.884,3.21,.049,1.768,.32)
+  for(let i=0;i<14;i++)box(metal,s*.784,.106+i*.117,3.034,.058,.009,.012)
+  box(0x99978c,s*.31,bayHeight+.083,3.041,.083,.15,.039,0,0,0,.009)
+  for(const k of [-1,1])cyl(dark,s*.31,bayHeight+.083+k*.05,3.064,.012,.012)
  }
- box(0xcac6b9,0,1.84,3.157,.94,.197,.23)
- box(0x353639,0,1.725,3.21,.94,.035,.317)
- box(0x454749,0,1.984,3.28,1.53,.111,.24)
+ box(0xcac6b9,0,bayHeight+.097,3.157,.94,.17,.23)
+ box(0x353639,0,bayHeight+.018,3.21,.94,.036,.317)
  box(0x454749,0,-.041,5.64,1.77,.082,5.18)
- box(0x676863,0,1.951,5.69,1.77,.076,4.96)
+ box(0x676863,0,bayHeight+.056,5.69,1.77,.058,4.96)
  for(let side of [-1,1]){
   box(0x97958c,side*.884,.952,5.67,.132,1.91,5)
   rod(metal,[side*.718,.913,3.33],[side*.718,.913,6.99],.026)
@@ -243,52 +242,34 @@ export function cabin(scene,av){
    box(0xc3bfb0,side*.808,1.359,z+.302,.035,.507,.505,0,0,0,.017)
    box(black,side*.799,.442,z+.302,.052,.377,.505,0,0,0,.026)
    for(let j=0;j<5;j++)box(metal,side*.769,.306+j*.067,z+.302,.022,.028,.433)
-   box(0xbdbbb1,side*.667,1.792,z+.32,.37,.09,.59,0,0,-side*.75)
-   lit(side*.434,1.883,z+.32,.08,.066,.5)
+   box(0xbdbbb1,side*.734,bayHeight-.055,z+.32,.218,.067,.59,0,0,-side*.75)
+   lit(side*.434,bayHeight+.018,z+.32,.08,.026,.5)
    for(let j=0;j<5;j++)if(Math.abs(z+j*.125-.041-floorPort.z)>.815)box(metal,side*.378,.007,z+j*.125-.041,.706,.021,.081)
    box(amber,side*.682,.027,z+.14,.042,.021,.222,0,0,0,0,1)
   }
-  box(dark,side*.845,.935,8.17,.119,1.989,.193)
-  box(white,side*.83,.925,8.25,.078,1.898,.062)
-  for(let j=0;j<9;j++)cyl(metal,side*.831,.113+.2*j,8.297,.018,.024)
+  box(dark,side*(bayHalf+.016),bayHeight/2,8.17,.102,bayHeight,.193)
+  box(white,side*bayHalf,bayHeight/2,8.25,.078,bayHeight,.062)
+  for(let j=0;j<10;j++)cyl(metal,side*bayHalf,.095+.2*j,8.297,.018,.024)
  }
- box(dark,0,1.906,8.17,1.73,.107,.166)
- lit(0,1.84,8.117,.612,.048,.095)
- finish()
- // The scan stops short of the transom. Bridge it to the outer sill on
- // every flight, stopping just inside the hinged hatch.
- const liner=group(room,0,-deckY,0),seal=batch(liner)
- // Back the overhead panels all the way to the aisle. The outer roof
- // slopes down over the last bay, below the top of the cabin panels.
- seal.box(0x454644,0,1.056,4.63,1.79,.059,3.04)
- seal.box(0x656764,0,.919,6.53,1.8,.086,.98,.327)
- seal.box(0x242931,0,.764,6.98,1.72,.078,.152)
- for(const s of [-1,1]){
-  seal.box(0x4a4b49,s*.859,.098,5.08,.087,1.95,3.98)
-  seal.box(0x343536,s*.488,.933,6.34,.12,.064,.64,.327)
-  seal.box(0xffecd4,s*.488,.898,6.33,.075,.019,.54,.327,0,0,0,1)
-  for(let i=0;i<5;i++){
-   const z=3.47+i*.625
-   if(s===1)seal.box(0x343637,0,1.019,z,1.63,.036,.044)
-   seal.box(0x33363a,s*.458,1.004,z+.29,.115,.057,.534)
-   seal.box(0xffebce,s*.458,.973,z+.29,.081,.017,.475,0,0,0,0,1)
-  }
-  seal.box(0x918e85,s*.802,.08,7.53,.127,1.91,1.23)
-  seal.box(0x6a6964,0,s*.792,7.53,1.62,.105,1.23)
+ box(dark,0,bayHeight+.03,8.17,1.73,.06,.166)
+ lit(0,bayHeight+.02,8.117,.612,.028,.095)
+ // The same square passage runs from the flight deck through the full
+ // pressure door. Only the circular docking tunnel has a lower ceiling.
+ for(const side of [-1,1]){
+  box(0x454644,side*.852,bayHeight/2,5.66,.074,bayHeight,5.01)
+  rod(amber,[side*.7,.913,6.94],[side*.7,.913,8.1],.023)
   for(let j=0;j<4;j++){
    const z=7.03+j*.35
-   seal.box(metal,s*.739,0,z,.038,1.49,.045)
-   seal.box(metal,0,s*.739,z,1.48,.038,.045)
+   box(metal,side*.739,bayHeight/2,z,.038,bayHeight,.045)
+   if(side===1)box(metal,0,bayHeight+.019,z,1.48,.038,.045)
   }
-  seal.box(0xffefd6,s*.53,.726,7.53,.062,.025,1.13,0,0,0,0,1)
-  seal.rod(amber,[s*.7,.093,6.94],[s*.7,.093,8.1],.023)
-  seal.box(0x777771,0,s*.94,6.97,1.8,.4,.12)
+  box(0xffefd6,side*.53,bayHeight+.013,7.53,.062,.025,1.13,0,0,0,0,1)
  }
- seal.finish()
+ finish()
  const floor=floorInterface(room,true)
  // The folded ramp backs the sealed aft hatch.
  const rear=group(room,0,0,transom-.24),bulk=batch(rear)
- bulk.box(0x33383d,0,.937,0,1.655,1.95,.083)
+ bulk.box(0x33383d,0,bayHeight/2,0,1.655,bayHeight,.083)
  for(const i of [-1,1]){
   bulk.box(0x666762,i*.766,.96,-.061,.069,1.846,.071)
   for(let j=0;j<5;j++)bulk.box(0xffbe61,i*.758,.4+.241*j,-.105,.024,.088,.012,0,0,0,0,1)
@@ -337,29 +318,20 @@ export function cabin(scene,av){
     if(bot.parent!==stationCrew)stationCrew.add(bot)
     stationCrew.position.copy(g.body[1]).multiplyScalar(U)
     stationCrew.quaternion.copy(g.stationQ)
-    if(b.zone==='ring')toStation(b.x,0,b.z,bot.position)
-    else bot.position.set(b.y+1,b.x,b.z)
-    frameAt(bot.position,b.zone,bot.quaternion)
-    bot.rotateY(b.yaw)
-   }else{
-    if(bot.parent!==room)room.add(bot)
-    bot.position.set(b.x,0,b.z);bot.rotation.set(0,b.yaw??Math.PI,0)
-   }
+   }else if(bot.parent!==room)room.add(bot)
+   const fold=placeShipRobot(bot,b,g.linked)
    const phase=(b.stride||0)*3.59%(Math.PI*2)
-   if((g.surface||g.linked&&!g.weightless)&&b.moving&&phase<step&&bot.visible&&bot.position.distanceTo(g.walkPos)<6)sound.clunk(.32)
+   if(!fold&&(g.surface||g.linked&&!g.weightless)&&b.moving&&phase<step&&bot.visible&&bot.position.distanceTo(g.walkPos)<6)sound.clunk(.32)
    step=phase
-   unit.pose(phase,b.moving?1:0,sound.level,b.moving)
+   unit.pose(phase,b.moving?1-fold:0,sound.level,b.moving&&!fold)
   }
   unit.refresh(g,sound)
  }
  function eye(out,g){
   out.copy(g.walkPos)
-  // Duck into the narrower pressure sleeve without putting the eye
-  // inside the overhead seal. Meet the other ship at the shared axis.
-  if(g.inRanger&&g.walk){
-   out.y=T.MathUtils.lerp(out.y,1.21,crouch(out.z))
-   if(g.linked)out.y=T.MathUtils.lerp(out.y,-deckY,T.MathUtils.smoothstep(out.z,5.25,7.36))
-  }
+  // Meet the station on the common docking axis. The square surface
+  // opening is tall enough to walk through at full eye height.
+  if(g.inRanger&&g.walk&&g.linked)out.y=T.MathUtils.lerp(out.y,-deckY,crouch(out.z))
   if(g.inRanger&&!g.walk&&!g.seatMove){
    const seat=seats[0]
    out.sub(seat.position).applyQuaternion(seat.quaternion).add(seat.position)
@@ -379,11 +351,11 @@ export function cabin(scene,av){
   // The walker can leave the hull. Only the fixed interior gets the hull cut.
   const aboard=bot.parent===room
   if(aboard)room.remove(bot)
-  // These parts form the missing shell itself. Cutting them against the
-  // sampled mesh opens the aft wall directly onto the sky.
-  room.remove(liner,rear)
+  // The aft door closes the shell itself. Cutting it against the open
+  // end of the sampled mesh exposes the sky inside the cabin.
+  room.remove(rear)
   fitInside(room,ceiling,hullFromWorld)
-  room.add(liner,rear)
+  room.add(rear)
   if(aboard)room.add(bot)
  }
  return {room,update,bot,floor,rear,seats,eye,follow,fit}

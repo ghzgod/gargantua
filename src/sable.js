@@ -1,9 +1,11 @@
 import * as T from 'three'
 import {group,batch,black} from './model'
 import {asset} from './assets'
+import {robotSize} from './airframe'
 import {paintedMetal} from './surface'
 // Local coordinates of the four supplied columns and four display inserts.
-// Each column has a 139.6 mm span in the print file. Use a 2 m standing height.
+// The print spans 139.6 mm. Work about each column's center in local
+// half-lengths, then register the whole rig, including screens, in meters.
 const scale=2/139.6
 let geometry
 function parts(){
@@ -29,11 +31,13 @@ function parts(){
 const metal=paintedMetal()
 metal.shininess=48
 export function walker(parent){
- const bot=group(parent),cols=[],displays=[]
+ const bot=group(parent),rig=group(bot),cols=[],displays=[]
+ bot.name='Surface and cabin robot'
+ rig.scale.set(robotSize.width/.998,robotSize.height/2,robotSize.depth/.259)
  const bezel=new T.MeshStandardMaterial({color:0x101419,roughness:.34,metalness:.25})
  let last=-1
  for(let i=0;i<4;i++){
-  const col=group(bot,(i-1.5)*.251,1,0)
+  const col=group(rig,(i-1.5)*.251,1,0)
   cols.push(col)
   let r=batch(col)
   for(let k of [-1,1]){

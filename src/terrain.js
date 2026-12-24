@@ -96,10 +96,10 @@ export function groundLevel(x,z,id){
  }
  return level
 }
-// Skids translate out of the bay before they can lift the hull.
+// Stowed soles sit flush with the keel. Travel raises the hull by the same amount.
 export const skidX=2.84,skidZ=4.6
-export const skidStroke=t=>.95*t*t*(3-2*t)
-export const gearDrop=t=>Math.max(0,skidStroke(t)-.63)
+export const skidStroke=t=>.32*t*t*(3-2*t)
+export const gearDrop=skidStroke
 // Underside profile, in meters relative to the Ranger origin.
 const belly=[[0,0,1.24],[0,5.56,1.062],[0,8,1.01],[0,-6.54,.234],[0,-9.55,-.1]]
 const pads=[]
@@ -134,7 +134,8 @@ export function contactFloor(s){
   level=Math.max(level,floor-(height+v*cp-b*sp))
  }
  for(const [a,b,depth] of belly)probe(a,b,depth)
- if(s.gearHeight>0)for(const [a,b] of pads)probe(a,b,height)
+ // Even at zero travel the folded runners are exposed at keel height.
+ for(const [a,b] of pads)probe(a,b,height)
  return level
 }
 function relief(x,z,id){

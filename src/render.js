@@ -1,4 +1,5 @@
 import {asset,starMap} from './assets'
+import {FlightPerformance} from './performance'
 import {makeSky} from './sky'
 import coast from './coast.glsl'
 import * as T from 'three'
@@ -28,14 +29,15 @@ export function stellarTransient(seconds){
  return [r*Math.cos(angle),y,r*Math.sin(angle),light]
 }
 let vertexShader='out vec2 uv0; void main(){ uv0=uv; gl_Position=vec4(position.xy,0.,1.); }'
-export function flightRenderer(canvas){
- let renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'})
+export function flightRenderer(canvas,compact){
+ const powerPreference=compact.matches?'low-power':'high-performance'
+ let renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference})
  let gl=renderer.getContext(),ext=gl.getExtension("WEBGL_debug_renderer_info")
  let slow=ext&&/swiftshader|llvmpipe/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
  const hdr=!!gl.getExtension('EXT_color_buffer_float')
  let gpu=null,loading=false,forced=new URLSearchParams(location.search).get('renderer')
  if(navigator.gpu&&(!slow||forced==='webgpu')&&forced!=='webgl'){
-  loading=true;makeSky(!!slow).then(v=>{gpu=v;canvas.before(v.canvas)}).catch(e=>console.warn('Using WebGL 2',e)).finally(()=>loading=false)
+  loading=true;makeSky(!!slow,powerPreference).then(v=>{gpu=v;canvas.before(v.canvas)}).catch(e=>console.warn('Using WebGL 2',e)).finally(()=>loading=false)
  }
  if(forced==='webgl')slow=false
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,1,.025,1e5)
@@ -83,24 +85,26 @@ export function flightRenderer(canvas){
  // Display resolution and the amount of work per ray are separate. A 1080p
  // panel gets the same Ultra integrator and material detail as a 4K one.
  const limit=Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),renderer.capabilities.maxTextureSize,...gl.getParameter(gl.MAX_VIEWPORT_DIMS))
- const constrained=slow||navigator.deviceMemory<=4||limit<4096
- const pixelBudget=constrained?2560*1440:3840*2160
- let profile='adaptive',active='Initializing',W,H,dpr,prev='',last=0,scale=slow?.34:.95
- function resize(){
-  const ultra=profile==='ultra',low=profile==='economy'
+ const constrained=!!slow||navigator.deviceMemory<=4||navigator.hardwareConcurrency<=4||limit<4096
+ const tuning=new FlightPerformance(compact.matches,constrained)
+ let active='Initializing',W,H,dpr,screenWidth,screenHeight,level,groundStep,prev='',last=0
+ function fit(detail=0){
   const width=Math.max(1,innerWidth),height=Math.max(1,innerHeight)
-  dpr=devicePixelRatio||1
-  const budget=ultra?pixelBudget:low?1100000:slow?1450000:3400000
-  const density=ultra?dpr:low?Math.min(dpr*.74,1.1):Math.min(dpr,slow?1.35:2)
-  const px=Math.min(density,Math.sqrt(budget/(width*height)),limit/Math.max(width,height))
-  W=Math.max(1,Math.round(width*px));H=Math.max(1,Math.round(height*px))
+  if(compact.matches!==tuning.mobile)tuning.configure({mobile:compact.matches})
+  const step=Math.round(detail*6)
+  if(level===tuning.level&&screenWidth===width&&screenHeight===height&&dpr===devicePixelRatio&&step===groundStep)return
+  screenWidth=width;screenHeight=height;dpr=devicePixelRatio||1;level=tuning.level;groundStep=step
+  const [baseWidth,baseHeight]=tuning.dimensions(width,height,dpr,limit)
+  const scale=1-(1-tuning.quality.ground)*step/6
+  W=Math.max(1,Math.round(baseWidth*scale));H=Math.max(1,Math.round(baseHeight*scale))
   if(canvas.width!==W||canvas.height!==H)renderer.setSize(W,H,false)
-  camera.aspect=W/H;camera.fov=fieldOfView(camera.aspect);camera.updateProjectionMatrix()
+  // Keep the horizon fixed when the backing buffer changes size.
+  camera.aspect=width/height;camera.fov=fieldOfView(camera.aspect);camera.updateProjectionMatrix()
   let h=2*Math.tan(camera.fov*Math.PI/360)
   common.size.value.set(h*camera.aspect,h)
   prev=''
  }
- renderer.autoClear=false;resize();window.addEventListener('resize',resize)
+ renderer.autoClear=false;fit()
  // Ships are drawn in linear HDR and tone-mapped with the sky's own curve: three's ACESFilmic is the
  // same fit (exposure/.6, the same input and output matrices), at the post pass's exposure of 1.04.
  function ships(scale=1,stage=scene){
@@ -113,17 +117,16 @@ export function flightRenderer(canvas){
  let stable=0
  function render(t,r,a,el,orientation,exposure=1,force=false,sol=false,accelerated=false,earthSeconds=0,stage=scene){
   const transient=common.transient.value=stellarTransient(earthSeconds)
-  if(dpr!==devicePixelRatio)resize()
   let basis=common.basis.value;basis.setFromMatrix4(new T.Matrix4().makeRotationFromQuaternion(orientation))
   common.r0.value=r;common.elev.value=el;common.a.value=a
-  let ultra=profile==='ultra',low=profile==='economy'
-  // Keep the 3D scene native even when a software driver needs a smaller
-  // HDR sky buffer. At 4K, trace at full density once the view settles.
+  const {ultra,low}=tuning
+  const scale=tuning.quality.sky
+  // At maximum detail, refine the sky when the view settles.
   const key=[...basis.elements,r,a,el,W,H].map(v=>v.toFixed(5)).join(',')
   const change=key!==prev
   stable=change||accelerated?0:stable+1
   const movingBudget=slow?480000:constrained?1920*1080:2560*1440
-  const fraction=ultra?Math.min(1,Math.sqrt((!slow&&stable>=6?pixelBudget:movingBudget)/(W*H))):low?.48:slow?.66:scale
+  const fraction=ultra?(!slow&&stable>=6?1:Math.min(1,Math.sqrt(movingBudget/(W*H)))):scale
   if(sol){
    active='WebGL 2 · Solar System'
    cached.material.uniforms.exposure.value=-1
@@ -131,7 +134,8 @@ export function flightRenderer(canvas){
   }
   if(gpu){
    try{
-    gpu.render(W,H,basis,common.size.value,r,a,el,isco(a),t,exposure,fraction,profile,transient)
+    const submitted=gpu.render(W,H,basis,common.size.value,r,a,el,isco(a),t,exposure,fraction,ultra?'ultra':low?'economy':'adaptive',transient)
+    if(!submitted)tuning.skipped++
     if(gpu.canvas.dataset.ready==='yes'){
      active='WebGPU'
      renderer.setRenderTarget(null);renderer.clear();ships(exposure,stage);prev=key;return
@@ -164,20 +168,15 @@ export function flightRenderer(canvas){
   }
   post.material.uniforms.exposure.value=exposure;pass(post,null);renderer.clearDepth();ships(1,stage)
  }
- function surfaceSize(detail){
-  if(dpr!==devicePixelRatio)resize()
-  const target=profile==='ultra'?1:profile==='economy'?.61:slow?.76:Math.min(1,Math.max(.63,Math.round(scale*10)/10))
-  const k=1-(1-target)*Math.round(detail*6)/6
-  const width=Math.max(1,Math.round(W*k)),height=Math.max(1,Math.round(H*k))
-  if(canvas.width!==width||canvas.height!==height)renderer.setSize(width,height,false)
- }
+
  function restore(){
   for(const rt of [map,rgb,...mips.flat()])rt.dispose()
   gpu?.suspend()
   if(galaxy){galaxy.dispose();shade.material.uniforms.galaxy.value=null;galaxy=null}
   environment.clear();field.dispose();wide.dispose();grit.dispose()
   renderer.renderLists.dispose();prev='';stable=0
-  gpu?.canvas.remove();gpu=null;resize()
+  gpu?.canvas.remove();gpu=null;level=null;fit(groundStep/6)
  }
- return {renderer,camera,scene,render,ships,environment,hdr,surfaceSize,slow,constrained,restore,profile:p=>{profile=p;resize()},ultra:()=>profile==="ultra",backend:()=>active+" · "+canvas.width+" × "+canvas.height,ready:()=>wide.image?.width,quality:s=>scale=s}
+ return {renderer,camera,scene,render,ships,environment,hdr,fit,slow,constrained,restore,performance:tuning,
+  backend:()=>active+" · "+canvas.width+" × "+canvas.height,ready:()=>wide.image?.width}
 }

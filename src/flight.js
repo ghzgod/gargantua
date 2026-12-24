@@ -2,6 +2,7 @@ import {structureHit,collide,drift,pressureStep,adjustSpin,abandon,dockFault,hub
 import {actuate,aimInputs,dockInputs,portMotion,alpha,slewRate} from './controls'
 import {engineStep,engineToggle} from './power'
 import {spoolLift} from './poweredFlight'
+import {airlockReady} from './airlock'
 import {entryInputs,approachPlanet,altitude,frame} from './approach'
 import {rendezvous,approach,spinRamp,sealTime,contactRange,receiver,rangerFace,slewFraction,speedLimit} from './rendezvous'
 import {route,travel,flightPower,burnCost,dockCost,assistRoute} from './transfers'
@@ -13,7 +14,7 @@ import {rangerEye,transom} from './airframe'
 import {rooms,roomAt,toPlan,toStation,walkHub,pitch,eyeHeight,spokeZ,spokeEnd,hub,hubEye,hubFloor,landing,floorR,roomScale,gravity,commandEye} from './layout'
 import {chatter} from './chatter'
 import {arrivalCalls} from './lines'
-import {atPost,shipCrew} from './companion'
+import {atPost,shipCrew,passRobot,moveOnRing,sleeveStep} from './companion'
 import * as T from 'three'
 import {V,horizon,isco,clamp} from './render'
 const TAU=Math.PI*2
@@ -309,7 +310,7 @@ export class Flight{
  }
  get canStand(){
   if(this.dead||this.eva||this.fall||this.aboardWalk||this.walk||this.seatMove||this.pendingRelease)return false
-  if(this.surface)return !this.surface.impact&&(this.surface.phase==='landed'?!this.surface.out&&!this.surface.hatch&&!this.surface.launchQueued&&(!this.surface.flood||this.surface.flood==='ready'):this.assisting)
+  if(this.surface)return !this.surface.impact&&(this.surface.phase==='landed'?airlockReady(this.surface)&&!this.surface.launchQueued&&(!this.surface.flood||this.surface.flood==='ready'):this.assisting)
   return !this.entry||this.assisting
  }
  get inPlanetOrbit(){
@@ -318,6 +319,10 @@ export class Flight{
  get canStartDescent(){return this.inRanger&&(this.linked||this.rangerSeated)}
  get offerEntry(){return this.inPlanetOrbit&&this.entryOffer===this.arrival}
  get linked(){return this.docked||this.carrier}
+ get canDock(){
+  return !this.linked&&!this.seal&&!this.ringLost&&!this.dead&&!this.eva&&!this.fall&&
+   !this.assisting&&!this.surface&&!this.entry&&!this.departure&&this.sol===this.stationSol
+ }
  get ringRate(){return this.stationSpin-(this.carrier?this.omega.z:0)}
  get weightless(){return Math.abs(this.ringRate)<1e-5}
  get ringLost(){return !!this.damage.at(-1)?.rupture}
@@ -435,7 +440,7 @@ export class Flight{
    boost=false
   }
   const stride=dt*(boost?4.2:1.56)/Math.max(1,v.length())
-  const forward=p.z+v.z*stride,open=this.openPort>.99
+  const from=p.z,startX=p.x,forward=p.z+sleeveStep(this,v.z*stride),open=this.openPort>.99
   // Guide off-center walkers through the narrowing aisle in either direction.
   // Checking the next width against the old position can trap them at the lip.
   p.z=clamp(forward,.88,open?rangerFace+.2:transom-.67)
@@ -443,6 +448,7 @@ export class Flight{
    :p.z<2.84 ? T.MathUtils.lerp(.53,.451,T.MathUtils.smoothstep(p.z,2.62,2.84))
    :T.MathUtils.lerp(.451,.32,T.MathUtils.smoothstep(p.z,7.12,7.56))
   p.x=clamp(p.x+v.x*stride,-width,width)
+  passRobot(p,this.tars,from,startX,width,dt)
   if(p.z>=rangerFace)this.crossPort()
   if(this.linked&&!open&&p.z>2.7&&hubVented(this))this.message('Endurance hub open to vacuum · Hatch stays shut',2)
  }
@@ -626,7 +632,7 @@ export class Flight{
   }
   this.crewRise+=dt*(velocity.y-.5*accel*dt)
   velocity.y-=accel*dt
-  const dx=velocity.x*dt,dz=velocity.z*dt,p=this.walkPos
+  const dx=velocity.x*dt,dz=this.zone==='ring'?velocity.z*dt:sleeveStep(this,velocity.z*dt),p=this.walkPos
   const clearance=this.zone==='ring'?.5:walkHub(p,dx,dz,this.openPort>.99,this.weightless)
   if(this.crewRise<=0||this.crewRise>=clearance){
    this.crewRise=clamp(this.crewRise,0,clearance)
@@ -634,8 +640,7 @@ export class Flight{
   }
   if(this.zone==='ring'){
    const plan=toPlan(p),q=V(plan.u,0,plan.w),from=roomAt(plan)
-   if(this.deckMove)this.deckMove(q,dx,dz)
-   else{q.x+=dx;q.z+=dz}
+   moveOnRing(this,q,dx,dz,this.tars.zone==='ring'?this.tars:null)
    if(q.x>=11.5*pitch)q.x-=12*pitch;else if(q.x<-.5*pitch)q.x+=12*pitch
    const to=roomAt({u:q.x,w:q.z})
    if(to>=0&&to!==from&&this.vented(to)){
@@ -1346,7 +1351,7 @@ export class Flight{
    }
   }
   this.chat.step(dt,c)
-  if(!this.surface?.out&&!this.surface?.hatch)shipCrew(this,dt*(c.crewRate??1))
+  if(airlockReady(this.surface))shipCrew(this,dt*(c.crewRate??1))
   if(this.pendingRelease){
    if(!this.linked||!this.inRanger||this.assisting||this.fall||this.incapacitated||this.integrity<=.01)this.pendingRelease=null
    else{
@@ -1376,7 +1381,7 @@ export class Flight{
   // Only an explicit handoff enables flight inputs. Walking and the
   // free camera still work while the pilot computer flies the course.
   if(this.assisting&&(this.view!==3||this.surface||this.entry))c={}
-  spoolLift(this,dt,c.vtol)
+  spoolLift(this,dt,c.vtol,c.liftSetting)
   this.translation.set(0,0,0);this.liftPower=0;this.precision=false
   this.gearTravel+=clamp((+this.gear)-this.gearTravel,-dt*.55,dt*.55)
   if(this.surface)this.rate=this.surface.id===2?millerRate:timeRate(this.pos.length(),this.spin)
@@ -1486,7 +1491,7 @@ export class Flight{
    if(this.fuel<15)this.warn('fuel')
    if(!this.fuel)this.warn('empty')
    let forward=V(0,0,-1).applyQuaternion(this.q)
-   if(!releasing&&planet&&approachPlanet(this,this.arrival,radii[this.arrival],dt,forward,drive,boost,brake,steer&&c.vtol,steer&&c.precision)){
+   if(!releasing&&planet&&approachPlanet(this,this.arrival,radii[this.arrival],dt,forward,drive,boost,brake,steer&&(c.vtol||c.liftSetting>0),steer&&c.precision)){
     if(d?.guiding){
      this.departure=null
      // Retry starts on the cleared side of the station, never at its hub.

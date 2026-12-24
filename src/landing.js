@@ -8,7 +8,7 @@ import {terrain,contactFloor,gearDrop,unitRange} from './terrain'
 import {period} from './breaker'
 import {service,recoveryAction,floatHull,speed,weather,windStrength} from './swell'
 import {Euler,MathUtils} from 'three'
-import {crewStep,boarding} from './airlock'
+import {crewStep,boarding,airlockReady} from './airlock'
 export {onHull,atPort} from './airlock'
 export const sampleRange=s=>Math.hypot(s.x-13,s.z+22)
 export const atSurveyUnit=s=>s?.id===3&&s.out&&!s.inPassage&&s.phase==='landed'&&!s.impact&&unitRange(s.x,s.z)<2.7
@@ -71,7 +71,7 @@ export function surfaceAct(g,k){
   weather(g,g.surface);g.message('Restored last touchdown')
   return
  }
- if(k==='recover'&&s.phase==='landed'&&!s.out&&s.flood&&s.flood!=='ready'){
+ if(k==='recover'&&s.phase==='landed'&&airlockReady(s)&&s.flood&&s.flood!=='ready'){
   s.recovering=true;g.message('Intake recovery engaged');return
  }
  if(k==='explore'&&s.phase!=='landed'){
@@ -105,13 +105,14 @@ export function surfaceAct(g,k){
   return
  }
  if(!s.out&&s.flood&&s.flood!=='ready'){
+  if(!airlockReady(s)){g.message('Wait for airlock pressure');return}
   if(k==='launch'||k==='exit')g.message('Intakes flooded · Complete engine recovery')
   service(g,s,k);return
  }
- if(k==='exit'||k==='board'){
+ if(k==='exit'&&!s.out||k==='board'&&s.out){
   boarding(g)
  }else if(k==='launch'&&!s.out){
-  if(s.hatch||!s.crewInside){g.message('Waiting for airlock seal');return}
+  if(!airlockReady(s)){g.message('Waiting for airlock pressure');return}
   if(g.engine!=='ready'){s.launchQueued=true;g.message('Launch queued · Starting engines');return}
   s.h=Math.max(0,s.heave);s.heave=s.heaveRate=0
   s.phase='up';s.free=s.manualLift=false;s.abort=false;s.guided=false;s.run=0;g.say('vtol')
@@ -141,20 +142,21 @@ export function surfaceStep(g,dt,c){
     s.recovering=false
     if(s.flood!=='ready'&&!s.out)g.message('Recovery stopped · Insufficient propellant',4)
    }
-   else if(s.flood!=='purge'||s.charge>.99)service(g,s,recoveryAction(g))
+   else if(airlockReady(s)&&(s.flood!=='purge'||s.charge>.99))service(g,s,recoveryAction(g))
   }
-  if(s.launchQueued&&!s.out&&!s.hatch){
+  if(s.launchQueued&&airlockReady(s)){
    if(g.engine==='off')g.engine='start'
    if(g.engine==='ready'){s.launchQueued=false;surfaceAct(g,'launch')}
   }
  }
  if(s.impact){s.impact+=dt;if(s.impact>3.1)g.dead=true;return}
- const {drive=0,x=0,y=0,side=0,boost=false,brake=false,vtol=false}=c
+ const {drive=0,x=0,y=0,side=0,boost=false,brake=false}=c
+ const vtol=c.vtol||c.liftSetting>0
  if((vtol||g.liftJet)&&!s.out&&s.phase==='landed'){
-  if(s.hatch||!s.crewInside)g.message('Wait for the airlock seal',1)
+  if(!airlockReady(s))g.message('Wait for airlock pressure',1)
   else if(s.flood&&s.flood!=='ready')g.message('Clear the flooded intakes',1)
   else if(g.engine!=='ready'||!g.fuel)g.message(g.fuel?'I · Start engines before liftoff':'Fuel exhausted',1)
-  else if((g.liftJet?.power||0)*(localGravity[s.id]+17)<=localGravity[s.id]){
+  else if((g.liftJet?.power||0)<=localGravity[s.id]/(1+(s.h+s.heave)/planetRadius[s.id])**2/(localGravity[s.id]+17)){
    // Stay supported by the ground until lift exceeds the local weight.
    g.liftPower=g.liftJet?.power||0
    g.fuel=Math.max(0,g.fuel-dt*.063*g.liftPower)
@@ -269,8 +271,8 @@ export function surfaceStep(g,dt,c){
  }
  if(flying&&!s.impact){
   g.fuel=Math.max(0,g.fuel-dt*(.063*g.liftPower+.065*Math.abs(g.thrust)))
-  if(!g.fuel){g.engine='off';s.hold=null;manual(g);g.warn('empty')}
- }else if(!s.out&&(!s.flood||s.flood==='ready')&&g.engine==='ready'&&!s.hatch){
+  if(!g.fuel){g.engine='off';g.liftJet=null;g.liftPower=g.thrust=0;s.hold=null;manual(g);g.warn('empty')}
+ }else if(airlockReady(s)&&(!s.flood||s.flood==='ready')&&g.engine==='ready'){
   g.thrust+=clamp((g.fuel?drive:0)-g.thrust,-3.8*dt,3.8*dt)
   g.fuel=Math.max(0,g.fuel-dt*.065*Math.abs(g.thrust))
   const water=s.id===2,gear=g.gearTravel>.96

@@ -50,7 +50,8 @@ for the data, models, fonts and music are in [CREDITS.txt](CREDITS.txt).
 ## Requirements
 
 The first key press or click enables audio. Use a phone, tablet or desktop browser with WebGL 2 and graphics
-acceleration. On slower devices select Economy in Settings. WebGPU uses a secure context or localhost.
+acceleration. Mobile controls start with low graphics and a 30 fps limit.
+Open Flight menu, then Settings, to adjust either one. WebGPU uses a secure context or localhost.
 
 ## Play
 
@@ -78,6 +79,18 @@ at the top right holds engine and crew actions. During assisted flight the
 stick and thrust controls clear the view. Tap Take control to fly manually.
 To skip docking and the trip, tap Sleep as soon as the route starts.
 
+The map, flight plan, TARS and manual controls slide in from the right.
+The ship keeps moving while you use them. Choose **Dock to Endurance**
+from the flight menu, TARS or the map to rendezvous from orbit. Take
+control hands you the ship immediately. Pause stops the simulation.
+
+During manual flight near a planet, open **Thrust** at the bottom of the
+screen. Drag Main and Lift independently, or use the arrow keys on a
+slider. Folding the controls keeps both settings. Hover sets lift to
+balance the local gravity in level flight. Use Brake to slow a descent
+or double-tap Lift to hold height. A lower setting allows a descent.
+Cut releases both levers and altitude hold. The ship keeps its momentum.
+
 | Gesture | Result |
 | --- | --- |
 | Move the left stick | Steer while seated, move on foot or move the free camera in space |
@@ -85,6 +98,7 @@ To skip docking and the trip, tap Sleep as soon as the route starts.
 | Hold Main or Retro | Forward or reverse thrust |
 | Hold a curved arrow | Roll in space or bank in the atmosphere |
 | Hold Lift | Climb vertically |
+| Tap Thrust | Set Main and Lift power, balance gravity or cut both engines |
 | Slide from Main onto Lift | Keep forward power and add lift with one thumb. Slide back to Main for forward power alone |
 | Double-tap Lift | Hold altitude. Press Lift again to climb |
 | Hold Brake or Drag | Brake or add aerodynamic drag |
@@ -98,6 +112,12 @@ To skip docking and the trip, tap Sleep as soon as the route starts.
 
 Touch controls appear on touch devices and narrow windows. On a phone,
 use the orbit icon for the map and the waveform to talk to TARS.
+
+After landing, walk aft to open the hatch. Wait for the lock to match
+the outside pressure, the hatch to unlock and the ramp to extend. TARS
+shows the current pressure in kPa. After you board, the pilot waits for
+TARS, retracts the ramp and seals the hatch. Lift becomes available when
+the lock has returned to cabin pressure.
 Tap Leave seat and walk aft to exit. Walk back to the seat to sit down.
 While aboard the Ranger, tap Undock from any camera to return to the
 pilot seat, start the engines and release the clamps.
@@ -364,11 +384,21 @@ camera views to Chase.
 
 ## Simulation
 
-Settings identifies the active sky renderer. Adaptive adjusts tracing to frame
-times. Economy lowers rendering resolution. Ultra traces finer rays near Gargantua,
-uses shadow maps up to 4096 pixels and improves reflections. It uses native
-viewport pixels up to 4K, with a lower cap on constrained devices.
-The settings page shows the current drawing resolution. Device caps still apply. Switch back to Adaptive if you experience slow controls.
+Graphics and Frame rate both start on Auto. Touch devices and compact windows
+start at Low and 30 fps. Larger windows start at High and 60 fps, or Medium
+and 30 fps on devices with limited resources. Auto uses local frame timing,
+processing time and skipped sky frames. Under load it reduces detail first,
+then limits updates to as few as 20 per second. It restores performance in
+steps after sustained smooth flight. Flight time follows elapsed time.
+
+Choose Low, High or Ultra to hold a detail level. Ultra traces finer rays near
+Gargantua, uses shadow maps up to 4096 pixels and improves reflections. It uses
+native viewport pixels up to 4K, with a lower cap on constrained devices.
+Choose 20, 30 or 60 fps to set an update limit. Max follows the display.
+Higher settings can use more power. Each choice saves independently on this
+device. Select Auto in either row to return control to the game.
+Settings shows the current detail, frame limit, sky renderer and drawing resolution.
+
 On compatible hardware the sky uses WebGPU passes, including numerical Kerr photon tracing, temporal
 accumulation, sharpening and bloom. Three.js draws the vessels, interiors and
 worlds in WebGL 2. The WebGL sky solver uses the same photon equations with
@@ -433,7 +463,7 @@ skips orbital updates and sky tracing, retires the sky history and bloom
 buffers and drops the station and its detailed deck collision mesh. It
 keeps shared assets, sky source images and compiled pipelines available.
 On ascent it rebuilds the station and releases terrain buffers when clear.
-Adaptive and Economy also adjust the surface drawing resolution.
+Low and reduced detail also scale down terrain rendering during approach.
 
 ## Development
 
@@ -446,7 +476,7 @@ supplied meshes whose redistribution terms have not been verified.
 
 ## Build checklist
 
-- [x] Keep all three graphics descriptions on one line and preserve the position of the flight settings when changing presets.
+- [x] Show current graphics and frame limits on separate lines. Preserve the position of the flight settings when changing either.
 - [x] Add an expandable Flight menu, time selector, fullscreen button and HUD restore label.
 - [x] Restore offline game and source downloads in the hosted credits panel.
 - [x] Save manual and automatic flight, pressure, damage, surface state and camera locally.
