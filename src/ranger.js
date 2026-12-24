@@ -1,42 +1,42 @@
 import {ShapeUtils,Vector2,Vector3,MathUtils} from 'three'
-import {transom} from './airframe'
+import {transom,bayHalf,bayTop,deckY} from './airframe'
 
 // Ship coordinates in meters. The docking face is 14 cm behind the transom.
 // Loft the two halves through the section lines in the plan and elevation.
 // z, crown, fall to the shoulder, half span, tip elevation, keel elevation.
 const nose=transom+.14-18.5,join=4.6375,shoulder=2.47
 const stations=[
- [nose, .212,.038,2.22,.117,-.184],
- [-10.02,.247,.041,2.47,.159,-.227],
- [-9.72,.251,.041,2.65,.236,-.251],
- [-8.95,.244,.052,2.89,.427,-.296],
- [-7.55,.232,.077,3.29,.492,-.391],
- [-6.03,.223,.101,3.72,.439,-.511],
- [-5.59,.221,.102,3.84,.395,-.548],
- [-5.52,.244,.105,3.86,.373,-.557],
- [-5.49,.327,.119,3.87,.351,-.561],
- [-5.27,.339,.128,3.93,.318,-.585],
- [-4.15,.332,.158,4.23,.157,-.689],
- [-3.49,.345,.193,4.41,.037,-.754],
- [-3.20,.376,.211,4.49,-.02,-.786],
- [-2.92,.429,.231,4.57,-.082,-.821],
- [-2.62,.53,.274,4.65,-.147,-.867],
- [-2.23,.68,.344,4.76,-.231,-.932],
- [-1.83,.829,.416,4.87,-.318,-.989],
- [-1.45,.945,.474,4.97,-.402,-1.019],
- [-1.05,1.049,.511,5.08,-.489,-1.035],
- [-.61,1.149,.543,5.20,-.584,-1.041],
- [-.12,1.239,.57,5.33,-.69,-1.041],
+ [nose, .046,.012,2.17,.063,-.304],
+ [-10.02,.103,.015,2.42,.118,-.354],
+ [-9.72,.136,.022,2.65,.209,-.403],
+ [-8.95,.155,.026,2.89,.303,-.449],
+ [-7.55,.181,.036,3.29,.35,-.502],
+ [-6.03,.21,.046,3.72,.29,-.536],
+ [-5.59,.22,.051,3.84,.251,-.548],
+ [-5.52,.245,.052,3.86,.241,-.557],
+ [-5.49,.28,.053,3.87,.233,-.561],
+ [-5.27,.292,.062,3.93,.21,-.585],
+ [-4.15,.33,.083,4.23,.08,-.689],
+ [-3.49,.374,.108,4.41,.001,-.754],
+ [-3.20,.412,.132,4.49,-.052,-.786],
+ [-2.92,.46,.165,4.57,-.103,-.821],
+ [-2.62,.539,.199,4.65,-.163,-.867],
+ [-2.23,.642,.244,4.76,-.241,-.932],
+ [-1.83,.748,.29,4.87,-.324,-.989],
+ [-1.45,.849,.336,4.97,-.402,-1.019],
+ [-1.05,.955,.392,5.08,-.489,-1.035],
+ [-.61,1.072,.458,5.20,-.584,-1.041],
+ [-.12,1.201,.519,5.33,-.69,-1.041],
  [.46,1.324,.599,5.49,-.817,-1.034],
  [.89,1.365,.609,5.6,-.908,-1.026],
  [1.37,1.397,.61,5.39,-.754,-1.019],
  [1.96,1.414,.603,5.13,-.555,-1.016],
  [2.67,1.406,.578,4.81,-.322,-1.012],
- [3.25,1.364,.539,4.55,-.135,-1.007],
- [3.82,1.295,.441,4.296,.06,-1.003],
- [4.27,1.218,.254,4.09,.218,-1.001],
- [4.49,1.177,.112,3.987,.302,-1],
- [join,1.134,.026,3.906,.415,-1]
+ [3.25,1.398,.556,4.55,-.135,-1.007],
+ [3.82,1.364,.485,4.296,.06,-1.003],
+ [4.27,1.324,.338,4.09,.218,-1.001],
+ [4.49,1.3,.19,3.987,.302,-1],
+ [join,1.286,.127,3.906,.415,-1]
 ]
 function section(z,k){
  let i=1
@@ -55,15 +55,15 @@ export function roof(x,z){
 // Half-plan from the dorsal view. Start at the front pair and proceed aft.
 // First number is the corner setback. The shoulder lights form a separate row.
 const apertures=[
- [.104,[.351,-2.917],[1.552,-2.74],[1.364,-1.827],[.498,-1.827]],
- [.039,[.106,-2.39],[.271,-2.39],[.349,-1.816],[.116,-1.816]],
- [.055,[.489,-1.656],[1.276,-1.656],[1.237,-1.198],[1.03,-1.198]],
- [.062,[.214,-1.414],[.365,-1.414],[1.157,-.912],[1.133,-.604],[.226,-.813]],
+ [.124,[.307,-3.058],[1.696,-2.979],[1.433,-1.673],[.555,-1.704]],
+ [.042,[.089,-2.43],[.28,-2.43],[.401,-1.703],[.121,-1.703]],
+ [.051,[.561,-1.558],[1.368,-1.55],[1.264,-1.062],[1.046,-1.065]],
+ [.061,[.192,-1.513],[.394,-1.519],[1.164,-.921],[1.149,-.566],[.236,-.755]],
  [.085,[.277,-.408],[1.075,-.408],[1.217,.073],[.911,.674],[.28,.674]],
  [.092,[.258,1.568],[.68,1.568],[1.118,2.156],[1.16,3.078],[.534,2.951]],
  [.069,[.701,3.509],[.993,3.509],[1.091,4.246],[.504,4.17]],
- [.053,[1.784,-2.531],[2.099,-2.407],[2.114,-1.88],[1.731,-1.88]],
- [.061,[1.721,-1.697],[2.181,-1.697],[2.297,-1.257],[1.759,-1.157]],
+ [.061,[1.856,-2.738],[2.232,-2.591],[2.251,-2.039],[1.802,-2.027]],
+ [.076,[1.777,-1.899],[2.229,-1.889],[2.314,-1.259],[1.754,-1.115]],
  [.064,[1.904,-.374],[2.141,-.374],[2.228,.407],[1.849,.505]],
  [.069,[1.589,.912],[2.227,.997],[2.152,1.943],[1.617,1.34]]
 ]
@@ -137,17 +137,17 @@ function split(polys,key,level){
 // blade. Keep the center plates continuous at the start of the canopy.
 function sectionRing([z,high,,width,tip,low]){
  const deck=Math.min(shoulder,width-.105),h=roof(deck,z),span=width-deck
- const root=deck+.48*span,gutter=deck+.691*span,stripe=span*.114
+ const root=deck+.38*span,gutter=deck+.716*span,stripe=span*.166
  const flare=MathUtils.smoothstep(z,-9.92,-8.65)*(1-MathUtils.smoothstep(z,3.62,join))
  const aft=MathUtils.smoothstep(z,3.25,join)
  const curved=f=>MathUtils.lerp(h,tip,f*(1.32-.32*f))
- const rim=MathUtils.lerp(curved(.48),.956,aft)
- const channel=MathUtils.lerp(curved(.691)-.079*flare,.851,aft)
- const ridge=tip+.081+.192*flare
+ const rim=MathUtils.lerp(curved(.38),.956,aft)
+ const channel=MathUtils.lerp(curved(.716)-.047*flare,.851,aft)
+ const ridge=tip+.066+.078*flare
  const xy=(x,y)=>new Vector3(x,y,z)
  return [xy(0,high),xy(1.49,roof(1.49,z)),xy(1.887,roof(1.887,z)),xy(deck,h),
   xy(root,rim),xy(gutter,channel),xy(width-stripe,ridge),xy(width,tip),
-  xy(width-.027,tip-.083),xy(width-stripe,tip-.094),
+  xy(width-.027,tip-.083),xy(width-stripe,tip-.14),
   xy(root,MathUtils.lerp(low,tip-.094,.56)),xy(deck-.075,low+.114),
   xy(Math.min(2.2,deck-.16),low),xy(0,low)]
 }
@@ -209,7 +209,7 @@ export function rangerHull(aft){
  }
  for(const [id,path] of lights.entries()){
   const center=path.reduce((p,q)=>p.add(q),new Vector2()).divideScalar(path.length)
-  const drops=[0,-.006,-.006,.034,.041,.086]
+  const drops=[0,-.006,-.006,.034,.041,id===0?.051:.086]
   const [rim,flange,inner,bottom,lens,lining]=contours(id).map((row,i)=>row.map(p=>top(p,drops[i])))
   const mid=top(center,.041),count=rim.length
   let length=0
@@ -269,8 +269,21 @@ export function rangerHull(aft){
  const first=rings[0]
  for(const [i,j,k] of ShapeUtils.triangulateShape(first.map(p=>new Vector2(p.x,p.y)),[]))
   triangle(first[i],first[k],first[j],carbon)
- // Close the annulus at the cut of the retained rear housing. The mating
- // faces meet inside the airlock, whose opening is cut by the door shader.
+ // Machine a real through passage in the retained aft housing. Its old
+ // roof came down across the center of the ramp. Keep the two outboard
+ // engine casings and close their cut edges against a new raised spine.
+ const jamb=bayHalf+.068,tail=transom-.042
+ const cap=[[join,section(join,1),1.13],[5.72,1.281,1.176],[6.51,1.267,.94],
+  [7.54,1.253,.797],[tail,bayTop+.081,.734]]
+ const spine=([z,h,shoulderY])=>[new Vector3(0,h,z),new Vector3(jamb,h-.004,z),
+  new Vector3(jamb+.124,h-.052,z),new Vector3(jamb+.24,shoulderY,z)]
+ for(let i=1;i<cap.length;i++){
+  const a=spine(cap[i-1]),b=spine(cap[i])
+  for(let k=0;k<3;k++)quad(a[k],b[k],b[k+1],a[k+1],k===0?grille:skin)
+ }
+ const [center,corner]=spine(cap.at(-1))
+ quad(center,new Vector3(0,bayTop,tail),new Vector3(jamb,bayTop,tail),corner,edge)
+ const firstAft=vertices.length
  const last=rings.at(-1),axis=new Vector3(0,0,join+.032)
  for(let i=0;i<last.length-1;i++)triangle(last[i],axis,last[i+1],grille)
  for(let i=0;i<aft.length;i+=24){
@@ -282,7 +295,22 @@ export function rangerHull(aft){
    for(const v of [axis,p,q])vertices.push(v.x,v.y,v.z,n.x,n.y,n.z,1,grille)
   }
  }
- const data=new Float32Array(vertices.length+aft.length)
- data.set(vertices);data.set(aft,vertices.length)
- return data
+ const shell=vertices.splice(firstAft)
+ function trim(data){
+  for(let i=0;i<data.length;i+=24){
+   const face=[0,8,16].map(k=>new Vector3().fromArray(data,i+k))
+   if(face.every(p=>p.x<=-jamb)||face.every(p=>p.x>=jamb)||face.every(p=>p.y<=deckY)){
+    for(let k=0;k<24;k++)vertices.push(data[i+k])
+    continue
+   }
+   const parts=split(split(split([face],'x',-jamb),'x',jamb),'y',deckY)
+   for(const poly of parts){
+    if(poly.every(p=>Math.abs(p.x)<jamb+1e-6&&p.y>deckY-1e-6))continue
+    for(let k=2;k<poly.length;k++)for(const p of [poly[0],poly[k-1],poly[k]])
+     vertices.push(p.x,p.y,p.z,data[i+3],data[i+4],data[i+5],data[i+6],data[i+7])
+   }
+  }
+ }
+ trim(shell);trim(aft)
+ return new Float32Array(vertices)
 }

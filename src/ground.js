@@ -3,7 +3,7 @@ import {deckHeight} from './airlock'
 import {mounted} from './mounts'
 import {exhaust} from './power'
 import * as T from 'three'
-import {crouch} from './airframe'
+import {bayTop,robotSize} from './airframe'
 import {V,clamp} from './render'
 import {walker} from './sable'
 import {batch,group,glow,metal,amber,black,makeLander} from './model'
@@ -196,7 +196,7 @@ void main(){
  gl_FragColor=vec4(color,1.);
  #include <colorspace_fragment>
 }`
-import {terrain,groundLevel,surfaceHeight,grid,divisions,tileWidth,tileIndex,tileSign,rockField,rockGeometry,skidX,skidZ,skidStroke,surveyUnit} from './terrain'
+import {terrain,groundLevel,surfaceHeight,grid,divisions,tileWidth,tileIndex,tileSign,rockField,rockGeometry,skidX,skidZ,surveyUnit} from './terrain'
 import {cockpitPitch} from './flight'
 // A mirrored border extends beyond the dry-world fog in every direction.
 // One static buffer serves both the initial flight and distant crossings.
@@ -292,27 +292,6 @@ export function groundRenderer(view,model,interior,noiseMap){
  fabric.box(0x18365b,-.18,2.429,0,.36,.26,.013)
  for(let j=0;j<9;j++)for(let i=0;i<6-j%2;i++)fabric.box(0xffffff,-.03-.06*i-.03*(j%2),2.54-.028*j,0,.012,.012,.018)
  fabric.finish()
- const legs=group(model.body),skids=group(legs),struts=group(legs)
- const rack=batch(skids),supports=batch(struts)
- legs.name='Landing gear';skids.name='Ranger skids'
- legs.visible=false
- for(let s of [-1,1])for(let f of [-1,1]){
-  const x=s*skidX,z=f*skidZ
-  supports.box(0x22262b,x,-.48,z,.84,.12,1.95,0,0,0,.055)
-  for(const side of [-1,1]){
-   supports.rod(0x9b9686,[x+side*.17,-.44,z-.68],[x+side*.13,-1.39,z+.17],.073,10)
-   supports.rod(metal,[x+side*.13,-1.39,z+.17],[x+side*.17,-.46,z+.64],.041,8)
-   rack.cyl(0x858179,x+side*.18,-1.31,z,.092,.084,0,0,Math.PI/2,12)
-  }
-  supports.rod(metal,[s*1.66,.14,z-.64],[x,-1.42,z],.096)
-  supports.rod(0xa6a7a5,[x,-1.42,z],[s*2.05,-.36,z+.78],.073)
-  rack.cyl(black,x,-1.36,z,.147,.46,0,0,Math.PI/2)
-  rack.box(black,x,-1.465,z,.69,.19,2.1,0,0,0,.075)
-  rack.box(metal,x,-1.38,z-1.11,.69,.13,.49,.43,0,0,.034)
-  for(let j=0;j<7;j++)rack.box(metal,x,-1.375,z-.81+j*.28,.51,.027,.05)
- }
- rack.finish()
- supports.finish()
  const count=1400,points=new Float32Array(count*3),rain=new T.BufferGeometry()
  for(let j=0;j<points.length;j++)points[j]=Math.random()
  rain.setAttribute('position',new T.BufferAttribute(points,3))
@@ -406,7 +385,7 @@ export function groundRenderer(view,model,interior,noiseMap){
   u.sun.value.copy(planetSun).applyQuaternion(basis.clone().invert())
  }
  function render(g,sound,dt,mount,orbit,air){
-  u.detail.value=+view.ultra()
+  u.detail.value=+view.performance.ultra
   u.pixelHeight.value=renderer.domElement.height
   let s=g.surface
   if(s.id!==id)generate(s.id)
@@ -460,18 +439,20 @@ export function groundRenderer(view,model,interior,noiseMap){
   sprayU.vent.value=s.vent|| (s.flood==='draining'?.31:0)
   sprayU.lift.value=Math.min(1,g.liftPower*2)*Math.exp(-h*.2)+Math.exp(-Math.abs(time-s.touch))+.5*Math.min(1,s.heave/20)
   spray.visible=wet&&(sprayU.vent.value>0||sprayU.lift.value>.02)
-  render.gear(g)
+  model.gear(g.gearTravel)
   interior.update(g,sound,dt)
   interior.room.visible=true;interior.follow(model.body)
   const foot=(x,z)=>deckHeight(s,x,z,groundLevel(x,z,id)-(wet?.34:0))
   const height=foot(s.x,s.z)
   suit.pose(s,g,height,foot)
   unit.bot.visible=s.out||s.hatch>0;unit.bot.position.copy(s.bot);unit.bot.position.y=foot(s.bot.x,s.bot.z)
-  unit.bot.scale.setScalar(1)
   unit.bot.rotation.y=s.heading
   const sampling=/Sampling|Testing/.test(s.botActivity||'')
   unit.bot.rotation.x=sampling?-.16*Math.sin(Math.PI*clamp((s.nextJob-s.t)/10,0,1)):0
-  if(s.out)unit.pose(s.stride*3.13,Math.min(1,s.robotSpeed*.48),sound.level,false,s.roll,s.stride);if(s.out)unit.refresh(g,sound)
+  if(unit.bot.visible){
+   unit.pose(s.stride*3.13,Math.min(1,s.robotSpeed*.48),sound.level,false,s.roll,s.stride)
+   unit.refresh(g,sound)
+  }
   lamp.material.opacity=.72+.27*Math.sin(time*6);beacon.visible=!s.sample
   if(crawler.visible){
    const age=time-(s.unitBurst??-100)
@@ -482,8 +463,7 @@ export function groundRenderer(view,model,interior,noiseMap){
    mast.rotation.z=g.surveyLog==='lost'?.23+1.23*T.MathUtils.smoothstep(age,0,.53):.23
   }
   if(s.out){
-   const sleeve=s.inPassage?crouch(s.depth):0
-   const eyeHeight=T.MathUtils.lerp(s.eye||1.628,1.21,sleeve)
+   const eyeHeight=s.eye||1.628
    const phase=(s.gait||0)*2*Math.PI,bob=(s.effort||0)*(s.jumpHeight?0:1)
    camera.position.set(s.x,height+(s.jumpHeight||0)-.071*(s.landFlex||0)+eyeHeight-Math.cos(phase*2)*.027*bob,s.z)
    camera.rotation.set(g.pitch,g.yaw,.017*Math.sin(phase)*bob,'YXZ')
@@ -491,16 +471,25 @@ export function groundRenderer(view,model,interior,noiseMap){
     const focus=suit.root.position.clone().add(V(0,1.13,0))
     let off=g.view===2?V(.46,.79,3.54).applyEuler(new T.Euler(clamp(g.pitch,-.88,.17),g.yaw,0,'YXZ')):
      V(0,0,5).applyEuler(new T.Euler(-s.orbitPitch,s.orbitYaw,0,'YXZ'))
-    for(let i=1;i<=16;i++){
-     let p=focus.clone().addScaledVector(off,i/16).sub(ship.position).applyQuaternion(ship.quaternion.clone().invert())
-     if(Math.abs(p.x)<.65&&p.z>.25&&p.z<9.5&&p.y<.97)continue
-     if(Math.abs(p.x)<5.66&&Math.abs(p.y)<1.55&&p.z> -10.35&&p.z<8.65){off.multiplyScalar((i-1)/16);break}
+    // Shorten the chase boom at a real obstruction. Never remove the
+    // companion when it stands between the lens and the suit.
+    const inverse=ship.quaternion.clone().invert(),p=V()
+    const radius=Math.hypot(robotSize.width,robotSize.depth)/2+.14
+    for(let i=1;i<=32;i++){
+     p.copy(focus).addScaledVector(off,i/32)
+     const bot=unit.bot.position
+     if(p.y>bot.y-.1&&p.y<bot.y+robotSize.height+.24&&Math.hypot(p.x-bot.x,p.z-bot.z)<radius){
+      off.multiplyScalar((i-1)/32);break
+     }
+     p.sub(ship.position).applyQuaternion(inverse)
+     if(Math.abs(p.x)<.65&&p.z>.25&&p.z<9.5&&p.y<bayTop-.12)continue
+     if(Math.abs(p.x)<5.66&&Math.abs(p.y)<1.55&&p.z> -10.35&&p.z<8.65){off.multiplyScalar((i-1)/32);break}
     }
     camera.position.copy(focus).add(off)
     camera.position.y=Math.max(camera.position.y,.6+surfaceHeight(s,camera.position.x,camera.position.z))
     camera.lookAt(focus)
     if(off.length()<.66){
-     suit.root.visible=false;camera.position.copy(focus).add(V(0,.488,0));camera.rotation.set(g.pitch,g.yaw,0,'YXZ')
+     suit.root.visible=false;camera.position.set(s.x,height+eyeHeight+(s.jumpHeight||0),s.z);camera.rotation.set(g.pitch,g.yaw,0,'YXZ')
     }
    }
   }else if(g.view>=4)mounted(camera,g,ship)
@@ -588,12 +577,6 @@ export function groundRenderer(view,model,interior,noiseMap){
    camera.rotation.set(-s.orbitPitch,s.orbitYaw,s.cameraBank,'YXZ')
    s.cameraTravel=null
   }else s.cameraAnchor=null
-  if(s.out&&unit.bot.visible){
-   const eye=camera.position,ray=V(s.x,height+1.23,s.z).sub(eye)
-   const delta=unit.bot.position.clone().add(V(0,1.12,0)).sub(eye)
-   const fraction=clamp(delta.dot(ray)/Math.max(ray.lengthSq(),.001),0,1)
-   if(delta.addScaledVector(ray,-fraction).length()<.83)unit.bot.visible=false
-  }
   if(g.view!==3){
    const shake=.001*s.wind*(1-envelope)+.000091*Math.abs(s.heaveRate)+.028*Math.exp(-Math.abs(time-s.touch)*2)+.087*hit
    camera.rotateZ(Math.sin(time*19)*shake+hit*.42);camera.rotateX(Math.sin(time*41)*shake)
@@ -620,13 +603,6 @@ export function groundRenderer(view,model,interior,noiseMap){
   u.t.value=ocean.weatherTime;u.front.value=front(ocean);u.storm.value=windStrength(ocean)
   u.touch.value=-1;u.robot.value.set(400,400);u.boots.value.set(400,400)
   u.hullPlane.value.set(0,0,0,0);u.planing.value=u.stepRate.value=0
- }
- render.gear=g=>{
-  legs.visible=g.gearTravel>.001
-  skids.position.y=.95-skidStroke(g.gearTravel)
-  // Keep the pads rigid while the linkages fold into their bays.
-  struts.scale.y=1-skids.position.y/.98
-  struts.position.y=-.44*(1-struts.scale.y)
  }
  render.prepare=k=>{if(id!==k)generate(k)}
  render.release=release

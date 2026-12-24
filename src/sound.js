@@ -177,7 +177,7 @@ export function audio(){
   env.gain.exponentialRampToValueAtTime(level,t+.021)
   env.gain.exponentialRampToValueAtTime(.0001,t+duration)
  }
- let powerState,hatchState,lastService
+ let powerState,lastService
  function environment(s,t,near,load){
   if(previous!==s){previous=s;crashed=touched=false;beatAt=0}
   const out=s?.out,wet=s?.id===2,strength=s?s.wind:0,hit=s?.impact||0
@@ -318,13 +318,6 @@ export function audio(){
    if(powerState==='start'){burst(580,.19,1.56);burst(98,.49,2.8)}
    if(powerState==='stop'){burst(176,.22,1.38);burst(1400,.071,1.1)}
   }
-  const hatch=g.surface?.hatch
-  const stage=hatch>0&&hatch<1?1:hatch===1?2:0
-  if(stage!==hatchState&&g.surface?.out){
-   burst(stage===1?580:142,.29,stage===1?1.84:.44)
-   s.clunk(.23)
-  }
-  hatchState=stage
   // Follow the same six arm stops and seal travel as the station model.
   // Time compression can skip stops. Only sound the latest contact.
   const sec=g.seal

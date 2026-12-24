@@ -1,6 +1,7 @@
 import {breakup} from './breakup'
 import {chaseLook,chaseMount,followEndurance,followRelease} from './chase'
-import {touchDeck} from './touch'
+import {touchDeck,compactLayout} from './touch'
+import {planetThrottle} from './throttle'
 import {deckOffset} from './airframe'
 import {frameAt} from './layout'
 import {reportable} from './sensors'
@@ -13,6 +14,7 @@ import {airLoad,atmosphereNoise,localSky,planetSun,skyKey,skyFill,soilFill} from
 import {logbook} from './logbook'
 import {watchBuild} from './version'
 import {groundRenderer} from './ground'
+import {landingGear} from './gear'
 import {asset} from './assets'
 import * as T from 'three'
 import {flightRenderer,V,clamp,horizon,viewScale} from './render'
@@ -33,10 +35,12 @@ function fail(){
  $('boot').style.background='linear-gradient(#05070b55,#05070bc9),url('+asset('orbit.webp')+') center/cover'
 }
 function main(){
+ const compact=matchMedia(compactLayout)
  let canvas=$('space'),view
- try{view=flightRenderer(canvas)}catch(e){console.error(e);return fail()}
- let {scene,camera}=view,sound=audio(),options={profile:'adaptive',setProfile:view.profile,backend:view.backend,sense:100,refresh:true},g=new Flight(k=>{if(reportable(g,k))sound.say(k,true)})
- setup()
+ try{view=flightRenderer(canvas,compact)}catch(e){console.error(e);return fail()}
+ const tuning=view.performance
+ let {scene,camera}=view,sound=audio(),options={tuning,compact,backend:view.backend,sense:100,refresh:true},g=new Flight(k=>{if(reportable(g,k))sound.say(k,true)})
+ setup(compact)
  options.resetInputs=resetInputs
  let ui=menus(g,sound,options)
  let key=new T.DirectionalLight(0xffdfb1,4.7);key.position.set(-5,5,-9);scene.add(key)
@@ -58,17 +62,16 @@ function main(){
  const damageView=breakup(scene)
  const noise=atmosphereNoise(),updateWorld=worlds(scene,noise),clouds=cloudDeck(noise)
  let av=instruments(),model=makeShip(scene),station=makeStation(scene),interior=cabin(scene,av),updateDeck=deck(scene,av)
- // ?debug exposes live state for headless checks.
- model.loaded.then(()=>interior.fit(model.ceiling))
+ model.gear=landingGear(model)
+ // Treat gear and cabin fitting as part of the same model load.
+ model.loaded=model.loaded.then(()=>interior.fit(model.ceiling))
  if(new URLSearchParams(location.search).has('debug'))globalThis.__game={g,camera,model,station,sound,view,interior,T}
  model.loaded.catch(e=>{console.error(e);let boot=$('boot');if(boot)boot.innerHTML='<b>GARGANTUA</b><div>Ranger data unavailable. Reload the page to retry.</div>'})
  // The sky is drawn in a separate pass. This depth occluder stops
  // foreground scene geometry on the far side from leaking through it.
  const shadow=new T.Mesh(new T.SphereGeometry(1,96,64),new T.MeshBasicMaterial({color:0,side:T.DoubleSide}))
  shadow.renderOrder=-100;shadow.material.colorWrite=false;scene.add(shadow)
- let crisp=false
  const q=new T.Quaternion(),envHome=V(0,0,1)
- const coarse=matchMedia('(pointer:coarse)').matches
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
  const chase=new T.Quaternion(),blackout=new T.Color(0)
  let tracking=false,shipWas=null,shipRadius=0
@@ -89,7 +92,7 @@ function main(){
  let keys=new Set(),pointers=new Map(),dx=0,dy=0,pinch=0,hide=false
  const look=chaseLook(camera)
  const canOrbit=()=>g.view===2&&(!g.departure||g.departure.orbit===1)&&!g.surface?.out&&!g.eva&&!(g.sol&&g.scope>=0)
- const pad=touchDeck(g,tapLift,()=>dispatch('KeyL'))
+ const pad=touchDeck(g,tapLift,()=>dispatch('KeyL'),compact)
  const flightKeys=new Set(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','KeyZ','KeyJ','KeyK','KeyU','KeyN','KeyB'])
  const surfaceFree=()=>g.surface&&g.view===3
  const locked=()=>g.assisting&&!g.aboardWalk&&!g.walk&&(g.view!==3||g.entry)
@@ -99,6 +102,7 @@ function main(){
  function toggleDrive(code){
   if(!manualDrive())return false
   if(code==='KeyW'&&options.throttleToggle){
+   power.releaseMain()
    throttle=!throttle
    if(!throttle)boosted=false
   }else if(code?.startsWith('Shift')&&options.boostToggle)boosted=!boosted
@@ -112,13 +116,14 @@ function main(){
  let pressed=k=>Number(keys.has(k)||pad.down(k))
  function resetInputs(){options.clearDrive();shiftTap=null;look.release();pad.reset();lastSpace=-Infinity;pendingLift=pendingJump=false;keys.clear();pointers.clear();dx=dy=pinch=0;document.querySelectorAll('.held').forEach(el=>el.classList.remove('held'))}
  let lastSpace=-Infinity,previousHold=false,pendingLift=false,pendingJump=false,shiftTap=null
+ const power=planetThrottle(g,compact,options.clearDrive,resetInputs)
  function tapLift(){
   if(!g.surface&&!g.entry)return false
   const now=performance.now()
   if(now-lastSpace<=390){
    lastSpace=-Infinity;pendingLift=false
    if(previousHold){(g.surface||g.entry).hold=null;g.message('Altitude hold off',1.6)}
-   else lockHeight(g)
+   else{power.releaseLift();lockHeight(g)}
    return true
   }
   // Keep a key or touch tap that began and ended between two frames.
@@ -127,12 +132,10 @@ function main(){
  function dispatch(k){
   if(g.dead){if(k==='Space')ui.act('confirm');return}
   if(g.incapacitated&&k!=='Escape')return
-  if(k==='Escape'){if(ui.collapse(true))return;if(ui.state.panel)ui.close();else if(hide)toggleHud();else ui.show('pause');return}
+  if(k==='Escape'){if(ui.collapse(true))return;if(ui.state.panel)ui.close();else if(hide)toggleHud();else if(!(compact.matches||document.activeElement?.closest('#powerStrip'))||!power.collapse())ui.show('pause');return true}
   if(k==='KeyM'){ui.act('sound');return}
-  if(ui.state.panel){
-   if(({KeyG:'map',KeyE:'tars',KeyP:'pause',Slash:'help'})[k]===ui.state.panel)ui.close()
-   return
-  }
+  if(ui.state.panel&&({KeyG:'map',KeyE:'tars',KeyP:'pause',Slash:'help'})[k]===ui.state.panel){ui.close();return true}
+  if(ui.paused)return true
   if(g.dockCountdown&&(k==='KeyY'||k==='KeyN')){ui.act(k==='KeyY'?'dockYes':'dockNo');return true}
   if(k==='KeyO'&&g.linked&&(g.inRanger||g.aboardWalk)){ui.act('toHelm');return true}
   if(k==='KeyX'&&g.surface&&!g.surface.out&&g.aboardWalk&&g.walk&&g.walkPos.z>=6.5){ui.act('exit');return true}
@@ -165,28 +168,53 @@ function main(){
  }
  $('showHud').onclick=toggleHud
  options.toggleHud=toggleHud
+ // A flight panel leaves the visible controls usable. Skip controls behind
+ // it in both directions, without trapping the keyboard inside the panel.
+ function tabThroughFlight(e){
+  const panel=$('panel')
+  const stops=[...document.querySelectorAll('button,input,select,a[href],[tabindex]')]
+  const from=stops.indexOf(document.activeElement),step=e.shiftKey?-1:1
+  for(let i=from+step;i>=0&&i<stops.length;i+=step){
+   const next=stops[i]
+   if(next.disabled||next.tabIndex<0||next.closest('[inert]'))continue
+   const rect=next.getBoundingClientRect()
+   if(!rect.width||!rect.height||getComputedStyle(next).visibility!=='visible')continue
+   if(!panel.contains(next)){
+    const top=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)
+    if(panel.contains(top))continue
+   }
+   e.preventDefault()
+   next.focus()
+   return
+  }
+ }
  addEventListener('keydown',e=>{
-  if(e.target.matches('input')&&e.code!=='Escape')return
+  if(e.code==='Tab'&&ui.state.panel&&!ui.paused&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+   tabThroughFlight(e)
+   return
+  }
+  if(e.target.matches('input')&&e.code!=='Escape'&&(!e.target.closest('#powerStrip')||/^(Arrow|Page|Home|End)/.test(e.code)))return
+  if(e.code==='Space'&&e.target.closest('#panel button,#powerStrip button,#powerToggle')&&e.target.matches(':focus-visible'))return
   if(e.altKey||e.ctrlKey||e.metaKey)return
   if(['Space','ArrowUp','ArrowDown','ArrowRight','ArrowLeft'].includes(e.code))e.preventDefault()
   sound.unlock();ui.syncSound()
   if(e.repeat)return
-  if(e.code.startsWith('Shift')&&g.freeCamera&&!ui.state.panel)shiftTap={code:e.code,at:e.timeStamp}
+  if(e.code.startsWith('Shift')&&g.freeCamera&&!ui.paused)shiftTap={code:e.code,at:e.timeStamp}
   if(dispatch(e.code))return
-  if(e.code==='Space'&&g.walk&&!g.inRanger&&!ui.state.panel)pendingJump=true
-  if(!ui.state.panel&&!toggleDrive(e.code))keys.add(e.code)
+  if(e.code==='Space'&&g.walk&&!g.inRanger&&!ui.paused)pendingJump=true
+  if(!ui.paused&&!toggleDrive(e.code))keys.add(e.code)
  })
  addEventListener('keyup',e=>{
   keys.delete(e.code)
   if(shiftTap?.code===e.code){
-   if(g.freeCamera&&!ui.state.panel&&e.timeStamp-shiftTap.at<300)g.cycleSpeed()
+   if(g.freeCamera&&!ui.paused&&e.timeStamp-shiftTap.at<300)g.cycleSpeed()
    shiftTap=null
   }
   if(e.key==='Control'&&!e.ctrlKey)look.release()
  })
  addEventListener('blur',resetInputs)
  addEventListener('orientationchange',resetInputs)
- // A hidden tab keeps flying and keeps its sound; only the pause button stops the game.
+ // Never carry held controls across a switch to another tab.
  document.addEventListener('visibilitychange',resetInputs)
  // Touch input only grants audio permission on pointerup, touchend and click, never on pointerdown.
  for(let type of ['pointerdown','pointerup','touchend','click'])addEventListener(type,()=>{sound.unlock();if(!sound.initialized){ui.syncSound();sound.initialized=true}},{capture:true})
@@ -194,11 +222,11 @@ function main(){
  canvas.oncontextmenu=e=>e.preventDefault()
  let head=null
  const save=logbook(g,{
-  read:()=>({runInBackground:!!options.runInBackground,pitchUp:!!options.pitchUp,throttleToggle:!!options.throttleToggle,boostToggle:!!options.boostToggle,profile:options.profile,sense:options.sense,volume:sound.volume,music:sound.music,muted:sound.muted,
+  read:()=>({runInBackground:!!options.runInBackground,pitchUp:!!options.pitchUp,throttleToggle:!!options.throttleToggle,boostToggle:!!options.boostToggle,profile:tuning.profile,frameRate:tuning.frameRate,sense:options.sense,volume:sound.volume,music:sound.music,muted:sound.muted,
    hide,panel:ui.state.panel,id:ui.state.id,humor:ui.state.humor,honesty:ui.state.honesty,chase:tracking?chase:null}),
   write:p=>{
    if(p.chase?.isQuaternion){chase.copy(p.chase);tracking=true}
-   if(['economy','adaptive','ultra'].includes(p.profile)){options.profile=p.profile;view.profile(p.profile)}
+   tuning.configure({profile:p.profile,frameRate:p.frameRate})
    options.runInBackground=!!p.runInBackground;options.pitchUp=!!p.pitchUp
    options.throttleToggle=!!p.throttleToggle;options.boostToggle=!!p.boostToggle
    if(p.sense!=null)options.sense=p.sense
@@ -210,12 +238,14 @@ function main(){
    if(p.panel&&['damage','settings','credits','pause','map','help','tars','mounts','end'].includes(p.panel))ui.show(p.panel)
   }
  })
+ options.saveSettings=()=>save(true)
  const release=watchBuild(g,$('gameUpdate'),save)
  function centerHead(){if(g.view===1&&!g.walk)head={yaw:0,pitch:0}}
  canvas.ondblclick=centerHead
  $('centerHead').onclick=centerHead
  canvas.onpointerdown=e=>{
-  if(ui.state.panel){ui.close();return}
+  if(ui.paused)return
+  if(ui.state.panel)ui.close()
   if(g.sol&&g.scope>=0)return
   canvas.setPointerCapture(e.pointerId)
   if(e.pointerType==='mouse'&&canOrbit()){
@@ -258,7 +288,12 @@ function main(){
  canvas.onpointercancel=canvas.onlostpointercapture=e=>{look.release(e.pointerId);pointers.delete(e.pointerId);if(pointers.size<2)pinch=0}
  function controls(dt){
   const axes=pad.axes()
-  if(!manualDrive()||pressed('KeyS')||pressed(g.surface||g.entry?'KeyB':'Space')||axes?.drive<0)options.clearDrive()
+  const manual=manualDrive(),setting=power.sync(manual)
+  const brake=pressed(g.surface||g.entry?'KeyB':'Space')
+  if(!manual||pressed('KeyS')||brake||axes?.drive<0){
+   options.clearDrive();power.releaseMain()
+   if(brake)power.releaseLift()
+  }
   if(g.sol&&g.scope>=0)return {}
   let drive=(throttle?1:pressed('KeyW'))-pressed('KeyS'),side=pressed('KeyD')-pressed('KeyA')
   if(pointers.size===2&&!pad.enabled.matches)drive=clamp((gap()-pinch)/64,-1,1)
@@ -274,6 +309,7 @@ function main(){
    drive=clamp(drive+axes.drive,-1,1);side=clamp(side+axes.side,-1,1)
    x+=axes.x;y+=axes.y
   }
+  if(!drive)drive=setting.main
   const seatedLook=g.view===1&&!g.walk
   if(!seatedLook)head=null
   else if(head){
@@ -306,7 +342,7 @@ function main(){
   if(g.freeCamera&&!g.walk)movement.camera={drive:(axes?.drive||0)+pressed('KeyI')-pressed('KeyK'),side:(axes?.side||0)+pressed('KeyL')-pressed('KeyJ'),ascend:pressed('CameraUp')-pressed('CameraDown')+pressed('KeyU')-pressed('KeyN'),boost:movement.boost,crewRate:1}
   const lateral=vacuum?side:g.freeCamera||surfaceFree()?0:pressed('KeyK')-pressed('KeyJ')
   const localLift=(g.surface&&!g.surface.out||g.entry||g.liftAxis)&&!g.walk&&!g.aboardWalk
-  return {vtol:!!localLift&&!!pressed('Space'),precision:pressed('KeyZ')||axes?.precision,strafe:clamp(lateral+(axes?.strafe||0),-1,1),lift:g.freeCamera?0:clamp(pressed('KeyU')-pressed('KeyN')+(axes?.lift||0),-1,1),...movement,z:foot?0:roll,brake:localLift?pressed('KeyB'):pressed('Space')||pendingJump&&g.walk&&!g.inRanger}
+  return {vtol:!!localLift&&!!pressed('Space'),liftSetting:setting.lift,precision:pressed('KeyZ')||axes?.precision,strafe:clamp(lateral+(axes?.strafe||0),-1,1),lift:g.freeCamera?0:clamp(pressed('KeyU')-pressed('KeyN')+(axes?.lift||0),-1,1),...movement,z:foot?0:roll,brake:localLift?pressed('KeyB'):pressed('Space')||pendingJump&&g.walk&&!g.inRanger}
  }
  let roll=-.058,ground,local=false
  const shearM=new T.Matrix4()
@@ -340,6 +376,9 @@ function main(){
   camera.rotateZ(.012*Math.cos(g.t*15)*wind)
  }
  function draw(dt){
+  view.fit(g.surface?1-T.MathUtils.smoothstep(g.surface.h,220,1430):0)
+  const {ultra,low}=tuning
+  hullTier(ultra||!view.slow&&!low)
   const air=localSky(g,U),proximity=air?.weight||0
   const orbit=look.frame(canOrbit(),pressed('KeyR'))
   const scale=viewScale(camera.aspect)
@@ -348,7 +387,7 @@ function main(){
   if(g.surface){
    camera.near=nearPlane();camera.updateProjectionMatrix()
    if(model.ready()&&$('boot'))$('boot').remove()
-   view.surfaceSize(1-T.MathUtils.smoothstep(g.surface.h,220,1430))
+
    if(!local){
     // Carry the independent camera into the same tangent frame as the
     // ship, including its bank. A fixed launch orbit would reset the view.
@@ -382,11 +421,11 @@ function main(){
    }
    const [r,a,el,o]=g.sky(pose,g.view===3?g.freePos.clone().divideScalar(U):g.pos)
    view.render(g.t,r,a,el,o,1,false,false,false,g.far,stage)
-   updateHud(g,camera,sound)
+   updateHud(g,camera,sound,touch)
    return
   }
   if(local){
-   local=false;view.surfaceSize(0)
+   local=false
    scene.add(model.ship,interior.room)
   }
   const tide=air?.id===2&&air.weight>0
@@ -490,13 +529,9 @@ function main(){
    camera.quaternion.multiply(euler(g.walk?g.pitch:g.pitch-cockpitPitch,g.yaw,0))
   }
   let cockpit=g.view===1
-  const ultra=view.ultra()
-  hullTier(ultra||!view.slow&&options.profile!=='economy'&&!coarse)
-  key.castShadow=ultra||(cockpit&&!view.slow&&options.profile!=='economy')
+  key.castShadow=ultra||(cockpit&&!view.slow&&!low)
   const box=cockpit?3.86:g.linked?40:12
-  // Shadow detail follows the lighting profile independently of screen size.
-  if(avg<.0185)crisp=true;else if(avg>.026)crisp=false
-  const extent=ultra?(view.constrained?2048:4096):cockpit&&crisp?2048:1024
+  const extent=ultra?(view.constrained?2048:4096):cockpit&&tuning.level>=3?2048:1024
   view.renderer.shadowMap.enabled=key.castShadow
   if(key.shadow.mapSize.x!==extent){
    key.shadow.mapSize.set(extent,extent)
@@ -555,7 +590,7 @@ function main(){
   // light source (sun or disk) or the spin changes; the live direction just rotates it. Software
   // rendering and the economy tier skip or shrink it.
   {
-   const size=ultra?(view.constrained?256:512):options.profile==='economy'?64:128
+   const size=ultra?(view.constrained?256:512):low?64:128
    if(view.slow||!view.hdr||proximity===1)view.environment.clear()
    else{
     view.environment.update(lit?sunColor:diskColor,2.2,1,size,(lit?'sun':'disk')+Math.round(g.spin*200))
@@ -584,8 +619,7 @@ function main(){
   const drift=g.docked||g.carrier?0:T.MathUtils.smoothstep(g.range,50,100)
   if(g.view>=4||g.view===1)model.body.rotation.set(0,0,0)
   else model.body.rotation.set(drift*(-.023+g.omega.x*.22),0,drift*roll)
-  if(g.gearTravel>0)ground??=groundRenderer(view,model,interior,noise)
-  ground?.gear(g)
+  model.gear(g.gearTravel)
   model.update(g.t,exhaust(g),g.carrier||g.docked||g.seal||g.fall||g.eva?null:g.omega,1,null,g.translation,g.liftPower,g.precision,g.openPort)
   interior.follow(model.body)
   if(cockpit)av.update(g)
@@ -625,32 +659,41 @@ function main(){
   }else view.render(g.t,r,a,el,o,g.sol?1:T.MathUtils.smoothstep(r-horizon(a),0,1.5),false,g.sol,g.warp>1,g.far)
   canvas.style.opacity=String(1-T.MathUtils.smoothstep(g.spag,.97,1))
   for(const other of canvas.parentNode.querySelectorAll('canvas[data-ready]'))if(other!==canvas)other.style.visibility=g.fall?'hidden':'' 
-  updateHud(g,camera,sound)
+  updateHud(g,camera,sound,touch)
   if(model.ready()&&view.ready()&&$('boot'))$('boot').remove()
  }
- let last=0,avg=.017,lastSample=0,quality=.95
- let unfocused=false
+ let last=null,pausedAt=0,unfocused=false
  const suspended=()=>!options.runInBackground&&(document.hidden||unfocused)
- addEventListener('blur',()=>{unfocused=true;if(suspended())save()})
- addEventListener('focus',()=>{unfocused=false;if(!options.runInBackground)last=0})
- document.addEventListener('visibilitychange',()=>{if(!options.runInBackground)last=0})
+ function resetClock(){
+  last=null
+  tuning.resetTiming()
+ }
+ addEventListener('blur',()=>{unfocused=true;if(suspended()){save();resetClock()}})
+ addEventListener('focus',()=>{unfocused=false;if(!options.runInBackground)resetClock()})
+ document.addEventListener('visibilitychange',()=>{if(!options.runInBackground)resetClock()})
+ addEventListener('resize',()=>{options.refresh=true;tuning.resetTiming()})
  function tick(now){
-  if(suspended()&&!$('boot')){last=0;requestAnimationFrame(tick);return}
-  let lastGap=last?(now-last)/1000:0,dt=Math.min(.4,lastGap);last=now
-  pad.sync()
-  let paused=!!$('boot')||ui.state.panel&&ui.state.panel!=='location'
-  if(paused){resetInputs();ui.poll();if($('boot'))last=0}
-  else simulate(dt,lastGap)
-  dt=Math.min(.4,lastGap);save();sound.update(g,g.walk?Math.sin(g.yaw)*.4:0)
-  if(!paused||options.refresh||$('boot')){draw(dt);options.refresh=false}
-  if(!paused&&!view.slow){
-   avg+=.06*(dt-avg)
-   if(now-lastSample>1600){
-    lastSample=now;const next=clamp(quality+(avg>.025?-.09:avg<.018&&g.warp===1?.06:0),.48,1)
-    if(next!==quality){quality=next;view.quality(quality)}
-   }
-  }
   requestAnimationFrame(tick)
+  const boot=$('boot')
+  if(!boot&&(document.hidden||suspended()))return
+  const paused=boot||ui.paused
+  const idle=paused&&!boot&&last===null&&!options.refresh
+  if(paused&&!boot){
+   // Only poll live menus. The pause screen stays idle until an input.
+   if(idle&&(ui.state.panel==='pause'||now-pausedAt<200))return
+   pausedAt=now
+  }else if(!tuning.due(now))return
+  const start=performance.now()
+  const lastGap=last===null?0:Math.max(0,(now-last)/1000),dt=Math.min(.4,lastGap)
+  if(!idle){
+   pad.sync()
+   if(paused){resetInputs();if(!boot)resetClock()}
+   else{last=now;simulate(dt,lastGap)}
+  }
+  save();sound.update(g,g.walk?Math.sin(g.yaw)*.4:0)
+  if(!paused||options.refresh||boot){draw(dt);options.refresh=false}
+  if(paused||ui.state.panel&&now-pausedAt>=200){pausedAt=now;ui.poll()}
+  if(!paused)tuning.observe(now,performance.now()-start)
  }
  function simulate(dt,lastGap){
    if(release.updating)return
@@ -689,7 +732,7 @@ function main(){
  }
  // Browsers stop animation frames in a hidden tab, so a timer carries the flight until the tab is back.
  setInterval(()=>{
-  if(!options.runInBackground||!document.hidden||!last||$('boot')||ui.state.panel&&ui.state.panel!=='location')return
+  if(!options.runInBackground||!document.hidden||last===null||$('boot')||ui.paused)return
   if(g.dockCountdown){last=performance.now();return}
   const now=performance.now();let gap=Math.min(120,(now-last)/1000);last=now
   while(gap>0&&!g.dockCountdown){const d=Math.min(.4,gap);gap-=d;simulate(d,d)}

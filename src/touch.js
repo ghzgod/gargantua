@@ -4,7 +4,7 @@ export const compactLayout='(any-pointer:coarse),(max-width:600px),(max-width:96
 
 // Map each contact to a held command. Lifting a finger cannot release a
 // different finger or a physical key. Ship dynamics live in the flight loop.
-export function touchDeck(g,tapLift,toggleGear){
+export function touchDeck(g,tapLift,toggleGear,enabled){
  const root=document.createElement('div')
  root.id='touchDeck'
  root.innerHTML='<button id="stick" aria-label="Steer"><span></span><b>Steer</b></button><div id="trim"></div><div id="powerPad"></div>'
@@ -24,23 +24,25 @@ export function touchDeck(g,tapLift,toggleGear){
  })
  const contacts=new Map(),pending=new Set()
  let axisX=0,axisY=0,pointer=null,mode='',fine=false,rcs=false
- const enabled=matchMedia(compactLayout)
- function down(code){
+ function held(code){
   for(const entry of contacts.values())if(entry.keys.includes(code))return true
-  return pending.has(code)
+  return false
  }
+ const down=code=>pending.has(code)||held(code)
  function center(){
   pointer=null;axisX=axisY=0
   knob.style.transform=''
   stick.classList.remove('held')
  }
- function release(id){
+ function release(id,canceled=false){
   if(id===pointer)center()
   const cmd=contacts.get(id)
   if(!cmd)return
   contacts.delete(id)
-  for(const k of cmd.keys)if(!down(k))root.querySelector('[data-hold="'+k+'"]')?.classList.remove('held')
-  if(!down(cmd.button.dataset.hold))cmd.button.classList.remove('held')
+  for(const k of cmd.keys)if(!held(k)){
+   if(canceled)pending.delete(k)
+   root.querySelector('[data-hold="'+k+'"]')?.classList.remove('held')
+  }
  }
  function reset(){
   expand(toggle,false);expand(brief,false)
@@ -64,7 +66,7 @@ export function touchDeck(g,tapLift,toggleGear){
  }
  stick.onpointermove=move
  root.oncontextmenu=e=>e.preventDefault()
- for(const name of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(name,e=>release(e.pointerId))
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(name,e=>release(e.pointerId,name!=='pointerup'))
  function button(parent,k,label,aria=label){
   const el=document.createElement('button')
   el.type='button';el.dataset.hold=k;el.setAttribute('aria-label',aria)
@@ -84,8 +86,9 @@ export function touchDeck(g,tapLift,toggleGear){
    e.preventDefault()
    if(k==='Space'&&mode==='air'&&tapLift()){pending.delete(k);return}
    el.setPointerCapture(e.pointerId)
-   contacts.set(e.pointerId,{keys:[k],button:el})
-   if(k==='Space'&&mode==='foot')pending.add(k)
+   // A quick tap can start and finish between two low-power frames.
+   contacts.set(e.pointerId,{keys:[k]})
+   pending.add(k)
    el.classList.add('held')
   }
   // Keep the other thumb on the stick during a running jump or a climb.
@@ -100,12 +103,12 @@ export function touchDeck(g,tapLift,toggleGear){
    if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom){
     if(cmd.keys.length===1){
      cmd.keys.push(other)
-     if(running)pending.add(other)
+     pending.add(other)
     }
     sibling.classList.add('held')
    }else if(cmd.keys.length>1){
     cmd.keys.pop()
-    if(!down(other))sibling.classList.remove('held')
+    if(!held(other))sibling.classList.remove('held')
    }
   }
   return el
@@ -121,13 +124,14 @@ export function touchDeck(g,tapLift,toggleGear){
    const flying=m=>m==='dock'||m==='space'||m==='air'
    const sameDeck=flying(next)&&flying(mode)
    if(sameDeck){
+    pending.clear()
     for(const [id,cmd] of contacts){
      if(!['KeyW','KeyS','ArrowLeft','ArrowRight'].includes(cmd.keys[0]))release(id)
      else cmd.keys.length=1
     }
     for(const el of [...trim.children,...power.children]){
      if(!['KeyW','KeyS','ArrowLeft','ArrowRight'].includes(el.dataset.hold))el.remove()
-     else el.classList.toggle('held',down(el.dataset.hold))
+     else el.classList.toggle('held',held(el.dataset.hold))
     }
    }else reset()
    mode=next;rcs=fine=false;root.dataset.mode=mode

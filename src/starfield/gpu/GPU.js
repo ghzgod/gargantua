@@ -25,10 +25,10 @@ export const GPU = {
 	samplers: null,
 	_submitHooks: [],
 
-	async init( { canvas = null, requiredLimits = {}, headless = false } = {} ) {
+	async init( { canvas = null, requiredLimits = {}, headless = false, powerPreference = 'high-performance' } = {} ) {
 
 		if ( ! navigator.gpu ) throw new Error( 'WebGPU is not available in this browser.' );
-		const adapter = await navigator.gpu.requestAdapter( { powerPreference: 'high-performance' } );
+		const adapter = await navigator.gpu.requestAdapter( { powerPreference } );
 		if ( ! adapter ) throw new Error( 'No WebGPU adapter found.' );
 		this.adapter = adapter;
 
@@ -62,7 +62,7 @@ export const GPU = {
 		this.queue = device.queue;
 		this.limits = device.limits;
 		device.lost.then( ( info ) => console.error( 'WebGPU device lost:', info.message ) );
-		device.addEventListener && device.addEventListener( 'uncapturederror', ( e ) => console.error( 'WebGPU:', e.error.message.split( '\n' ).slice( 0, 6 ).join( '\n' ) ) );
+		device.addEventListener?.( 'uncapturederror', ( e ) => console.error( 'WebGPU:', e.error.message.split( '\n' ).slice( 0, 6 ).join( '\n' ) ) );
 
 		if ( canvas && ! headless ) {
 
@@ -193,7 +193,7 @@ export const GPU = {
 	// resolves when every pipeline requested so far has compiled
 	async pipelinesReady() {
 
-		while ( this._pending.size ) await Promise.all( [ ...this._pending ] );
+		while ( this._pending.size ) await Promise.all( this._pending );
 
 	},
 

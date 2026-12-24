@@ -1,4 +1,4 @@
-import {floorPort,shellScale,transom} from './airframe'
+import {floorPort,shellScale,transom,bayTop,bayHalf} from './airframe'
 import {rangerHull} from './ranger'
 import {rangerFace,receiver} from './rendezvous'
 import {attitudeJets} from './jets'
@@ -68,9 +68,9 @@ export function aftHatch(body){
  const port=batch(leaf),rim=rangerFace-transom,shoulder=rim-captureDepth
  const plate=new T.Shape(),hole=new T.Path()
  plate.moveTo(-.865,-.865)
- plate.lineTo(.865,-.865);plate.lineTo(.865,.96)
- plate.quadraticCurveTo(.865,1.04,.785,1.04);plate.lineTo(-.785,1.04)
- plate.quadraticCurveTo(-.865,1.04,-.865,.96);plate.closePath()
+ plate.lineTo(.865,-.865);plate.lineTo(.865,bayTop-.08)
+ plate.quadraticCurveTo(.865,bayTop,.785,bayTop);plate.lineTo(-.785,bayTop)
+ plate.quadraticCurveTo(-.865,bayTop,-.865,bayTop-.08);plate.closePath()
  hole.absarc(0,0,hub.throat+.012,0,Math.PI*2,true)
  plate.holes.push(hole)
  port.add(new T.ExtrudeGeometry(plate,{depth:.085,bevelSize:.01,bevelThickness:.008,bevelSegments:2,curveSegments:32}),white,0,0,-.07)
@@ -106,20 +106,26 @@ export function aftHatch(body){
  door.cyl(metal,0,0,-.008,.148,.047)
  door.cyl(0xbcb5a5,0,0,.019,.095,.018,Math.PI/2,0,0,8)
  door.finish()
- const ramp=group(hinge),step=batch(ramp)
- step.box(dark,0,.88,-.124,1.62,1.78,.086)
- for(let j=0;j<13;j++)step.box(metal,0,.078+j*.133,-.172,1.43,.088,.024)
- for(const side of [-1,1]){
-  step.box(0xbdb9ae,side*.786,.89,-.18,.064,1.77,.093)
-  for(let j=0;j<5;j++)step.box(amber,side*.734,.126+j*.36,-.201,.037,.162,.024,0,0,0,0,1)
+ const ramp=group(hinge),slide=group(hinge)
+ // Two rigid leaves. The extension runs inboard of the edge rails and
+ // slides out of the lowered door only after the latch has released.
+ for(const panel of [ramp,slide]){
+  const top=panel===ramp,step=batch(panel),width=top?1.62:1.474
+  const z=top?-.171:-.12
+  step.box(dark,0,.949,z,width,1.898,.034)
+  for(let j=0;j<14;j++)step.box(metal,0,.078+j*.133,z-.022,width-.17,.088,.01)
+  for(const side of [-1,1]){
+   step.box(0xbdb9ae,side*(width/2-.022),.949,z-.012,.044,1.898,.05)
+   for(let j=0;j<5;j++)step.box(amber,side*(width/2-.058),.142+j*.39,z-.029,.037,.162,.009,0,0,0,0,1)
+  }
+  step.finish()
  }
- step.finish()
- return (hatch,drop,openPort)=>{
+ return (hatch,drop,openPort,extension=hatch)=>{
   const k=T.MathUtils.smootherstep(hatch,0,1)
-  plug.visible=ramp.visible=openPort<.01
+  plug.visible=ramp.visible=slide.visible=openPort<.01
   hinge.rotation.x=k*(Math.PI/2+Math.atan2(drop,3.53))
-  ramp.position.z=leaf.position.z=.121*k
-  ramp.scale.y=1+k*(Math.hypot(3.53,drop)/1.77-1)
+  slide.position.z=ramp.position.z=leaf.position.z=.144*k
+  slide.position.y=T.MathUtils.smootherstep(extension,0,1)*(Math.hypot(3.53,drop)-1.898)
  }
 }
 export function makeShip(scene){
@@ -150,8 +156,6 @@ export function makeShip(scene){
    void main(){
     vec3 n=normalize(N);
     float x=abs(p.x),z=p.z,h=p.y;
-    // Pressure door and ramp own the aperture at the stern.
-    if(z>4.63&&x<.824&&h>-.824&&h<1.035)discard;
     bool clearPane=pane>.5;
     bool fastening=pane<-.75&&pane>-1.75;
     bool carbon=pane< -4.5&&pane> -5.5;
@@ -266,16 +270,15 @@ export function makeShip(scene){
   // The aft service deck bridges the recessed print above the passage.
   // The lower edge follows the sill, leaving the full square hatch free.
   for(const s of [-1,1]){
-   shield.patch(0x595a58,[s*.91,1.02,6.52],[s*2.7,.74,6.52],[s*2.07,.52,8.04],[s*.91,.94,8.15])
-   shield.patch(0x34363a,[s*.91,.94,8.15],[s*2.07,.52,8.04],[s*2.07,.29,8.04],[s*.91,.26,8.15])
-   shield.box(metal,s*.92,.012,8.13,.098,1.81,.128,0,0,0,.027)
+   shield.patch(0x595a58,[s*.91,1.19,6.52],[s*2.7,.74,6.52],[s*2.07,.52,8.04],[s*.91,1.17,8.15])
+   shield.patch(0x34363a,[s*.91,1.17,8.15],[s*2.07,.52,8.04],[s*2.07,.29,8.04],[s*.91,.26,8.15])
+   shield.box(metal,s*(bayHalf+.096),.14,8.13,.098,2.1,.128,0,0,0,.027)
    shield.rod(amber,[s*1.04,-.48,8.21],[s*1.04,.42,8.21],.032)
    for(const y of [-.48,.42])shield.rod(metal,[s*1.04,y,8.21],[s*.92,y,8.08],.034)
    shield.box(0x393e41,s*.892,.56,7.44,.105,.87,1.45)
    for(let j=0;j<6;j++)shield.box(0x15181c,s*1.53,.843-j*.045,6.94+j*.18,1.04,.063,.087,.22,0,-s*.29)
   }
-  shield.box(0x94948c,0,.941,7.375,1.86,.091,1.57,.05)
-  for(let j=0;j<11;j++)shield.box(0x33373a,0,1.034-j*.0062,6.75+j*.124,1.68,.041,.078,.05)
+  for(let j=0;j<11;j++)shield.box(0x33373a,0,1.277-j*.0018,6.75+j*.124,1.68,.028,.078,.016)
   for(const [a,c,d,e] of out.ceiling.skirt)shield.patch(0x2b2e33,a,c,d,e)
   // Stagger the ceramic rows around the circular service hatch.
   for(let i=0;i<11;i++)for(let j=0;j<14;j++){
@@ -364,7 +367,7 @@ export function makeShip(scene){
   coreMat.color.setScalar(thrust*thrust*1.35)
   cores.visible=powered
   const drop=surface?.id===2?.48:.42+(surface?.gearHeight||0)
-  moveHatch(surface?.hatch||0,drop,openPort)
+  moveHatch(surface?.hatch||0,drop,openPort,surface?.ramp)
   body.scale.z=stretch
   const sunlight=lighting.dir.clone()
   if(surface)sunlight.applyQuaternion(surface.basis.clone().invert())

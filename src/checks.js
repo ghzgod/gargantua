@@ -5,7 +5,70 @@ import {metresPerM,circularClockRate,geoStep} from './geodesic'
 import {tidalGPerM,tideEigen} from './kerr/tide'
 import {orbitalFrame as frameOf} from './orbit'
 import {horizon,isco,stellarTransient,viewScale,fieldOfView} from './render'
+import {FlightPerformance} from './performance'
 import assert from 'node:assert/strict'
+{
+ const phone=new FlightPerformance(true,false)
+ const state=()=>[phone.quality.label,phone.fps]
+ assert.deepEqual(state(),['Low',30])
+ assert.deepEqual(phone.dimensions(390,844,3,4096),[390,844])
+ assert.deepEqual(phone.dimensions(844,390,3,4096),[844,390])
+ assert(phone.quality.sky<.5&&phone.quality.ground<1)
+ const small=new FlightPerformance(false,true)
+ assert.equal(small.fps,30)
+ assert.equal(small.quality.label,'Medium')
+ phone.configure({mobile:false})
+ assert.deepEqual(state(),['High',60])
+ assert.deepEqual(phone.dimensions(390,844,3,4096),[780,1688])
+ phone.configure({profile:'ultra',frameRate:'20',mobile:true})
+ assert.deepEqual(state(),['Ultra',20])
+ assert.deepEqual(phone.dimensions(390,844,3,4096),[1170,2532])
+ assert.deepEqual(phone.dimensions(5000,2500,3,1024),[1024,512])
+ phone.configure({profile:'economy'})
+ assert.deepEqual(state(),['Low',20])
+ phone.configure({profile:'constructor',frameRate:'120'})
+ assert.deepEqual([phone.profile,phone.frameRate],['adaptive','auto'])
+ console.log('Mobile graphics defaults, rotation, hardware limits and saved preferences passed.')
+
+ let now=0
+ function run(seconds,hz,work=3,skip=false){
+  let draws=0
+  for(let i=0;i<seconds*hz;i++){
+   now+=1000/hz
+   if(!phone.due(now))continue
+   if(skip&&draws%3===0)phone.skipped++
+   phone.observe(now,work)
+   draws++
+  }
+  return draws
+ }
+ for(const hz of [60,90,120,144])for(const rate of ['20','30','60','max']){
+  phone.configure({frameRate:rate})
+  assert.equal(run(10,hz),10*(rate==='max'?hz:Number(rate)))
+ }
+ phone.configure({frameRate:'auto'})
+ run(2,60,3,true)
+ assert.deepEqual(state(),['Reduced',30])
+ run(2,60,32)
+ assert.deepEqual(state(),['Reduced',20])
+ assert.equal(run(30,24),600,'Do not repeatedly raise the cap on a slow display')
+ run(6,60)
+ assert.deepEqual(state(),['Reduced',20])
+ run(14,60)
+ assert.deepEqual(state(),['Low',30])
+ phone.configure({profile:'high'})
+ run(4,60,36)
+ assert.deepEqual(state(),['High',20])
+ phone.configure({profile:'adaptive'})
+ assert.deepEqual(state(),['Low',20])
+ phone.configure({frameRate:'30'})
+ run(5,60,36)
+ assert.deepEqual(state(),['Reduced',30])
+ phone.configure({profile:'ultra',frameRate:'60'})
+ run(6,30,40)
+ assert.deepEqual(state(),['Ultra',60])
+ console.log('Frame pacing, CPU and GPU load, recovery and independent overrides passed.')
+}
 const idle={x:0,y:0,z:0,drive:0,side:0,boost:false,brake:false}
 let g=new Flight()
 g.realisticFuel=true
@@ -178,6 +241,13 @@ g.teleport(12);g.viewAs(2);g.viewAs(1);assert(g.walk&&g.deck===12)
 g.ranger();t(.1);assert(!g.carrier&&g.docked)
 console.log('Seat retention during travel, cabin camera switching and station return passed.')
 import {beginLanding,surfaceAct,sampleRange,atPort,atSurveyUnit} from './landing'
+import {airlockOpen,airlockReady,surfacePressure} from './airlock'
+function waitForSeal(s){
+ for(let i=0;i<30*60&&!airlockReady(s);i++)t(1/60)
+ assert(!s.out&&!s.hatch&&!s.ramp&&s.crewInside&&airlockReady(s))
+ assert.equal(s.airlock.stage,'sealed')
+ assert.equal(s.airlock.pressure,101.325)
+}
 import {surveyUnit,contactFloor,groundLevel,gearDrop,rockField,rockGeometry,terrain} from './terrain'
 {
  for(const [id,call] of [[2,'arriveMiller'],[3,'arriveMann'],[4,'arriveEdmunds']]){
@@ -209,7 +279,27 @@ for(let id of [2,3,4]){
  g.ranger();g.undock(true);g.t=0;beginLanding(g);t(27);assert.equal(g.surface.phase,'landed')
  surfaceAct(g,'exit');assert(g.walk&&g.surface.out)
  let s=g.surface
- t(3);assert(s.hatch===1&&s.depth<2);t(8.7,{drive:1});t(.5);assert(s.depth>12)
+ assert.equal(s.airlock.stage,'venting')
+ assert.equal(s.airlock.pressure,101.325)
+ assert(surfacePressure(s)>0&&surfacePressure(s)<101.325)
+ assert(surfacePressure({...s,h:900})<surfacePressure(s))
+ const opening=new Set()
+ for(let i=0;i<9*60&&!airlockOpen(s);i++){
+  const before=s.airlock.pressure
+  t(1/60)
+  const {stage,pressure,external}=s.airlock
+  opening.add(stage)
+  if(stage==='venting')assert.equal(sensors(g).hatch,'Depressurizing')
+  if(stage==='deploying')assert.equal(sensors(g).hatch,'Extending ramp')
+  assert(Math.abs(pressure-before)<1.5)
+  if(pressure>external+.01)assert(!s.hatch&&!s.ramp)
+  if(s.hatch>0)assert.equal(pressure,external)
+  if(s.ramp>0)assert.equal(s.hatch,1)
+  assert(!airlockReady(s))
+ }
+ assert.deepEqual([...opening],['venting','unlatching','opening','deploying','open'])
+ assert(airlockOpen(s)&&s.depth<2)
+ t(8.7,{drive:1});t(.5);assert(s.depth>12)
  g.yaw=0;t(5,{side:1});t(3,{drive:1})
  assert(!atPort(s));surfaceAct(g,'board');assert(s.out)
  function moveTo(x,z){
@@ -230,10 +320,69 @@ for(let id of [2,3,4]){
  moveTo(8,14);moveTo(0,14);t(.4);assert(atPort(s))
  surfaceAct(g,'board');assert(s.out&&!s.seatMotion)
  g.yaw=Math.atan2(s.x,s.z-8);t(9,{drive:1});t(.4)
- assert(s.depth<1.82);surfaceAct(g,'board');t(4);for(let n=0;s.hatch&&n<22;n++)t(1);assert(!s.out&&!s.hatch)
+ assert(s.depth<1.82);surfaceAct(g,'board')
+ const closing=new Set()
+ for(let i=0;i<30*60&&!airlockReady(s);i++){
+  t(1/60)
+  const {stage,pressure,external}=s.airlock
+  closing.add(stage)
+  if(!s.crewInside)assert(airlockOpen(s))
+  if(s.hatch||s.ramp)assert.equal(pressure,external)
+  if(stage==='repressurizing')assert(!s.hatch&&!s.ramp&&!s.airlock.latch&&pressure<101.325)
+ }
+ assert.deepEqual([...closing].filter(k=>k!=='waiting'),['stowing','closing','latching','repressurizing','sealed'])
+ waitForSeal(s)
  surfaceAct(g,'launch')
  t(29);assert(!g.surface&&!g.dead&&g.arrival===id)
  g.practice(id);t(27);surfaceAct(g,'exit');t(165);if(id!==2){t(480);assert(!g.dead&&!g.surface.impact&&g.surface.left===Infinity)}else assert(g.dead&&g.surface.impact)
+}
+{
+ // Return to the chair during venting. With the door still closed the
+ // pressure alone must inhibit both automatic and manual propulsion.
+ g.practice(3);t(30)
+ const s=g.surface
+ surfaceAct(g,'exit');t(1.55)
+ assert(s.airlock.pressure<101.325&&!s.hatch&&atPilotSeat(g))
+ surfaceAct(g,'exit');assert(!s.seatMotion&&!s.closing)
+ surfaceAct(g,'board');t(1.5)
+ assert(!s.out&&!s.hatch&&s.airlock.stage==='repressurizing')
+ surfaceAct(g,'board');assert(!s.out&&s.closing)
+ const pressure=s.airlock.pressure,engine=g.engine,fuel=g.fuel
+ surfaceAct(g,'launch');engineToggle(g);t(.2,{drive:1,vtol:true,liftSetting:1})
+ assert(s.phase==='landed'&&!s.launchQueued&&!g.thrust&&!g.liftPower&&g.engine===engine&&g.fuel===fuel)
+ assert(s.airlock.pressure>pressure&&s.airlock.pressure<101.325)
+ const partial=s.airlock.pressure
+ surfaceAct(g,'exit')
+ assert.equal(s.airlock.pressure,partial,'A reversed cycle retains its gas')
+ t(.5);assert(s.airlock.pressure<partial&&!s.hatch)
+ t(6);assert(airlockOpen(s))
+ // TARS must pass the door before either the ramp or pressure changes.
+ s.bot.copy(onHull(s,0,25));s.crewInside=false;s.crossed=true
+ surfaceAct(g,'board');t(.5)
+ assert(s.seatMotion&&s.returning&&s.path.length)
+ order(s,'hold');t(2.5)
+ assert(!s.out&&!s.crewInside&&airlockOpen(s)&&s.airlock.stage==='waiting')
+ assert.equal(s.airlock.pressure,s.airlock.external)
+ waitForSeal(s)
+ // Opening during ignition must cancel the queued launch and finish
+ // engine cooldown before the aft compartment can start venting.
+ engineToggle(g);t(2.5);surfaceAct(g,'launch');t(2)
+ assert(s.launchQueued&&g.engine==='start')
+ surfaceAct(g,'exit');t(.45)
+ assert(!s.launchQueued&&s.airlock.stage==='isolating'&&s.airlock.pressure===101.325)
+ t(7);assert(g.engine==='off'&&airlockOpen(s))
+ surfaceAct(g,'board');waitForSeal(s)
+ // Opening from the bay starts with the pilot already at the door.
+ g.viewAs(1);g.seatChange(false);t(3);t(6,{drive:1})
+ assert(g.aboardWalk&&g.walkPos.z>6.5)
+ surfaceAct(g,'exit')
+ assert(!g.aboardWalk&&s.out&&s.inPassage)
+ for(let i=0;i<8*60&&!airlockOpen(s);i++){
+  t(1/60,{drive:1})
+  assert(s.depth<=7.85,'The ramp must reach its stop before the pilot can cross')
+ }
+ t(3,{drive:1});assert(airlockOpen(s)&&s.depth>11.74)
+ console.log('Airlock pressure reversal, propulsion lock, TARS recall and ramp interlock passed.')
 }
 g.practice(2);t(27);let ship=g.surface
 t(ship.left-2);t(3);assert.equal(ship.flood,'riding')
@@ -319,7 +468,10 @@ import {chaseMount,followEndurance,followRelease} from './chase'
 import {mounted} from './mounts'
 // Exercise the actual pre-batch wall, furniture and tunnel geometry in Node.
 // Only the text labels and screen textures are omitted.
-globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){},createRadialGradient:()=>({addColorStop(){}})})})}
+globalThis.document={createElement:()=>({getContext:()=>({
+ fillRect(){},fillText(){},createRadialGradient:()=>({addColorStop(){}}),
+ save(){},translate(){},rotate(){},restore(){},beginPath(){},arc(){},fill(){}
+})})}
 const events=[]
 g.say=id=>events.push(id)
 g.viewAs(1)
@@ -635,7 +787,7 @@ for(const id of [2,3,4]){
  manual(g);t(6,{brake:true});assert(g.surface.hover)
  const baselineX=g.surface.shipX;t(1,{side:1,vtol:true});assert(g.surface.shipX>baselineX+3&&g.surface.sink<0);g.surface.guided=true;g.surface.phase="down";g.surface.free=g.surface.manualLift=false
  t(55);assert(g.surface.phase==='landed')
- surfaceAct(g,'exit');t(3);assert(!atPort(g.surface));surfaceAct(g,'board');t(4);surfaceAct(g,'launch')
+ surfaceAct(g,'exit');t(3);assert(!atPort(g.surface));surfaceAct(g,'board');waitForSeal(g.surface);surfaceAct(g,'launch')
  t(29);assert(!g.surface&&g.arrival===id&&g.altitude>1800&&g.altitude<3000&&g.entry.departing)
  t(1,{drive:1,brake:true,vtol:true});assert(g.assisting&&g.entry.departing)
  t(159);assert(!g.entry&&g.altitude>15000)
@@ -659,7 +811,7 @@ for(const id of [2,3,4]){
  surfaceAct(g,'exit');t(3);t(9,{drive:1});t(5);assert(s.depth>11.74)
  const facing=s.heading;t(1,{y:1})
  assert(Math.abs(s.heading-facing)<.01)
- g.yaw=s.yaw;t(11,{drive:1});surfaceAct(g,'board');t(4);surfaceAct(g,'launch')
+ g.yaw=s.yaw;t(11,{drive:1});surfaceAct(g,'board');waitForSeal(s);surfaceAct(g,'launch')
  for(let j=0;g.surface&&j<1900;j++)t(step)
  assert(g.entry?.departing&&Math.abs(g.entry.alt-1800)<3)
  assert(Math.abs(g.entry.velocity.length()+s.sink)<.001)
@@ -703,7 +855,7 @@ assert(crew.z>23&&crew.bot.distanceTo(V(crew.x,0,crew.z))>6&&crew.readings>0)
 crew.z=-14;crew.inPassage=false;surfaceAct(g,'board')
 assert(crew.out&&!crew.seatMotion)
 console.log('Autonomous field survey and exterior boarding interlock passed.')
-import {callTars,order,withinReach} from './companion'
+import {callTars,order,withinReach,placeShipRobot} from './companion'
 import {atPilotSeat,onHull} from './airlock'
 import {gravity} from './gravity'
 for(const id of [2,3,4]){
@@ -715,12 +867,75 @@ for(const id of [2,3,4]){
  const held=s.bot.clone();t(.3,{side:1});t(.6)
  assert(s.bot.distanceTo(held)<.001)
  order(s,'follow');t(5)
+ assert(withinReach(g)&&Math.hypot(s.x-s.bot.x,s.z-s.bot.z)>1.4)
  const stable=s.bot.clone();t(.12,{drive:1});t(1)
  assert(s.bot.distanceTo(stable)<.001)
  let top=0
  for(let i=0;i<80;i++){t(.01,{brake:true});top=Math.max(top,s.jumpHeight)}
  assert(Math.abs(top-3.12**2/(2*gravity[id]))<.001&&!s.jumpHeight)
  console.log('Jump and TARS hold',id,top.toFixed(3))
+}
+{
+ g.practice(4);t(31);surfaceAct(g,'exit');t(6)
+ const s=g.surface
+ g.yaw=s.yaw=.57
+ const gap=()=>Math.hypot(s.x-s.bot.x,s.z-s.bot.z)
+ function place(z,botZ){
+  const p=onHull(s,0,z)
+  s.x=p.x;s.z=p.z;s.bot.copy(onHull(s,0,botZ))
+  s.strideVel=V();s.robotSpeed=0;s.crossed=true;s.leaving=s.returning=false
+  order(s,'hold')
+ }
+ function walk(frames,cmd={}){
+  for(let i=0;i<frames;i++){
+   t(1/60,cmd)
+   assert(gap()>.79,'TARS and suit must stay separated at every step')
+   assert(!s.inPassage||!s.jumpHeight,'A jump cannot cross into the pressure sleeve')
+  }
+ }
+ place(22,18);walk(120,{drive:1,boost:true})
+ assert(s.depth>18.79&&gap()<.81&&s.move<.01)
+ place(6,10);assert.equal(callTars(g),'walk');walk(180)
+ assert(withinReach(g)&&gap()>1.4&&s.order==='hold')
+ g.yaw+=Math.PI;walk(420,{drive:1})
+ assert(!s.inPassage&&s.depth>14&&!s.leaving)
+ g.yaw=s.yaw;place(12.12,6)
+ s.strideVel.set(-Math.sin(s.yaw),0,-Math.cos(s.yaw)).multiplyScalar(3.78)
+ walk(1,{drive:1,boost:true,brake:true});assert(s.jumpHeight>0)
+ walk(540,{drive:1})
+ assert(atPilotSeat(g)&&s.crewInside&&!s.path.length)
+ place(15,24);s.closing=true;walk(840)
+ assert(s.returning&&s.crewInside&&!s.path.length)
+ console.log('Suit and TARS contact, yielding, recall, and ramp jump limits passed.')
+}
+{
+ const suit=astronaut(new Scene()),joint=name=>suit.root.getObjectByName(name)
+ const lengths=[]
+ for(const id of [2,3,4]){
+  g.practice(id);t(31);surfaceAct(g,'exit');t(6);t(10,{drive:1})
+  const s=g.surface
+  for(const boost of [false,true]){
+   const cmd={drive:1,boost}
+   if(boost){
+    const speed=s.move
+    t(1/60,cmd);assert(s.move>speed&&s.move<speed+.15)
+   }
+   t(1.7,cmd)
+   assert(boost?s.runBlend>.98:s.runBlend<.02)
+   if(boost)lengths.push(s.stepLength)
+   function pose(gait){
+    suit.pose({...s,gait,x:0,z:-gait*s.stepLength},{view:2,yaw:0},0,()=>0)
+    return joint('ankle-1').getWorldPosition(V())
+   }
+   const planted=pose(.11)
+   assert(planted.distanceTo(pose(boost?.13:.32))<.002,'Loaded boot stays planted')
+   const knee=joint('knee-1').rotation.x,elbow=joint('elbow-1').rotation.x
+   assert(boost?elbow>1:elbow<.8)
+   assert(pose(boost?.62:.79).y>planted.y+.08&&joint('knee-1').rotation.x<knee-.3)
+  }
+ }
+ assert(lengths[0]<lengths[2]&&lengths[2]<lengths[1])
+ console.log('Gravity-dependent strides, running acceleration, foot plant and limb articulation passed.')
 }
 g.reset();g.go(1)
 const schedule=g.auto,departure=schedule.legs.find(l=>l.drive===1),braking=schedule.legs.find(l=>l.brakeBurn)
@@ -898,9 +1113,8 @@ for(const id of [2,3,4]){
  t(1.5,{vtol:true})
  const s=g.surface,h=s.h,w=s.sink
  assert(h>8&&s.manualLift&&w<0)
- t(.2);assert.equal(g.liftPower,1)
- t(.26);assert(s.sink<w&&s.h>h&&g.thrust===0&&g.liftPower<1&&g.liftPower>.9)
- t(1.6);assert.equal(g.liftPower,0)
+ t(.05);assert(g.liftPower>.5&&g.liftPower<.6)
+ t(.25);assert(s.sink>w&&s.sink<0&&s.h>h&&g.thrust===0&&g.liftPower===0)
  const coast=s.sink;t(.25);assert(s.sink>coast)
  t(20);assert(g.dead&&s.impact)
  g.practice(id,true)
@@ -916,7 +1130,7 @@ for(const id of [2,3,4]){
  assert(g.surface&&g.surface.phase==='down')
  t(11,{vtol:true})
  assert(!g.surface&&g.entry.manualLift&&!g.entry.departing&&g.entry.alt>1800)
- const prev=g.entry.sink;t(.5);assert(g.entry.sink<prev&&g.liftPower>.9)
+ const prev=g.entry.sink;t(.5);assert(g.entry.sink>prev&&g.entry.sink<0&&g.liftPower===0)
  t(1.6);assert.equal(g.liftPower,0)
  const drift=g.entry.sink;t(.25);assert(g.entry.sink>drift)
  t(50,{brake:true});assert(Math.abs(g.entry.sink)<.1)
@@ -926,16 +1140,16 @@ console.log('Manual liftoff, coast, rate warnings, atmospheric reversals and re-
 {
  g.practice(2);t(35)
  const s=g.surface
- t(.5,{vtol:true});t(.75)
+ t(.5,{vtol:true});t(.05)
  const power=g.liftPower,pose=g.q.clone()
- assert(power>.75&&power<.85)
+ assert(power>.5&&power<.6)
  t(1/60,{vtol:true})
  assert(g.liftPower>power&&g.liftPower-power<.04)
  assert(!s.abort&&!s.abortAttitude&&g.q.angleTo(pose)<.002)
  let previous=g.liftPower
- for(let i=0;i<121;i++){
+ for(let i=0;i<9;i++){
   t(1/60)
-  assert(g.liftPower<=previous&&previous-g.liftPower<.015)
+  assert(g.liftPower<=previous&&previous-g.liftPower<.14)
   previous=g.liftPower
  }
  assert.equal(previous,0)
@@ -1001,7 +1215,7 @@ for(const id of [2,3,4]){
  t(3.4,{drive:1,vtol:true})
  assert(g.thrust>.99&&g.liftPower>.99&&g.surface.h>68)
  t(2.05,{drive:1})
- assert(g.thrust>.99&&!g.liftPower&&g.surface.support>.97)
+ assert(g.thrust>.99&&!g.liftPower&&g.surface.support<1)
  const forwardSpeed=g.surface.airspeed
  t(1.3,{precision:true})
  assert(g.surface.airspeed<forwardSpeed-7)
@@ -1044,9 +1258,9 @@ g.practice(2);g.t=142;weather(g,g.surface)
 assert(water(g.surface,0,0)>950)
 t(1);assert(g.surface.flood==='riding')
 console.log('Crew location, return warnings, persistent weather and mid-wave entry passed.')
-g.practice(4);t(35);t(3,{vtol:true,drive:1});t(2,{drive:1})
+// Carry lift for four seconds to clear the ridge before locking altitude.
+g.practice(4);t(35);t(4,{vtol:true,drive:1});t(1,{drive:1})
 lockHeight(g);const locked=g.surface.h
-// At 45 m/s upward the extra impulse takes another four seconds to settle.
 t(16)
 assert(!g.dead&&Math.abs(g.surface.h-locked)<.05&&Math.hypot(g.surface.vx,g.surface.vz)<.05)
 console.log('Forward flight to stabilized hover over rising terrain passed.')
@@ -1103,7 +1317,7 @@ import {Box3,Ray,Raycaster,Mesh} from 'three'
 }
 import {aftHatch,floorInterface,group,makeLander,makeStation} from './model'
 import {rangerHull} from './ranger'
-import {deckY,floorPort,pilotRiser,rangerEye,seatX,seatZ,transom} from './airframe'
+import {crewClearance,deckY,floorPort,pilotRiser,rangerEye,seatX,seatZ,transom,bayHeight,robotSize} from './airframe'
 import {contactRange,receiver,rangerFace} from './rendezvous'
 import {rangerProbes,structureHit} from './impacts'
 import {logbook} from './logbook'
@@ -1230,7 +1444,7 @@ import {breakup} from './breakup'
   assert.equal(half.length,11,'Seven crown and four shoulder panes per side')
   assert.equal(half.filter(box=>box.min.x>1.5||box.max.x< -1.5).length,4)
   const pane=half[0].getSize(v)
-  assert(pane.x>1.02&&pane.x<1.1&&pane.y>.32&&pane.y<.38&&pane.z>.93&&pane.z<1.0,'Low trapezoidal forward pane')
+  assert(pane.x>1.21&&pane.x<1.25&&pane.y>.30&&pane.y<.33&&pane.z>1.23&&pane.z<1.29,'Low trapezoidal forward pane')
   assert(half.some(box=>Math.abs(box.getCenter(v).x)<.25&&box.min.z< -2.3),'Inner quarter light')
  }
  // Both pilots see real glass for the horizon, the boresight and an upward glance.
@@ -1247,13 +1461,19 @@ import {breakup} from './breakup'
   assert(glass,'Missing windshield')
  }
  const suit=astronaut(new Scene())
- for(const depth of [2.96,3.17,3.43,4,7,8]){
-  suit.pose({x:0,z:depth,out:true,depth,move:0,landFlex:0,jumpHeight:0,t:0,inPassage:true},{view:2,yaw:0},0,()=>0)
+ const scan=hullCeiling(shaped)
+ let overhead=Infinity
+ for(let i=0;i<=96;i++){
+  const depth=1.5+i*.1,move=i%4?1.56:0
+  suit.pose({x:0,z:depth,out:true,depth,move,effort:move?1:0,gait:i/13,landFlex:0,jumpHeight:0,t:i*.0625,inPassage:true},{view:2,yaw:0},0,()=>0)
   suit.root.updateMatrixWorld(true)
   const head=extent.setFromObject(suit.root,true).max.y
-  if(depth<4)assert(head<1.68,'Helmet clears the flight deck crossbar')
-  else assert(depth===4?head>1.8&&head<1.84:head<1.52,'Helmet clears the aft sleeve at full suit scale')
+  if(!move)assert(head>1.8&&head<1.84,'Standing height at the door stays at full suit scale')
+  const ceiling=depth<=8.15?Math.min(bayHeight,scan.at(0,depth)-deckY):bayHeight
+  overhead=Math.min(overhead,ceiling-head,ceiling-robotSize.height)
  }
+ assert(overhead>.12,'Standing crew and moving suit clear the door throughout the crossing')
+ console.log('Ranger ramp and aisle headroom passed. Minimum clearance in meters',overhead.toFixed(3))
  const chair=group(new Scene(),-seatX,.34+pilotRiser,seatZ)
  const neck=suit.root.getObjectByName('neck')
  // The helmet has just ducked under the hatch. Every joint must return
@@ -1509,10 +1729,22 @@ import {burnCost} from './transfers'
  aboard.practice(4)
  for(let i=0;i<31*60;i++)aboard.step(1/60,idle)
  surfaceAct(aboard,'exit')
- for(let i=0;i<12*60;i++)aboard.step(1/60,{drive:1})
+ for(let i=0;i<60;i++)aboard.step(1/60,{drive:1})
+ record(true)
+ const venting=new Flight();logbook(venting)
+ assert.equal(venting.surface.airlock.stage,'venting')
+ assert.deepEqual(venting.surface.airlock,aboard.surface.airlock)
+ for(let i=0;i<11*60;i++){
+  venting.step(1/60,{drive:1});aboard.step(1/60,{drive:1})
+  assert.deepEqual(venting.surface.airlock,aboard.surface.airlock)
+  assert.equal(venting.surface.hatch,aboard.surface.hatch)
+  assert.equal(venting.surface.ramp,aboard.surface.ramp)
+ }
  record(true)
  const legacySurface=JSON.parse(stored.get(key))
  delete legacySurface.flight.surface.basis
+ delete legacySurface.flight.surface.airlock
+ delete legacySurface.flight.surface.ramp
  stored.set(key,JSON.stringify(legacySurface))
  const field=new Flight();logbook(field)
  assert(field.surface?.basis?.angleTo(aboard.surface.basis)<1e-6,'Restore local lighting before the first frame of an older flight')
@@ -1520,6 +1752,8 @@ import {burnCost} from './transfers'
  assert.deepEqual(field.surface.path,aboard.surface.path)
  assert(field.surface.bot.equals(aboard.surface.bot))
  field.step(1/60,idle)
+ assert(airlockOpen(field.surface)&&field.surface.airlock.stage==='open')
+ assert.equal(field.surface.airlock.pressure,field.surface.airlock.external)
  console.log('Legacy key, full cabin pose, automatic migration and new key precedence passed.')
  for(const inRanger of [true,false]){
   stored.clear()
@@ -1685,18 +1919,23 @@ import {burnCost} from './transfers'
 }
 
 // Walk from the aft hatch with the camera detached. The dock remains
-// latched while the pilot crosses the cabin, sits, and starts the engines.
-for(const view of [1,2,3]){
+// latched while the pilot passes TARS, sits, and starts the engines.
+for(const view of [1,2,3])for(const z of [null,2.78,4.92,5.51,6.12,6.53,6.85]){
  const heard=[],h=new Flight(id=>heard.push(id))
  h.lock();h.viewAs(1);h.seatChange(false)
  for(let i=0;i<140;i++)h.step(1/60,idle)
  h.walkPos.set(.22,1.575,7.85);h.viewAs(view)
+ if(z!==null){
+  h.called=true
+  Object.assign(h.tars,{x:0,z,yaw:0,wait:true})
+ }
  const eye=h.freePos.clone(),rotation=h.freeQ.clone(),prior=h.walkPos.clone()
  h.undock()
  let sitting=false,starting=false
  for(let i=0;i<660&&h.linked;i++){
   h.step(1/60,idle)
   assert(h.walkPos.distanceTo(prior)<.08&&h.view===view)
+  assert(Math.hypot(h.walkPos.x-h.tars.x,h.walkPos.z-h.tars.z)>=crewClearance-1e-8)
   prior.copy(h.walkPos)
   if(h.seatMove?.sit)sitting=true
   if(h.engine==='start'){assert(h.rangerSeated);starting=true}
@@ -1808,8 +2047,8 @@ for(const camera of [2,3]){
  g.practice(2);t(35);const earth=g.far;t(2);assert(Math.abs(g.far-earth-2*61362)<.01)
  g.practice(4);t(40)
  for(let n=0;n<97;n++){t(1,{vtol:true});assert(g.liftPower>.99&&!g.assisting)}
- assert(g.liftAxis);t(.2);assert(g.liftAxis&&g.liftPower===1)
- t(1.9);assert(!g.liftAxis&&g.liftPower===0)
+ assert(g.liftAxis);t(.05);assert(g.liftAxis&&g.liftPower>.5&&g.liftPower<.6)
+ t(.1);assert(!g.liftAxis&&g.liftPower===0)
  console.log('Seat changes in flight, orbit prompt, time dilation and sustained VTOL passed.')
 }
 {
@@ -1901,6 +2140,17 @@ import lines from './dialogue.json'
  g.walkPos.z=6.9;assert(!withinReach(g));assert.equal(callTars(g),'walk');t(5)
  assert(g.tars.z>=4.9&&g.tars.z<5.1)
  checkNear()
+ g.yaw=0
+ for(const drive of [1,-1]){
+  const b=g.tars,p=g.walkPos
+  for(let i=0;i<110;i++){
+   g.step(.05,{...idle,drive,side:.5,boost:drive===1})
+   assert(Math.hypot(p.x-b.x,p.z-b.z)>=crewClearance-1e-8)
+   const half=(robotSize.width*Math.abs(Math.cos(b.yaw))+robotSize.depth*Math.abs(Math.sin(b.yaw)))/2
+   assert(Math.abs(b.x)+half<.651)
+  }
+  assert(drive===1?p.z<=.89:p.z>7.5,'Pass TARS in both directions')
+ }
  g.reset();g.go(1);g.sleep();g.sleep(5000);g.board();g.teleport(12)
  g.walkPos.z=receiver-.4;g.tars.x=0;g.tars.z=rangerFace-.7
  checkNear()
@@ -1913,6 +2163,19 @@ import lines from './dialogue.json'
  checkNear()
  g.called=false;t(35)
  assert(g.tars.zone==='ranger'&&Math.abs(g.tars.x-1.055)<.01)
+ // Stand across the ring seam as well as in a straight section of the deck.
+ for(const start of [2*bay,11.5*bay-.72])for(const direction of [1,-1]){
+  const from=start+(direction===1?0:1.44),to=start+(direction===1?1.44:0)
+  toStation(from,eyeHeight,.5,g.walkPos)
+  const b=g.tars
+  Object.assign(b,{zone:'ring',x:to>=11.5*bay?to-12*bay:to,z:.5,y:0,wait:true})
+  g.called=true
+  for(let i=0;i<30;i++)g.walkStation(V(direction,0,0),1/60,{boost:true})
+  const {u,w}=toPlan(g.walkPos)
+  const gap=Math.hypot(u-b.x-12*bay*Math.round((u-b.x)/(12*bay)),w-b.z)
+  assert(gap>=crewClearance-1e-8&&gap<crewClearance+.01,'Stop within reach of TARS on the ring')
+ }
+ console.log('Two-way Ranger aisle and Endurance crew clearance passed.')
  g.practice(4);t(31);surfaceAct(g,'exit');t(4);t(12,{drive:1});t(6)
  const s=g.surface
  assert.equal(callTars(g),'walk');t(15)
@@ -2201,4 +2464,176 @@ import {timeFactors} from './flight'
  for(let j=0;j<125*24&&h.auto;j++)h.step(1/24,{})
  assert(!h.sol&&!h.auto)
  console.log('Course views, all warp rates, angled passage, Solar System flights, fuel, redocking and return passed.')
+}
+
+{
+ const bot=new Scene(),point=V()
+ const fit=new Flight()
+ assert(fit.canDock)
+ fit.go(1,'dock')
+ assert(fit.auto?.legs&&!fit.canDock&&fit.canSleep)
+ fit.sleepToArrival()
+ assert(fit.linked&&!fit.canDock)
+ fit.practice(4)
+ assert(!fit.canDock)
+ let widest=0
+ for(const back of [false,true]){
+  let seal=[]
+  for(const station of [false,true]){
+   for(let i=0;i<=200;i++){
+    const z=(station?receiver:rangerFace)*i/200
+    if(!station&&z<4)continue
+    placeShipRobot(bot,{zone:station?'float':'ranger',x:0,y:0,z,yaw:station===back?0:Math.PI},true)
+    bot.updateMatrix()
+    let k=0
+    for(const x of [-1,1])for(const y of [0,robotSize.height])for(const d of [-1,1]){
+     point.set(x*robotSize.width/2,y,d*(robotSize.depth/2+.002)).applyMatrix4(bot.matrix)
+     if(!station){
+      assert(Math.abs(point.x)<.69&&point.y>=-1e-8&&point.y<bayHeight,'Robot must clear the handrails, deck and roof')
+      point.set(-point.y-deckY,-point.x,contactRange-point.z)
+     }
+     if(point.z>=hub.front-.01&&point.z<=contactRange-transom+.25)
+      widest=Math.max(widest,Math.hypot(point.x,point.y))
+     if(i===200){
+      if(station)assert(seal[k++].distanceTo(point)<1e-7,'No jump at the pressure seal')
+      else seal.push(point.clone())
+     }
+    }
+   }
+  }
+ }
+ assert(widest<hub.throat)
+ console.log('Direct docking and two-way robot transfer passed. Minimum collar clearance in meters',(hub.throat-widest).toFixed(3))
+ // Calling from the hub can leave TARS folded on either side of the seal.
+ // Walk through from both ends without changing his order or the camera.
+ for(const toHub of [false,true])for(const start of [landing,3.2,3.6,4.1,4.9]){
+  const h=new Flight()
+  h.lock();h.board();h.teleport(12)
+  for(let i=0;i<60;i++)h.step(.05,idle)
+  const p=h.walkPos,b=h.tars
+  p.z=start
+  assert.equal(callTars(h),'walk')
+  for(let i=0;i<240;i++)h.step(.05,idle)
+  assert(b.wait&&withinReach(h))
+  if(toHub){h.teleportToRanger();h.yaw=0}
+  let crossings=0
+  for(let i=0;i<220;i++){
+   const before=h.inRanger
+   h.step(.05,{...idle,drive:-1,boost:true})
+   if(h.inRanger!==before)crossings++
+   const z=h.inRanger?p.z:contactRange-p.z,x=h.inRanger?p.x:-p.y
+   const botZ=b.zone==='ranger'?b.z:contactRange-b.z
+   assert(Math.hypot(z-botZ,x-b.x)>=crewClearance-1e-8)
+  }
+  assert.equal(crossings,1)
+  assert(toHub?!h.inRanger&&Math.abs(p.z-landing)<.01:h.inRanger&&p.z<.9)
+ }
+ console.log('Single-file collar crossings with TARS on either side of the seal passed.')
+}
+import {hoverPower} from './poweredFlight'
+for(const id of [2,3,4]){
+ const h=new Flight(),step=(n,c={})=>{for(let i=0;i<n;i++)h.step(1/60,c)}
+ h.practice(id);step(2100)
+ const s=h.surface,mark=hoverPower(h)
+ assert(Math.abs(mark-gravity[id]/(gravity[id]+17))<.001)
+ step(50,{liftSetting:mark*.8})
+ assert(s.phase==='landed'&&Math.abs(h.liftPower-mark*.8)<1e-8)
+ step(150,{drive:.35,liftSetting:.72})
+ assert(s.h>10&&s.sink<0&&h.liftPower===.72&&h.thrust===.35&&hoverPower(h)<mark)
+ step(30,{drive:.35,liftSetting:0})
+ assert(h.liftPower===0&&h.thrust===.35)
+ // At zero incidence there is no wing lift, even above the former trim speed.
+ Object.assign(s,{h:650,sink:0,pitch:0,yaw:0,bank:0,vz:-110,vx:0})
+ step(1,{lift:1})
+ assert(s.sink>0&&s.support===0&&!h.liftPower)
+ step(90)
+ assert(s.h<645&&s.sink>4&&s.vz<0&&s.vz>-110&&h.thrust===0)
+ step(45,{liftSetting:.7,drive:.2})
+ h.realisticFuel=true;h.fuel=0
+ step(1,{liftSetting:1,drive:1})
+ assert(!h.liftJet&&h.liftPower===0&&h.thrust===0)
+ h.practice(id,true)
+ const f=h.localFrame()
+ h.pos.copy(h.body[id]).addScaledVector(f.normal,f.radius+1810/f.scale)
+ h.vel.copy(f.normal).multiplyScalar(-20/f.scale)
+ step(14,{liftSetting:.25,drive:.35})
+ assert(h.thrust>0&&h.thrust<=.35)
+ step(1,{liftSetting:.25})
+ assert(h.entry&&hoverPower(h)<mark&&h.liftPower===.25&&h.thrust===0)
+ step(30,{liftSetting:.25})
+ assert(h.surface?.free&&h.liftPower===.25)
+ step(10,{liftSetting:0})
+ assert(!h.liftJet&&h.liftPower===0&&h.surface.sink>0)
+}
+console.log('Fractional main and lift, local hover markers, unpowered glide, fuel cut and atmospheric handoff passed.')
+
+import {landingGear} from './gear'
+import {cabin as rangerCabin} from './cabin'
+import {hullCeiling} from './hullfit'
+import {Matrix4} from 'three'
+{
+ const aft=readFileSync('assets/ship.bin')
+ const ceiling=hullCeiling(rangerHull(new Float32Array(aft.buffer,aft.byteOffset,aft.byteLength/4)))
+ const load=globalThis.fetch
+ globalThis.fetch=async url=>{
+  assert.equal(url,'assets/columns.bin')
+  return new Response(readFileSync(url))
+ }
+ try{
+  const interior=rangerCabin(new Scene(),{array(){}})
+  interior.fit(ceiling)
+  const {room,bot,rear}=interior
+  assert(bot.parent===room&&rear.parent===room)
+  let trimmed=0
+  room.traverse(o=>{if(o.material?.customProgramCacheKey?.().endsWith('|hullfit'))trimmed++})
+  assert(trimmed>0)
+  for(const node of [bot,rear])node.traverse(o=>assert(!o.material?.customProgramCacheKey?.().endsWith('|hullfit')))
+  console.log('Assembled cabin fitting, aft pressure door and free-standing TARS passed.')
+ }finally{globalThis.fetch=load}
+ const body=new Scene(),travel=landingGear({body,ceiling}),rig=body.getObjectByName('Landing gear')
+ const pads=rig.getObjectByName('Ranger skids'),upper=rig.getObjectByName('Upper forks'),lower=rig.getObjectByName('Lower forks')
+ const m=new Matrix4(),a=V(),b=V(),c=V(),p=V()
+ let moving=Infinity,fixed=Infinity
+ for(let step=0;step<=40;step++){
+  const t=step/40,floor=-1.24-gearDrop(t),feet=[Infinity,Infinity,Infinity,Infinity]
+  const flat={id:4,shipX:0,shipZ:0,pitch:0,yaw:0,bank:0,gearHeight:gearDrop(t)}
+  assert(Math.abs(contactFloor(flat))<1e-6,'No ground offset on the flat landing field')
+  travel(t);body.updateMatrixWorld()
+  assert(rig.visible&&pads.visible&&upper.visible&&lower.visible)
+  for(let i=0;i<8;i++){
+   upper.getMatrixAt(i,m);a.set(0,-.315,0).applyMatrix4(m)
+   lower.getMatrixAt(i,m);b.set(0,.315,0).applyMatrix4(m)
+   assert(a.distanceTo(b)<1e-6,'Both forks must share the same knee pin')
+  }
+  rig.traverseVisible(mesh=>{
+   if(!mesh.isMesh)return
+   const stationary=mesh.parent===rig&&!mesh.isInstancedMesh
+   if(stationary&&step)return
+   const pos=mesh.geometry.attributes.position
+   for(let k=0;k<(mesh.isInstancedMesh?mesh.count:1);k++){
+    if(mesh.isInstancedMesh){mesh.getMatrixAt(k,m);m.premultiply(mesh.matrixWorld)}
+    else m.copy(mesh.matrixWorld)
+    assert(Math.abs(m.determinant()-1)<1e-6,'Landing gear remains rigid')
+    for(let i=0;i<pos.count;i++){
+     p.fromBufferAttribute(pos,i).applyMatrix4(m)
+     assert(p.y>=floor-1e-6&&Math.abs(p.x)>2.38,'Keep the ground and center hatch clear')
+     if(mesh.parent===pads){
+      const index=(p.x<0?2:0)+(p.z<0?1:0)
+      feet[index]=Math.min(feet[index],p.y)
+     }
+     if(!stationary)moving=Math.min(moving,ceiling.under(p.x,p.z)-p.y)
+     else if(i%3===2){
+      a.fromBufferAttribute(pos,i-2);b.fromBufferAttribute(pos,i-1);c.copy(p)
+      for(let j=0;j<=16;j++)for(let n=0;n<=16-j;n++){
+       p.copy(a).multiplyScalar((16-j-n)/16).addScaledVector(b,j/16).addScaledVector(c,n/16)
+       fixed=Math.min(fixed,ceiling.under(p.x,p.z)-p.y)
+      }
+     }
+    }
+   }
+  })
+  assert(feet.every(y=>Math.abs(y-floor)<1e-6))
+ }
+ assert(gearDrop(0)===0&&gearDrop(1)===.32&&moving>.05&&fixed>0)
+ console.log('Four rigid skids and eight folding knees at 41 travel positions passed. Minimum moving and fixed hull gaps (mm):',Math.floor(moving*1000),Math.floor(fixed*1000))
 }

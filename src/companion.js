@@ -1,6 +1,8 @@
 import {clamp,V} from './render'
-import {pitch,spokeZ,spokeEnd,toPlan,roomAt} from './layout'
+import {pitch,spokeZ,spokeEnd,toPlan,roomAt,frameAt,toStation,hub} from './layout'
 import {receiver,rangerFace,contactRange} from './rendezvous'
+import {crouch,crewClearance,deckY,foldedGap,robotSize,sleeveStart} from './airframe'
+import {MathUtils} from 'three'
 
 const reach=2,home={zone:'ranger',x:1.055,y:0,z:2.754,yaw:Math.PI}
 export function atPost(){
@@ -56,15 +58,131 @@ export function callTars(g){
  }
  return near?'ready':'walk'
 }
+const hubExit=.55
+// The station throat is narrower than a standing robot. Bring the four
+// columns together and turn lengthwise about their midpoint. At the seal
+// both coordinate frames describe the same pose, even on a return trip.
+export function placeShipRobot(bot,b,linked){
+ const station=linked&&b.zone&&b.zone!=='ranger'
+ const {position,quaternion}=bot
+ if(station&&b.zone==='ring'){
+  toStation(b.x,0,b.z,position)
+  frameAt(position,'ring',quaternion)
+  bot.rotateY(b.yaw)
+  return 0
+ }
+ const fold=!linked?0:station?MathUtils.smootherstep(b.z,hubExit,hub.front-.86):crouch(b.z)
+ if(station){
+  position.set((b.y+1)*(1-fold),b.x*(1-fold),b.z)
+  frameAt(position,b.zone,quaternion)
+ }else{
+  // Lift the toe clear before pitching forward over the deck.
+  position.set(b.x*(1-fold),(-deckY+.13*(1-fold))*fold,b.z)
+  quaternion.identity()
+ }
+ const yaw=b.yaw??Math.PI,turn=(station?Math.PI:0)-yaw
+ // Align while upright so a return trip cannot sweep a column into the rail.
+ bot.rotateY(yaw+MathUtils.smootherstep(fold,0,.24)*Math.atan2(Math.sin(turn),Math.cos(turn)))
+ bot.rotateX(fold*Math.PI/2)
+ bot.translateY(-fold*robotSize.height/2)
+ return fold
+}
+// Sweep a pair of upright bodies through the step. Preserve tangential
+// motion at first contact so either walker can slide past the other.
+export function slidePastCrew(v,x,z,speed=0){
+ const dot=x*v.x+z*v.z
+ if(dot>=0)return
+ const radius=crewClearance+.17*Math.min(1,speed/1.75)
+ const length2=v.x*v.x+v.z*v.z
+ const disc=dot*dot-length2*(x*x+z*z-radius*radius)
+ if(disc<=0)return
+ const hit=Math.max(0,(-dot-Math.sqrt(disc))/length2)
+ if(hit>=1)return
+ x+=hit*v.x;z+=hit*v.z
+ const inward=(1-hit)*(x*v.x+z*v.z)/(x*x+z*z)
+ v.x-=inward*x;v.z-=inward*z
+}
+// Both walkers share the same curved floor, including the seam at bay 0.
+export function moveOnRing(g,p,dx,dz,other){
+ const {x,z}=p,step={x:dx,z:dz}
+ if(other)slidePastCrew(step,arc(x-other.x),z-other.z)
+ if(g.deckMove)g.deckMove(p,step.x,step.z)
+ else{p.x+=step.x;p.z+=step.z}
+ if(other){
+  // A wall can redirect a glancing step back into the other walker.
+  const gap=Math.hypot(arc(p.x-other.x),p.z-other.z)
+  if(gap+1e-8<crewClearance&&gap<Math.hypot(arc(x-other.x),z-other.z))p.set(x,0,z)
+ }
+ return Math.hypot(p.x-x,p.z-z)
+}
+// Along the sleeve the two crews are single file. Measure across the seal
+// in the Ranger frame, even when only one walker has changed coordinates.
+function sleeveDistance(g,b){
+ if(!g.linked||!g.aboardWalk||(!g.inRanger&&(g.zone!=='float'||g.walkPos.x>hub.radius)))return Infinity
+ if(b.zone==='ranger'?b.z<=sleeveStart:b.zone!=='float'||b.y>hub.radius||b.z<=hubExit)return Infinity
+ return (b.zone==='ranger'?b.z:contactRange-b.z)-(g.inRanger?g.walkPos.z:contactRange-g.walkPos.z)
+}
+export function sleeveStep(g,dz){
+ if(!dz)return 0
+ const distance=sleeveDistance(g,g.tars),travel=g.inRanger?dz:-dz
+ if(distance*travel<=0||Math.abs(distance)-Math.abs(travel)>=foldedGap)return dz
+ g.tars.clearing=travel>0?'float':'ranger'
+ return Math.sign(dz)*Math.max(0,Math.abs(distance)-foldedGap)
+}
+// Turn edge-on against the starboard rail. Clear the aisle before going
+// back to the center line, including during an automatic return to seat.
+function makeRoom(g,b,dt){
+ const distance=Math.abs(g.walkPos.z-b.z)
+ const inAisle=!g.linked||b.z<=sleeveStart
+ const near=g.aboardWalk&&g.inRanger&&b.x<.65&&inAisle&&distance<(b.yielding?1.8:1.58)
+ if(!near&&!b.yielding)return false
+ b.moving=false
+ if(near){
+  b.yielding=true
+  const turn=-Math.PI/2-b.yaw
+  b.yaw+=clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-5*dt,5*dt)
+  const half=(robotSize.width*Math.abs(Math.cos(b.yaw))+robotSize.depth*Math.abs(Math.sin(b.yaw)))/2
+  // Split any existing overlap (for example after restoring a save)
+  // across both sides of the aisle, without nudging a suit past the sill.
+  const share=.5*Math.sqrt(Math.max(0,crewClearance**2-distance**2))
+  b.x=Math.min(Math.max(share,b.x+1.25*dt),.65-half,.54)
+ }else{
+  b.x=Math.max(0,b.x-1.25*dt)
+  if(!b.x)b.yielding=false
+ }
+ return true
+}
+export function passRobot(p,b,from,startX,width,dt){
+ if(b.zone!=='ranger')return
+ const dz=Math.abs(p.z-b.z)
+ if(dz>1.5&&Math.abs(from-b.z)>1.5&&(p.z-b.z)*(from-b.z)>0)return
+ // Ease the suit onto the clear side. Limit travel until the robot has
+ // actually turned, even with a long step or both movement keys held.
+ const offset=MathUtils.lerp(Math.min(width,b.x-crewClearance),width,MathUtils.smoothstep(dz,crewClearance,1.5))
+ const startGap=Math.sqrt(Math.max(0,crewClearance**2-(from-b.z)**2))
+ const lane=Math.max(startX-1.6*dt,offset)
+ p.x=Math.min(p.x,Math.max(-width,startGap?Math.min(lane,b.x-startGap):lane))
+ const gap=crewClearance**2-(p.x-b.x)**2
+ if(gap>1e-10){
+  const limit=Math.min(Math.abs(from-b.z),Math.sqrt(gap))
+  p.z=from<b.z?Math.min(p.z,b.z-limit):Math.max(p.z,b.z+limit)
+ }
+}
 // A single walker goes through the center aisle, the hatch, the spoke
 // and the shortest arc of the ring. A call stops when within reach.
 export function shipCrew(g,dt){
  let b=g.tars
  if(!b?.zone||(!g.linked&&b.zone!=='ranger'))b=g.tars=atPost()
- const target=g.called?crewPosition(g):home
+ const exit=b.clearing==='ranger'?sleeveStart:hubExit
+ if(b.clearing&&(!g.linked||b.zone===b.clearing&&b.z<=exit)){
+  b.clearing=null
+  b.wait=g.called
+ }
+ if(b.zone==='ranger'&&makeRoom(g,b,dt))return
+ const target=b.clearing?{zone:b.clearing,x:0,y:0,z:exit}:g.called?crewPosition(g):home
  const d=separation(b,target)
  if(!g.called&&d===0&&!b.moving&&b.yaw===home.yaw)return
- b.wait=g.called&&(b.wait||d<=reach)
+ b.wait=!b.clearing&&g.called&&(b.wait||d<=reach)
  b.moving=false
  let {x,y,z}=target,next
  if(b.zone==='ranger'){
@@ -97,15 +215,19 @@ export function shipCrew(g,dt){
  b.yaw=Math.abs(turn)<=dt*4?yaw:b.yaw+Math.sign(turn)*dt*4
  if(b.wait||(!g.called&&d===0))return
  const k=len>0?Math.min(1,dt*(b.zone==='ranger'?1.1:2.3)/len):1
+ const gap=sleeveDistance(g,b),advance=dz*k*(b.zone==='ranger'?1:-1)
+ if(advance*gap<0&&Math.abs(gap)-Math.abs(advance)<foldedGap)return
+ let traveled=len*k
  if(b.zone==='ring'){
   const p=V(b.x,0,b.z)
-  if(g.deckMove)g.deckMove(p,dx*k,dz*k)
-  else {p.x+=dx*k;p.z+=dz*k}
+  const walker=g.aboardWalk&&!g.inRanger&&g.zone==='ring'?crewPosition(g):null
+  traveled=moveOnRing(g,p,dx*k,dz*k,walker)
+  if(next&&Math.hypot(p.x-x,p.z-z)>.01)next=null
   if(g.vented(roomAt({u:p.x,w:p.z})))return
   b.x=p.x-Math.floor((p.x+.5*pitch)/(12*pitch))*12*pitch;b.z=p.z
  }else{b.x+=dx*k;b.y+=dy*k;b.z+=dz*k}
- b.stride+=len*k
- b.moving=len>0
+ b.stride+=traveled
+ b.moving=traveled>1e-8
  if(next&&k===1){
   if(next==='float'){
    if(b.zone==='ranger'){b.z=receiver;b.yaw+=Math.PI}
@@ -154,30 +276,66 @@ function fieldTarget(x,z){
  if(z+11.2<side)return [x,-11.2]
  return [Math.sign(x||1)*5.75,z]
 }
-export function crewRoute(s,dt,bot,player){
+// Pick the nearer clear shoulder when a route crosses the pilot's path
+// outside. Inside the hull there is only room for single file.
+function passPilot(bot,goal,player){
+ const length=distance(bot,goal)
+ if(length<1||distance(goal,player)<1.1)return
+ const dx=(goal[0]-bot[0])/length,dz=(goal[1]-bot[1])/length
+ const x=player[0]-bot[0],z=player[1]-bot[1]
+ const ahead=x*dx+z*dz,side=x*dz-z*dx
+ if(ahead<=0||ahead>=length||Math.abs(side)>1.05)return
+ for(const offset of side>0?[-1.28,1.28]:[1.28,-1.28]){
+  const left=player[0]+dz*offset,back=player[1]-dx*offset
+  const a=[left-dx*Math.min(1.16,ahead),back-dz*Math.min(1.16,ahead)]
+  const b=[left+dx*Math.min(1.16,length-ahead),back+dz*Math.min(1.16,length-ahead)]
+  if(clear(bot,a)&&clear(a,b)&&clear(b,goal))return [a,b]
+ }
+}
+export function crewRoute(s,dt,bot,player,along){
  const [x,z]=player,[bx,bz]=bot
  const aboard=bz<11.75&&bz>.3&&Math.abs(bx)<1.18
  const recall=s.closing||s.left<24
+ const gap=distance(bot,player)
  if(z>=11.75)s.crossed=true
- if(s.faceCrew&&!recall&&distance(bot,player)<=reach){
-  s.path.length=0;s.leaving=s.returning=false;s.order='hold';s.botActivity='Holding position'
-  return bot
+ if(s.path.length&&distance(bot,s.path[0])<.0001){
+  s.path.shift()
+  if(!s.path.length)s.leaving=false
  }
- if(!s.returning&&(recall||s.crossed&&s.inPassage&&z<10.5&&Math.abs(x)<1.02)){
+ const meeting=Math.abs(x)<1.1&&Math.abs(bx)<.84&&bz>.5&&bz<12.6&&gap<2.1&&(bz-z)*along>0
+ if(!recall&&meeting&&along>0&&!s.leaving){
+  // Back out first, then step off the ramp to let the pilot pass.
+  s.returning=false;s.leaving=true
+  s.path=bz<11.75?[ramp]:[]
+  s.path.push([x>0?-1.5:1.5,12.4])
+ }else if(!s.returning&&(recall||along<0&&(meeting||s.crossed&&s.inPassage&&z<10.5&&!s.leaving))){
   s.returning=true;s.leaving=false
   s.path=(aboard?[]:outsideRoute(bot,ramp)).concat([aisle,post])
- }else if(s.crossed&&aboard&&bz<=aftClearance&&!s.returning&&!s.leaving&&s.order!=='hold'){
+ }else if(s.returning&&!recall&&z>=11.75&&along>0){
+  s.returning=false;s.path.length=0
+ }
+ if(s.returning&&s.path[0]===aisle&&bz<3.95&&z<3.3)s.path.shift()
+ if(s.order==='call'&&!s.returning&&gap<=1.6&&!meeting){
+  s.path.length=0;s.leaving=false;s.order='hold';s.botActivity='Holding position'
+  return bot
+ }
+ const call=s.order==='call',insideCall=call&&s.inPassage
+ if(s.crossed&&aboard&&bz<=aftClearance&&!s.returning&&!s.leaving&&!insideCall&&s.order!=='hold'){
   s.path=bz>3?[ramp]:[aisle,ramp];s.leaving=true
  }
  const path=s.path
  if(s.returning)s.botActivity=path.length?'Returning to Ranger':'Aboard Ranger'
- else if(!s.crossed){
-  if(s.order!=='call'){s.botActivity='Standing by';return bot}
-  path.length=0
-  if(Math.abs(bx)>.01)path.push(aisle)
-  path.push([0,z]);s.botActivity='Regrouping'
- }
  else if(s.leaving)s.botActivity='Clearing ramp'
+ else if(insideCall){
+  if(!path.length||s.t>=s.nextJob){
+   path.length=0
+   if(!aboard)path.push(...outsideRoute(bot,ramp))
+   else if(Math.abs(bx)>.01&&bz<3)path.push(aisle)
+   path.push([0,z]);s.nextJob=s.t+.4
+  }
+  s.botActivity='Regrouping'
+ }
+ else if(!s.crossed&&!call){s.botActivity='Standing by';return bot}
  else if(s.order==='recover'){
   if(!path.length){
    // Convert the fixed wreck site into the landed ship frame.
@@ -199,24 +357,29 @@ export function crewRoute(s,dt,bot,player){
  else{
   // A call tracks the player until TARS arrives. Following waits
   // until the crew has separated, then closes the gap to a stand-off.
-  const call=s.order==='call'
-  if((!path.length||call)&&s.t>=s.nextJob){
-   if(distance(bot,player)>(call?reach:7)){
-    path.length=0
-    path.push(...outsideRoute(bot,fieldTarget(x,z)))
-   }
-   s.nextJob=s.t+(call?.35:1.6)
+  if(gap<=1.6)path.length=0
+  else if(s.t>=s.nextJob&&(call||path.length||gap>2.4)){
+   path.length=0
+   path.push(...outsideRoute(bot,fieldTarget(x,z)))
+   s.nextJob=s.t+.4
   }
-  if(!call&&path.length===1&&distance(bot,path[0])<3.1)path.length=0
   s.botActivity=path.length?'Regrouping':'Watching perimeter'
  }
- if(!path.length)return bot
+ if(!path.length||s.returning&&bz>z&&s.inPassage&&z>3.3&&gap<1.6){s.paceBot=0;return bot}
+ // A person stopped on the landing can occupy the center waypoint.
+ // Use the low end of the ramp from the side in that case.
+ if(path[0]===ramp&&z>=11.75&&distance(player,ramp)<1.1){
+  path[0]=s.returning?[0,10.5]:[x>0?-1.45:1.45,11.4]
+ }
+ if(!aboard&&gap<3){
+  const around=passPilot(bot,path[0],player)
+  if(around)path.unshift(...around)
+ }
  const goal=path[0],d=distance(bot,goal)
  const urgent=s.returning&&s.left<24||s.order==='call'||s.order==='follow'
  const fast=urgent&&d>(s.robotSpeed>2.6?3:9)&&!(Math.abs(bx)<1.55&&bz<12)
  const speed=fast?4.6:s.returning?2.36:1.75
  s.paceBot=(s.paceBot||0)+clamp(Math.min(speed,Math.sqrt(9*d))-(s.paceBot||0),-dt*5,dt*4)
  const k=Math.min(1,Math.max(.24,s.paceBot)*dt/Math.max(.000001,d))
- if(k===1){path.shift();if(!path.length)s.leaving=false}
  return [bx+(goal[0]-bx)*k,bz+(goal[1]-bz)*k]
 }
