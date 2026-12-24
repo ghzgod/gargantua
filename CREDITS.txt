@@ -20,8 +20,8 @@ is used for testing. The crest and motion model is described in README.md.
 
 SPACECRAFT
 
-The supplied Interstellar Screenshots (LLM).zip provided references for
-the hull-mounted view, pressure door, ramp, helmet, backpack and suit.
+The supplied Interstellar stills provided references for the hull-mounted
+view, pressure door, ramp, helmet, backpack and suit.
 The stills are not included in the game.
 
 The supplied Ranger+v3_stls.zip includes obj_1_Ranger2.stl. The game retains

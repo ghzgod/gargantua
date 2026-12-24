@@ -1,5 +1,5 @@
 import {astronaut} from './suit'
-import {crouch,bayHeight,bayHalf,deckY,seatX,seatZ,pilotRiser,floorPort,transom} from './airframe'
+import {crouch,bayHeight,bayHalf,deckY,seatX,seatZ,floorPort,transom,robotDeckRise} from './airframe'
 import {floorInterface,pressureFace} from './model'
 import {fitInside} from './hullfit'
 import {pilotWindow,roof} from './ranger'
@@ -7,25 +7,24 @@ import {walker} from './sable'
 import * as T from 'three'
 import {group,batch,white,dark,metal,amber,black} from './model'
 import {U} from './flight'
-import {placeShipRobot} from './companion'
+import {atPost,deckStride,placeShipRobot} from './companion'
 import {V,clamp} from './render'
 import {chair,knobs,breakers,dial} from './panels'
 export function cabin(scene,av){
  const room=group(scene),rack=batch(room),{box,rod,cyl,finish}=rack
  const seats=[]
  function seat(x,z){
-  const rise=z===seatZ?pilotRiser:0
-  const pivot=group(room,x,.34+rise,z),b=batch(pivot)
+  const pivot=group(room,x,.34,z),b=batch(pivot)
   chair(b,0,-.34,0);b.finish();seats.push(pivot)
   box(black,x,.082,z,.645,.11,.563,0,0,0,.033)
-  cyl(metal,x,.173+rise/2,z,.23,.118+rise,0,0,0,24)
-  for(const a of [-1,1])cyl(0xa6a7a5,x+.281*a,.268+rise,z,.084,.093,0,0,Math.PI/2)
+  cyl(metal,x,.173,z,.23,.118,0,0,0,24)
+  for(const a of [-1,1])cyl(0xa6a7a5,x+.281*a,.268,z,.084,.093,0,0,Math.PI/2)
  }
  const lit=(x,y,z,w,h,d)=>box(0xffedd6,x,y,z,w,h,d,0,0,0,0,1)
  const aluminum=0xa9a89f,gunmetal=0x323640
  box(dark,0,-.08,.32,4,.16,6.1)
  for(let a of [-1,1])box(dark,a*1.43,1.11,3.3,1.27,2.38,.2)
- box(dark,0,2.11,3.3,1.61,.26,.23)
+ box(dark,0,bayHeight+.13,3.3,1.61,.26,.23)
  box(black,0,.4,-1.62,4,.82,.33)
  // Longitudinal keel and the overhead instrument trunk.
  const lining=(x,z)=>roof(x,z)-deckY-.086
@@ -102,8 +101,8 @@ export function cabin(scene,av){
     box(metal,s*1.633,1.726,z,.058,.055,.23)
     rod(white,[s*1.575,1.067,z-.229],[s*1.575,1.067,z+.229],.019)
    }
-   box(0x818893,s*.968,.011,z,.994,.021,.587)
-   box(black,s*.968,.024,z,.86,.021,.481,0,0,0,.01)
+   box(0x818893,s*.968,.005,z,.994,.01,.587)
+   box(black,s*.968,robotDeckRise-.004,z,.86,.008,.481,0,0,0,.004)
   }
   for(let j=0;j<4;j++)dial(room,rack,s*.211,1.342+j*.11,-.733,.041,j-1)
   // Roof rails run beside the skylights. Crossbars stay on solid plate.
@@ -173,8 +172,8 @@ export function cabin(scene,av){
   }
   for(let j=0;j<12;j++){
    let z=.176+j*.235
-   box(black,s*.184,.017,z,.333,.028,.213)
-   for(let k=0;k<5;k++)box(0x62605d,s*.184,.038,z+(k-2)*.038,.311,.014,.017)
+   box(black,s*.184,.005,z,.333,.01,.213)
+   for(let k=0;k<5;k++)box(0x62605d,s*.184,robotDeckRise-.004,z+(k-2)*.038,.311,.008,.017)
   }
   for(let j=0;j<4;j++)for(let k=0;k<7;k++){
    let u=s*(.892+j*.235),v=.22+.272*k
@@ -215,22 +214,23 @@ export function cabin(scene,av){
  }
  // The rounded passage is open all the way to the aft pressure hatch.
  for(const s of [-1,1]){
-  const corner=(r,a,z)=>[s*(.47+r*Math.cos(a)),bayHeight-.217+r*Math.sin(a),z]
+  const upright=bayHeight-.123
+  const corner=(r,a,z)=>[s*(.564+r*Math.cos(a)),upright+r*Math.sin(a),z]
   for(let i=0;i<12;i++){
    const a=i*Math.PI/24,b=a+Math.PI/24
-   for(const [r,R,z,c] of [[.217,.264,3.051,0x353639],[.264,.36,3.04,0xcac6b9],[.36,.41,3.057,0x797871]]){
+   for(const [r,R,z,c] of [[.123,.17,3.051,0x353639],[.17,.266,3.04,0xcac6b9],[.266,.316,3.057,0x797871]]){
     rack.patch(c,corner(r,a,z),corner(R,a,z),corner(R,b,z),corner(r,b,z))
     rack.patch(c,corner(r,a,z),corner(r,b,z),corner(r,b,3.37),corner(r,a,3.37))
    }
   }
-  box(0xcac6b9,s*.784,.884,3.156,.098,1.768,.232,0,0,0,.014)
-  box(0x353639,s*.71,.884,3.21,.049,1.768,.32)
+  box(0xcac6b9,s*.784,upright/2,3.156,.098,upright,.232,0,0,0,.014)
+  box(0x353639,s*.71,upright/2,3.21,.049,upright,.32)
   for(let i=0;i<14;i++)box(metal,s*.784,.106+i*.117,3.034,.058,.009,.012)
   box(0x99978c,s*.31,bayHeight+.083,3.041,.083,.15,.039,0,0,0,.009)
   for(const k of [-1,1])cyl(dark,s*.31,bayHeight+.083+k*.05,3.064,.012,.012)
  }
- box(0xcac6b9,0,bayHeight+.097,3.157,.94,.17,.23)
- box(0x353639,0,bayHeight+.018,3.21,.94,.036,.317)
+ box(0xcac6b9,0,bayHeight+.097,3.157,1.128,.17,.23)
+ box(0x353639,0,bayHeight+.018,3.21,1.128,.036,.317)
  box(0x454749,0,-.041,5.64,1.77,.082,5.18)
  box(0x676863,0,bayHeight+.056,5.69,1.77,.058,4.96)
  for(let side of [-1,1]){
@@ -295,7 +295,7 @@ export function cabin(scene,av){
   if(m)pilot.seated(seats[0],T.MathUtils.smoothstep(m.seated,.43,1))
  }
  const stationCrew=group(scene),unit=walker(room),bot=unit.bot
- bot.position.set(1.055,0,2.754);bot.rotation.y=Math.PI
+ placeShipRobot(bot,atPost(),false)
 
  let step=0
  function update(g,sound,dt){
@@ -323,7 +323,8 @@ export function cabin(scene,av){
    const phase=(b.stride||0)*3.59%(Math.PI*2)
    if(!fold&&(g.surface||g.linked&&!g.weightless)&&b.moving&&phase<step&&bot.visible&&bot.position.distanceTo(g.walkPos)<6)sound.clunk(.32)
    step=phase
-   unit.pose(phase,b.moving?1-fold:0,sound.level,b.moving&&!fold)
+   const stride=b.zone==='ranger'?deckStride(b.x,b.z):1
+   unit.pose(phase,b.moving?stride*(1-T.MathUtils.smoothstep(fold,0,.08)):0,sound.level,1)
   }
   unit.refresh(g,sound)
  }

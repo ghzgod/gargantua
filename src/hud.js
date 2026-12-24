@@ -45,7 +45,7 @@ export function setup(compact){
  <nav id="cameraViews" aria-label="Camera views">${['Cockpit','Chase','Free cam'].map((l,i)=>btn('view'+(i+1),icon(['cockpit','chase','free'][i],17)+'<span>'+l+'</span>',l+' ('+(i+1)+')','camera')).join('')}${btn("mounts",icon("camera",17)+"<span>Mounts</span>","Cycle mounted cameras (4–8)","camera")}<button id="dockCam" class="camera" data-do="view7" aria-label="Dock cam (7)" title="Dock cam (7)" hidden>${icon('orbit',17)}<span>Dock cam</span></button><button id="cameraRate" data-do="cameraRate" title="Cycle free cam speed (Shift)" hidden><b id="rateValue"></b></button></nav>
  <div class="tools">
   <button id="optionsToggle" aria-expanded="false" aria-controls="flightOptions" aria-label="Flight menu">${icon('menu',18)}<span>Flight menu</span>${icon('down',15)}</button>
-  ${tool('full','full','Enter fullscreen')}${tool('pause','pause','Pause (Esc)')}
+  ${btn('full',icon('full',20)+'<span>Enter fullscreen</span>','Enter fullscreen','tool')}${tool('pause','pause','Pause (Esc)')}
   <div id="flightOptions" hidden>
    <div class="drawerTitle"><i></i>Gargantua</div>
    <button id="dockShortcut" class="quick" data-do="dock" hidden>${icon('orbit',18)}<span>Dock to Endurance</span>${icon('arrow',15)}</button>
@@ -80,12 +80,15 @@ export function setup(compact){
  </div>
  </div>
  <div id="warp" hidden>
-  <button id="timeToggle" aria-label="Time speed" aria-controls="timeChoices" aria-expanded="false">${icon('time',17)}<span id="timeValue">1×</span>${icon('down',14)}</button>
+  <button id="timeToggle" aria-label="Time speed" aria-describedby="timeValue" aria-controls="timeChoices" aria-expanded="false">${icon('time',17)}<span id="timeValue">1×</span>${icon('down',14)}</button>
   <div id="timeChoices" hidden>${timeFactors.map(k=>btn('warp'+k,k+'×','Set speed to '+k+'×')).join('')}</div>
  </div>
  <div id="flightData" hidden>
-  <button id="flightBrief" aria-expanded="false" aria-controls="mobileGuide entryBand flightReadings clocks" aria-label="Flight details"></button>
-  <div id="mobileGuide"></div><div id="entryBand"></div><span id="flightReadings"></span><span id="clocks"></span>
+  <button id="flightBrief" aria-expanded="false" aria-controls="instruments" aria-label="Flight details" aria-describedby="briefTitle briefValue"><span><strong id="briefTitle"></strong><span id="briefValue"></span></span></button>
+  <div id="instruments">
+   <div id="mobileGuide"></div><div id="entryBand"></div><span id="flightReadings"></span><span id="clocks"></span>
+   <button id="routeInfo" data-do="location">System data</button>
+  </div>
  </div>
  <div id="spinMatch" hidden></div>
  <button id="leaveSeat" hidden data-do="stand" aria-label="Leave seat" aria-keyshortcuts="F">${icon('cockpit',18)} Leave seat ${key('F')}</button>
@@ -111,18 +114,26 @@ export function setup(compact){
  <footer>
  <div id="flightKeys" class="legend">${keys('W S','Thrust')+keys('A D','Strafe')+keys('← →','Roll')+keys('↑ ↓','Pitch')+keys('Shift','Boost')+keys('Space','Brake')}</div>
  <div id="cameraKeys" class="legend" hidden>${keys('I J K L','Move cam')+keys('U N','Height')+keys('W A S D','Fly')+keys('Shift','Speed')+keys('Drag','Look')}</div>
- <button id="mobileSleep" data-do="sleep" aria-label="Sleep to arrival" hidden>Sleep</button><button id="mobilePilot" data-do="autopilot" hidden></button><button id="trimToggle" aria-expanded="false" aria-controls="trim" hidden>Trim</button>
+ <button id="mobileSleep" data-do="sleep" aria-label="Sleep to arrival" hidden>Sleep</button><button id="mobilePilot" data-do="autopilot" hidden></button><button id="trimToggle" aria-expanded="false" aria-controls="trim" hidden>Roll</button>
  <div class="buildStamp">v${build.version} · Updated <time datetime="${new Date(build.time).toISOString()}">${buildDate}</time></div>
  <button id="gameUpdate" hidden type="button" title="Update and resume from this position"></button>
  ${btn('map',icon('orbit',21)+'<span class="fullMap">System map</span><span class="smallMap">Map</span>'+key('G'),'Open system map (G)','map')}
  </footer>
 `
- const talk=document.querySelector('#hud .tars')
+ const talk=document.querySelector('#hud .tars'),tools=document.querySelector('#hud .tools')
+ const full=tools.querySelector('[data-do=full]')
  function placeControls(){
+  full.className=compact.matches?'quick':'tool'
   if(compact.matches){
    $('spinMatch').after($('actions'))
    document.querySelector('#hud footer').prepend(talk)
-  }else $('clockRail').prepend($('actions'),talk)
+   tools.prepend($('warp'))
+   $('crewOptions').after(full)
+  }else{
+   $('clockRail').prepend($('actions'),talk)
+   $('meters').after($('warp'))
+   $('optionsToggle').after(full)
+  }
  }
  placeControls()
  compact.addEventListener('change',placeControls)
@@ -258,6 +269,15 @@ function manualPrompt(g,small){
  put('courseEstimate',plan?.solar?eta(plan.duration):plan?eta(plan.duration+plan.dockingTime)+(g.realisticFuel?' · '+(plan.cost+.04*plan.rangerCost).toFixed(2)+' t':''):'Manual control')
 }
 const solarName=i=>solarNames[i]||(i===8?'Wormhole':'Endurance')
+// Use the active leg. The last arrival may still be a different planet.
+export function routeBrief(leg){
+ if(!leg||leg.type!=='tour'&&!leg.curve)return null
+ const orbit=leg.type==='tour'
+ const name=leg.solar?solarName(leg.destination):destinations[leg.id][0]
+ const phase=orbit?'Orbit':leg.braking?'Braking':'Arrival'
+ const remaining=eta(leg.duration-leg.elapsed)
+ return {name,orbit,remaining,summary:phase+' · '+remaining.split(' ',2).join(' ')}
+}
 function spinVision(g){
  const risk=g.spinRisk,shade=$('vision')
  const depth=risk?.blackout?1-Math.min(1,risk.wake/1.4):risk?.exposure||0
@@ -273,7 +293,7 @@ function spinVision(g){
 }
 export function updateHud(g,camera,sound,small){
  spinVision(g)
- const st=g.arrival
+ const st=g.arrival,route=routeBrief(g.auto)
  const dockButton=!g.ringLost&&!g.walk&&!g.surface&&!g.fall&&(g.auto?.legs||g.seal||g.docked||(!g.carrier&&g.sol===g.stationSol&&g.range<125))
  $('dockCam').hidden=!dockButton
  $('dockShortcut').hidden=!g.canDock
@@ -372,10 +392,11 @@ export function updateHud(g,camera,sound,small){
  $('marker').style.left=((p.x+1)*50)+'%';$('marker').style.top=((1-p.y)*50)+'%'
  put('range',g.range>1000?(g.range/1000).toFixed(1)+' km':Math.round(g.range)+' m')
  let n=g.alarm||(g.t<g.until?g.notification:'')
+ if(route?.orbit&&n==='Scenic orbit · '+route.name)n=''
  const overspeed=g.carrier&&!g.auto&&g.spinRisk&&!g.spinRisk.wake&&!g.unconscious
  if(overspeed){
   const left=g.ringRate>0
-  const control=small?(left?'Trim · Roll left':'Trim · Roll right'):(left?'Hold ←':'Hold →')
+  const control=small?(left?'Roll left':'Roll right'):(left?'Hold ←':'Hold →')
   const warning=Math.abs(g.ringRate)*30/Math.PI>=13?'Endurance · Ring failure imminent':'Endurance · Excessive spin'
   n=warning+' · '+g.pilotG.toFixed(1)+' g · '+(g.aboardWalk?'Return to helm':control+' to slow')
  }
@@ -483,7 +504,11 @@ export function updateHud(g,camera,sound,small){
   }
  }
  if(g.auto?.next)a='<div class="guidance">Next · '+destinations[g.auto.next.id][0]+'</div>'+a
- if(g.auto?.type==='tour')a='<div class="guidance">Scenic orbit · '+destinations[g.auto.id][0]+' · '+eta(g.auto.duration-g.auto.elapsed)+'</div>'+ap()
+ if(route?.orbit){
+  put('name',route.name)
+  put('class',destinations[g.auto.id][1])
+  a='<div class="guidance">Scenic orbit · '+route.remaining+'</div>'+ap()
+ }
  manualPrompt(g,small)
  $('centerHead').hidden=g.view!==1||g.walk||Math.hypot(g.yaw,g.pitch)<.08
  let s=g.surface
@@ -578,7 +603,7 @@ export function updateHud(g,camera,sound,small){
   const level=s?s.h:g.altitude
   const alt=level>=10000?(level/1000).toFixed(1)+' km':Math.round(level)+' m'
   const alert=s?.unsafe?'Brake':current.band?.warning?({steep:'Pitch up',shallow:'Pitch down',hotentry:'Brake',lowentry:'Thrust'})[current.band.warning]:''
-  put('flightBrief',(alert?alert+' · ':'')+alt+'\n'+(current.sink<0?'↑':'↓')+Math.abs(current.sink).toFixed(1)+' m/s')
+  put('briefValue',(alert?alert+' · ':'')+alt+'\n'+(current.sink<0?'↑':'↓')+Math.abs(current.sink).toFixed(1)+' m/s')
   $('flightBrief').classList.toggle('caution',!!alert)
   const mode=current.hold!=null?'HOLD  '+current.hold.toFixed(1)+' m':g.assisting?'TARS':s?.phase==='landed'?'ON SURFACE':s?.support>.97?'FORWARD FLIGHT':s?.support>.03?'TRANSITION':'MANUAL'
   const warning=s?.unsafe?'PULL UP · BRAKE':mode
@@ -672,6 +697,9 @@ export function updateHud(g,camera,sound,small){
  // Keep it at the same edge from the first burn to touchdown.
  const orbital=small&&!readouts&&!g.walk&&!g.surface&&!g.fall&&!g.eva&&!g.dead&&g.scope<0
  const brief=$('flightBrief')
+ const cruising=!!(orbital&&route)
+ $('hud').classList.toggle('cruising',cruising)
+ put('briefTitle',cruising?route.name:'')
  if(orbital){
   const speed=$('speed').textContent+' '+$('speedUnit').textContent
   const thrust=$('propulsionLabel').textContent+' '+$('thrust').textContent
@@ -682,10 +710,12 @@ export function updateHud(g,camera,sound,small){
   else if(g.seal)summary='Sealing port\n'+Math.ceil(12-g.seal)+' s'
   else if(g.departure?.guiding)summary=(g.departure.bypass?'Passing ring':'Clearing port')+'\n'+Math.round(g.range)+' m'
   else if(journey?.legs)summary=(journey.stage||'Rendezvous')+'\n'+distance
-  else if(journey)summary=(journey.braking?'Braking':'Arrival')+'\n'+eta(Math.max(0,journey.duration-journey.elapsed))
+  else if(route)summary=route.summary
+  else if(journey?.type==='passage')summary='Wormhole\n'+journey.stage
+  else if(journey)summary=(journey.stage||'Arrival')+'\n'+eta(journey.duration-journey.elapsed)
   else if(g.linked)summary=(g.carrier?'Endurance':'Docked')+'\n'+rotation
   else if(!g.ringLost&&!g.sol&&g.range<125)summary='Port '+distance+'\n'+g.closing.toFixed(1)+' m/s'
-  put('flightBrief',summary)
+  put('briefValue',summary)
   put('flightReadings',speed+'  ·  '+fuel+'\n'+thrust+'\n'+$('class').textContent)
   brief.classList.toggle('caution',!!g.alarm)
  }

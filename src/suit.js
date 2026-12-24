@@ -206,8 +206,11 @@ export function astronaut(scene){
   blend(pelvis.position,0,.905,0);blend(pelvis.rotation,0,0,0)
   blend(body.position,0,.015,0);blend(body.rotation,.055,0,0)
   blend(neck.rotation,0,0,0)
+  // Draw the knees up when the seat tips toward the instrument panel.
+  // The boots stay level relative to the chair and clear the tread plates.
+  const flex=Math.max(0,-chair.rotation.x+.55*Math.abs(chair.rotation.z))
   for(const {arm,elbow,hand,leg,knee,ankle,side} of joints){
-   blend(leg.rotation,1.48,0,0);blend(knee.rotation,-1.24,0,0);blend(ankle.rotation,-.24,0,0)
+   blend(leg.rotation,1.48+flex,0,0);blend(knee.rotation,-1.24-flex,0,0);blend(ankle.rotation,-.24,0,0)
    blend(arm.rotation,.52,0,side*.08);blend(elbow.rotation,1.06,0,0);blend(hand.rotation,0,0,0)
   }
  },pose(s,g,height,foot){

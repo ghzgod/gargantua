@@ -1526,10 +1526,13 @@ export class Flight{
      this.vel.multiplyScalar(metresPerM/U)
    }
    }
-   if(!this.ringLost&&!this.carrier&&this.sol===this.stationSol&&this.range<125){
+   if(!this.ringLost&&!this.carrier&&this.sol===this.stationSol&&this.range<125+this.pos.distanceTo(before)*U){
     this.updatePort()
-    const hit=structureHit(this,U)
+    const hit=structureHit(this,U,before)
     if(hit){
+     // Resolve on the approach side even if a single step crossed the ring.
+     if(near&&!this.gateZone&&this.range>=4000)this.vel.multiplyScalar(metresPerM/U)
+     this.pos.lerp(before,1-hit.at)
      // Entry carries velocity in local m/s while the station uses chart
      // units. Hand the physical velocity to the existing contact solver.
      if(this.entry){
@@ -1540,7 +1543,7 @@ export class Flight{
      this.departure=null
      collide(this,U,this.stationSpin,hit);return
     }
-    if(!this.entry){
+    if(!this.entry&&this.range<125){
      // Approach coaching only while closing on the port, never while backing away after release.
      if(this.closing<.02||this.dockFault);
      else if(this.closing>.15){this.alarm='Reduce closing speed';this.warn('fast')}

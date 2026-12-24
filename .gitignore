@@ -6,4 +6,10 @@ dist/
 checks.cjs
 music/covers/
 reference/
-.claude/
+# Local tool state and browser runs stay on this machine.
+.*/
+!.github/
+__pycache__/
+.env
+.env.*
+!.env.example

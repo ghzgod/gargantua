@@ -58,7 +58,9 @@ Open Flight menu, then Settings, to adjust either one. WebGPU uses a secure cont
 Use Flight menu in the top right and choose Credits & downloads.
 Save offline game downloads Gargantua.html. Open it directly in a modern desktop browser.
 Download source saves the editable project and a standalone copy.
-The square-corners button beside Pause toggles fullscreen on supported browsers. iPhone Safari has no page fullscreen: tap Share, then Add to Home Screen, and open Gargantua from the Home Screen to fill the display.
+On a desktop, use the square corners beside Pause to enter fullscreen.
+On a phone, open the Flight menu and choose Enter fullscreen. On iPhone,
+use Share, then Add to Home Screen in Safari and launch the game from there.
 Press H to hide instruments. Use H again or tap the small restore label.
 If you are using the source archive, extract it, open a terminal in its
 Gargantua folder and run the following command.
@@ -71,12 +73,16 @@ There are no external services or accounts to configure.
 ## Touch controls
 
 Use the camera button at the top left to switch views. Choose Mounts again
-to cycle through the hull cameras. Tap the readings below the camera button
-for speed, fuel, the clocks and docking or descent guidance. Tap again to close.
+to cycle through the hull cameras. Tap the route or instrument readings
+beside the camera for the full arrival time, speed, fuel, clocks and docking
+or descent guidance. Tap again to close.
 
-Tap Trim for roll, landing gear, drag and precision controls. The flight menu
-at the top right holds engine and crew actions. During assisted flight the
-stick and thrust controls clear the view. Tap Take control to fly manually.
+Tap Roll in space or Bank near a planet, then hold Left or Right.
+Gear, drag and docking controls appear here when available. Use the
+Flight menu for engine and crew actions.
+
+The stick and thrust controls hide during assisted flight. Tap Take
+control to fly manually.
 To skip docking and the trip, tap Sleep as soon as the route starts.
 
 The map, flight plan, TARS and manual controls slide in from the right.
@@ -96,7 +102,7 @@ Cut releases both levers and altitude hold. The ship keeps its momentum.
 | Move the left stick | Steer while seated, move on foot or move the free camera in space |
 | Drag the scene | Look around the cockpit or turn on foot. Tap Face forward to recenter while seated |
 | Hold Main or Retro | Forward or reverse thrust |
-| Hold a curved arrow | Roll in space or bank in the atmosphere |
+| Open Roll or Bank and hold Left or Right | Roll in space or bank in the atmosphere |
 | Hold Lift | Climb vertically |
 | Tap Thrust | Set Main and Lift power, balance gravity or cut both engines |
 | Slide from Main onto Lift | Keep forward power and add lift with one thumb. Slide back to Main for forward power alone |

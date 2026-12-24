@@ -436,7 +436,9 @@ body:has(#panel.edge:not([inert])) #coursePrompt{visibility:hidden}
  #trim,#powerPad{flex:none;pointer-events:none}
  #trim{display:none}
  #hud #touchDeck.expanded #trim{display:grid;position:absolute;bottom:0;left:calc(var(--pad) + 8px);grid-template-columns:repeat(2,44px);gap:5px;pointer-events:auto}
- #hud #trim [data-hold=ArrowRight] svg{transform:scaleX(-1)}
+ #hud #trim [data-hold^=Arrow]{flex-direction:column;gap:0;font:600 11px/1 Barlow}
+ #hud #trim [data-hold^=Arrow] svg{flex:none}
+ #hud #trim [data-hold^=Arrow] span{margin-bottom:3px}
 
  #powerPad{display:grid;width:var(--deck);height:var(--deck);grid-template:1fr 1fr / 1fr 1fr;gap:6px}
  #touchDeck #powerPad button{width:100%;height:100%;font-size:13px}
@@ -602,6 +604,7 @@ body:has(#panel.edge:not([inert])) #coursePrompt{visibility:hidden}
 #optionsToggle,.tools>.tool{gap:9px;min-height:44px;color:#ebeff5;font:600 14px Barlow}
 #optionsToggle{padding:0 12px}
 .tools>.tool{width:44px}
+.tools>.tool span,#routeInfo{display:none}
 #optionsToggle svg:first-child{color:var(--gold)}
 #optionsToggle[aria-expanded=true],#optionsToggle:hover,.tools>.tool:hover{color:var(--gold);border-color:#ffbf7499}
 button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
@@ -687,6 +690,8 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
 @media(any-pointer:coarse),(max-width:600px),(max-width:960px) and (max-height:500px){
  :root{--upper:calc(var(--cap) + 48px);--rim:#dcecff80;--readable:0 1px 3px #010409,0 1px 8px #010409}
  #hud{background:linear-gradient(#03070c94,transparent min(22vh,132px),transparent calc(100% - min(28vh,178px)),#03070c80);text-shadow:var(--readable)}
+ #hud{--time-width:60px;--title-width:calc(100vw - 2*var(--side) - 142px - var(--time-space,0px))}
+ #hud:has(.tools #warp:not([hidden])){--time-space:var(--time-width)}
  #hud header{justify-content:space-between;z-index:6}
  #hud header .brand,#hud #meters,#hud #meters.planetTime{display:none}
  #hud :is(.tools,#cameraToggle){gap:0}
@@ -699,7 +704,7 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
  #hud #cameraViews .camera,#hud #cameraViews #cameraRate{position:static;width:100%;height:44px;min-height:44px;display:flex;justify-content:flex-start;padding:0 12px;gap:12px;transform:none;touch-action:pan-y}
  #hud #cameraViews .camera span{display:inline!important}
  #hud #cameraViews #cameraRate:before{content:'Speed';font:600 14px Barlow}
- #hud #location{top:var(--cap);left:calc(var(--side) + 48px);width:max-content;height:44px;max-width:calc(100% - 2*var(--side) - 182px);justify-content:center;gap:0;padding:0;text-shadow:var(--readable);background:none;overflow:hidden}
+ #hud #location{top:var(--cap);left:calc(var(--side) + 48px);width:max-content;height:44px;max-width:var(--title-width);justify-content:center;gap:0;padding:0;text-shadow:var(--readable);background:none;overflow:hidden}
  #hud #location small{display:flex;font:600 11px/1.3 Barlow;letter-spacing:.04em}
  #hud #location i,#hud #location #class{display:none!important}
  #hud #location strong{font:600 15px/1.25 Barlow;letter-spacing:.025em}
@@ -708,11 +713,12 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
  #crewOptions:not(:empty){border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:4px}
  #hud #crewOptions .quick{justify-content:flex-start;color:var(--gold);padding-inline:10px;margin:0;background:none}
  #hud #crewOptions .quick:hover{background:#ffbf7419}
- #hud #warp{position:absolute;inset:var(--upper) var(--side) auto auto;transform:none;border:0;background:none;box-shadow:none;backdrop-filter:none}
- #hud #timeToggle{min-height:44px;gap:5px;padding:0 6px;text-shadow:var(--readable)}
+ #hud #warp{position:static;transform:none;border:0;background:none;box-shadow:none;backdrop-filter:none}
+ #hud #timeToggle{height:44px;width:var(--time-width);gap:3px;padding:0;text-shadow:var(--readable)}
+ #hud #timeToggle>svg:first-child{display:none}
  #timeValue{width:auto;min-width:3ch;justify-content:center}
  #timeValue:before{display:none}
- #timeChoices{left:auto;right:0;transform:none}
+ #timeChoices{left:auto;right:0;transform:none;max-height:calc(100dvh - var(--cap) - var(--home) - 55px);overflow-y:auto;overscroll-behavior:contain}
  #hud #timeChoices button{min-height:44px}
  #hud #actions,#hud #actions:has(.rangerAction):not(:has(.guidance)),#hud #actions:has(#seatPrompt):not(:has(.guidance)){inset:var(--upper) var(--side) auto auto;display:flex;flex-direction:column;align-items:flex-end;width:max-content;max-width:min(42vw,182px);gap:4px;max-height:none;overflow:visible}
  #hud #actions>button,#hud #actions .rangerAction,#hud #seatPrompt,#hud #leaveSeat,#hud #centerHead{width:max-content;min-width:50px;min-height:44px;padding:0 10px;font:600 14px Barlow;color:var(--gold);background:#060d162b;text-shadow:var(--readable);box-shadow:none;backdrop-filter:none;border:1px solid #ffc88363;border-radius:22px}
@@ -725,18 +731,28 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
  #hud #centerHead{inset:auto var(--side) calc(var(--edge) + 6px) auto;transform:none}
  #hud #flightData,#hud #flightData:has(#entryBand:not(:empty)){left:var(--side);top:var(--upper);bottom:auto;transform:none;max-width:calc(100vw - 2*var(--side));width:max-content;padding:0;line-height:1.45;pointer-events:auto;z-index:3;background:none;box-shadow:none;border:none;backdrop-filter:none}
  #hud #flightBrief{display:flex;min-width:74px;min-height:44px;padding:4px 6px;gap:6px;white-space:pre-line;text-align:left;justify-content:space-between;text-shadow:var(--readable);font:600 13px/1.2 Barlow;letter-spacing:0;font-variant-numeric:tabular-nums;color:#c5f8eb}
+ #briefTitle:empty{display:none}
+ #hud.cruising #location{display:none}
+ #hud.cruising #flightData{top:var(--cap);left:calc(var(--side) + 48px);max-width:var(--title-width)}
+ #hud.cruising #flightBrief{height:44px;max-width:100%;padding:0;gap:4px;line-height:1.15;white-space:nowrap;color:var(--gold);font-size:12px}
+ #hud.cruising #flightBrief>span{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:2px}
+ #hud.cruising :is(#briefTitle,#briefValue){overflow:hidden;text-overflow:ellipsis}
+ #hud.cruising #briefTitle{font:600 15px/1.1 Barlow;color:#f5f8fd}
+ #hud.cruising #flightBrief:after{flex:none}
+ #hud.cruising #routeInfo{display:flex;width:100%;min-height:44px;margin-top:6px;border-top:1px solid var(--line);font:600 14px Barlow;color:var(--gold)}
  #hud #flightBrief:after{content:'';border:solid currentColor;border-width:0 1.5px 1.5px 0;width:6px;height:6px;transform:rotate(45deg);margin:0 2px 3px}
  #hud #flightBrief[aria-expanded=true]:after{transform:rotate(225deg);margin:3px 2px 0}
  #hud #flightBrief.caution{color:var(--gold)}
  #hud #flightBrief[aria-expanded=false]:not([hidden])~*{display:none}
- #hud #flightData:has(#flightBrief[aria-expanded=true]){width:min(248px,calc(100vw - 2*var(--side)));max-height:calc(32dvh - var(--upper));padding:0 12px 8px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:#08121df2;border:1px solid var(--line);border-radius:8px;font:12px/1.5 var(--mono);letter-spacing:0}
- #hud #flightBrief[aria-expanded=true]{position:sticky;top:0;width:100%;padding-inline:0;z-index:1;background:#08121d}
+ #hud #flightData{--readout-height:calc(32dvh - var(--upper))}
+ #hud #instruments{position:absolute;top:calc(100% + 3px);left:0;width:min(248px,calc(100vw - 2*var(--side)));max-height:max(72px,calc(var(--readout-height) - 47px));padding:8px 12px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:#08121df2;border:1px solid var(--line);border-radius:8px;font:12px/1.5 var(--mono);letter-spacing:0}
+ #hud.cruising #instruments{left:-48px;max-height:var(--readout-height)}
  #hud #mobileGuide,#hud #clocks{display:block}
  #hud #flightReadings,#hud #clocks{white-space:pre-line}
  #hud #mobileGuide .guidance{padding:0 0 7px;font:inherit;white-space:normal;text-align:left;border:none;background:none;box-shadow:none;backdrop-filter:none}
  #mobileGuide .docking>div{display:flex;justify-content:space-between;gap:4px}
  #hud #clocks{color:#c1cedc;border-top:1px solid var(--line);margin-top:7px;padding-top:7px}
- #hud:has(#flightBrief[aria-expanded=true]) :is(#actions,#expedition,#warp,#sightTarget,#spinMatch,#notice:not(.warning),#coursePrompt){visibility:hidden}
+ #hud:has(#flightBrief[aria-expanded=true]) :is(#actions,#expedition,#sightTarget,#spinMatch,#notice:not(.warning),#coursePrompt){visibility:hidden}
  #hud #expedition{inset:var(--upper) var(--side) auto auto;transform:none;max-width:46vw;font:600 12px/1.4 Barlow;letter-spacing:.035em;text-align:right;padding:8px 0;white-space:normal;color:#e5f1fc;text-shadow:var(--readable);background:none;border:0;box-shadow:none}
  #hud #expedition.danger{color:#ffb579}
  #hud #spinMatch{position:absolute;top:calc(var(--upper) + 44px);right:var(--side);text-align:right;color:#c5f8eb;font:600 13px/1.35 Barlow;font-variant-numeric:tabular-nums;white-space:pre}
@@ -765,7 +781,7 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
  #hud footer .buildStamp{display:none}
  #hud footer #gameUpdate{width:auto;top:auto;bottom:calc(100% + 118px);right:0;transform:none}
  #hud #mobilePilot,#hud #mobileSleep,#hud #trimToggle{display:flex;align-items:center;gap:5px;color:#e1edf9}
- #hud #mobilePilot{color:var(--gold)}
+ #hud footer #mobilePilot{color:var(--gold);padding-inline:7px;white-space:nowrap}
  #hud #mobileSleep{color:#a1f2dc}
  #hud #trimToggle:after{content:'';width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:translateY(2px) rotate(-45deg)}
  #hud #trimToggle[aria-expanded=true]{color:#a1f2dc}
@@ -785,6 +801,12 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
 @media(orientation:portrait) and (max-height:550px){
  :root{--deck:100px}
 }
+@media(max-width:350px){
+ #hud{--time-width:52px}
+ #hud #timeToggle{gap:1px}
+ #hud.cruising #flightBrief{gap:2px}
+ #hud.cruising #briefTitle,#hud #location strong{font-size:13px}
+}
 @media(max-width:365px){
  #hud #touchDeck.expanded #trim{bottom:0;left:calc(var(--pad) + 3px);gap:2px}
 }
@@ -796,8 +818,9 @@ button[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
  #hud #touchDeck.expanded #trim{bottom:49px;left:calc(var(--pad) + 6px);grid-template-columns:repeat(4,44px)}
  #hud #touchDeck[data-mode=camera] #powerPad{display:grid;grid-template:auto / repeat(2,46px)}
  #hud #touchDeck:is([data-mode=camera],[data-mode=foot]) #powerPad button{width:46px;height:46px}
- #hud #flightData:has(#flightBrief[aria-expanded=true]){max-height:calc(100dvh - var(--cap) - var(--home) - 168px);width:min(31vw,245px);padding-inline:8px;font:600 12px/1.4 Barlow}
- #hud #flightData:has(#flightBrief[aria-expanded=true]) #mobileGuide .docking>div{white-space:normal;flex-wrap:wrap}
+ #hud #flightData{--readout-height:calc(100dvh - var(--cap) - var(--home) - 168px)}
+ #hud #instruments{width:min(31vw,245px);padding-inline:8px;font:600 12px/1.4 Barlow;overflow-wrap:anywhere}
+ #hud #mobileGuide .docking>div{white-space:normal;flex-wrap:wrap}
  #hud #arrivalPrompt{bottom:var(--home);width:min(426px,calc(100% - 2*var(--side)));padding:4px 8px;display:flex;flex-flow:row wrap;gap:4px 12px;align-items:center;justify-content:center}
  #hud #arrivalPlace{letter-spacing:0;text-transform:none}
  #hud #arrivalPrompt #entryQuestion{font-size:13px;margin:0}

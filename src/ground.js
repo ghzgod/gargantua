@@ -1,9 +1,10 @@
 import {approachFrame,nearSurface,planetSun,skyKey,skyFill,soilFill,night,globeSurface} from './atmosphere'
-import {deckHeight} from './airlock'
+import {deckHeight,localXZ,sill} from './airlock'
+import {deckHeading,deckStride} from './companion'
 import {mounted} from './mounts'
 import {exhaust} from './power'
 import * as T from 'three'
-import {bayTop,robotSize} from './airframe'
+import {bayTop,robotSize,robotDeckRise} from './airframe'
 import {V,clamp} from './render'
 import {walker} from './sable'
 import {batch,group,glow,metal,amber,black,makeLander} from './model'
@@ -445,12 +446,23 @@ export function groundRenderer(view,model,interior,noiseMap){
   const foot=(x,z)=>deckHeight(s,x,z,groundLevel(x,z,id)-(wet?.34:0))
   const height=foot(s.x,s.z)
   suit.pose(s,g,height,foot)
-  unit.bot.visible=s.out||s.hatch>0;unit.bot.position.copy(s.bot);unit.bot.position.y=foot(s.bot.x,s.bot.z)
-  unit.bot.rotation.y=s.heading
-  const sampling=/Sampling|Testing/.test(s.botActivity||'')
-  unit.bot.rotation.x=sampling?-.16*Math.sin(Math.PI*clamp((s.nextJob-s.t)/10,0,1)):0
+  unit.bot.visible=s.out||s.hatch>0
   if(unit.bot.visible){
-   unit.pose(s.stride*3.13,Math.min(1,s.robotSpeed*.48),sound.level,false,s.roll,s.stride)
+   const [x,z]=localXZ(s,s.bot.x,s.bot.z)
+   const aboard=Math.abs(x)<1.65&&z>.5
+   const paired=aboard?1-T.MathUtils.smoothstep(z,sill+.6,sill+1.6):0
+   const yaw=aboard?s.yaw+deckHeading(x,z,s.heading-s.yaw):s.heading
+   const sampling=!paired&&/Sampling|Testing/.test(s.botActivity||'')
+   const tilt=sampling?-.16*Math.sin(Math.PI*clamp((s.nextJob-s.t)/10,0,1)):0
+   unit.bot.position.copy(s.bot)
+   unit.bot.rotation.set(tilt,yaw,0,'YXZ')
+   const stride=Math.min(1,s.robotSpeed*.48)*(aboard?deckStride(x,z):1)
+   unit.pose(s.stride*3.13,stride,sound.level,paired,s.roll*(1-paired),s.stride)
+   if(aboard&&z<sill-.6)unit.bot.position.y=foot(s.bot.x,s.bot.z)+robotDeckRise
+   else{
+    unit.plant(foot)
+    if(aboard)unit.bot.position.y+=robotDeckRise*(1-T.MathUtils.smoothstep(z,sill-.6,sill))
+   }
    unit.refresh(g,sound)
   }
   lamp.material.opacity=.72+.27*Math.sin(time*6);beacon.visible=!s.sample

@@ -40,35 +40,60 @@ const frames=modules.map(([angle,d,w,b,h,zc=0,offset=0])=>({angle,d,w,b,h,zc,off
 // inside the sealing plane. Positions and radii are in hull meters.
 const nose=rangerFace-18.5
 export const rangerProbes=[
- [0,0,nose+.84,1.04],[0,0,-7,1.42],[0,0,-4.56,1.61],[0,0,-2.04,1.83],
- [0,.1,.65,2],[0,.07,3.17,1.94],[0,0,5.72,1.73],
- [0,0,rangerFace-1,1],[0,-.62,rangerFace-.81,.81],[0,1.06,7.53,.81]
+ [0,0,nose+.84,1.121],[0,0,-7,1.48],[0,0,-4.56,1.61],[0,0,-2.04,1.83],
+ [0,.075,.65,2.053],[0,.124,3.17,1.956],[0,.047,5.72,1.778],
+ [0,0,rangerFace-1,1],[0,-.62,rangerFace-.81,.81],[0,1.21,7.53,.81]
 ]
 for(const side of [-1,1])for(const [x,y,z,r] of [
- [1.1,0,nose+.77,.94],[2.15,.07,nose+.72,.9],[2.26,.13,-8.39,1.32],[2.51,.11,-6.54,1.57],
- [1.19,-.12,-8.14,.89],[1.13,-.17,-5.78,1.11],[1.32,-.19,-3.27,1.14],
- [2.66,0,-4.57,1.68],[3.27,-.095,-2.65,1.86],[1.73,.12,-1.61,1.71],[3.76,-.23,-.43,1.75],
- [4.51,-.63,1.12,1.41],[2.15,.13,1.07,1.93],[3.51,.06,2.87,1.63],[1.74,.17,2.93,1.81],
- [2.42,.06,4.38,1.77],[1.11,.09,5.01,1.49],[2.09,.02,6.13,1.71],[2.54,-.17,7.3,1.005],
- [1.05,.1,6.97,1.36],[.74,1.01,7.53,.81],[2.41,-.62,7.48,.86],[1.61,-.68,7.42,.924],[.93,-.665,7.4,.942],[.422,-.69,7.49,.85],
+ [1.1,-.091,nose+.77,.98],[2.15,.009,nose+.71,.94],[2.26,.13,-8.39,1.32],[2.51,.11,-6.54,1.57],
+ [1.19,-.12,-8.14,.956],[1.13,-.17,-5.78,1.11],[1.32,-.19,-3.27,1.14],
+ [2.66,0,-4.57,1.68],[3.27,-.095,-2.65,1.86],[1.73,.1,-1.61,1.743],[3.76,-.23,-.43,1.75],
+ [4.51,-.63,1.12,1.41],[2.15,.13,1.07,1.97],[3.51,.06,2.87,1.63],[1.74,.185,2.93,1.832],
+ [2.42,.06,4.38,1.77],[1.11,.12,5.01,1.51],[2.09,.02,6.13,1.728],[2.54,-.17,7.3,1.005],
+ [1.05,.131,6.97,1.366],[.806,1.085,7.53,.81],[2.022,-.686,8.036,.292],[2.41,-.62,7.48,.86],[1.61,-.68,7.42,.924],[.93,-.665,7.4,.942],[.422,-.69,7.49,.85],
 ])rangerProbes.push([side*x,y,z,r])
 
-export function structureHit(g,U){
- if(g.range>46)return
+const outside=(x,extent)=>x-Math.max(-extent,Math.min(extent,x))
+// Advance the sphere by the distance to the nearest supporting plane.
+// Recompute the normal at edges so the corners of a box stay rounded.
+function firstContact(x,y,z,dx,dy,dz,w,b,h,r){
+ let t=0
+ for(let i=0;i<20&&t<=1;i++){
+  const u=x+t*dx,v=y+t*dy,a=z+t*dz
+  const nx=outside(u,w),ny=outside(v,b),nz=outside(a,h)
+  const d=Math.sqrt(nx*nx+ny*ny+nz*nz)
+  if(d<=r+1e-7)return t
+  const closing=-(nx*dx+ny*dy+nz*dz)
+  if(closing<=0)break
+  t+=d*(d-r)/closing
+ }
+ return Infinity
+}
+export function structureHit(g,U,before){
+ const travel=before?before.distanceTo(g.pos)*U:0
+ if(g.range>46+travel)return
  const inverse=g.stationQ.clone().invert()
- const center=g.pos.clone().sub(g.body[1]).multiplyScalar(U).applyQuaternion(inverse)
+ // Below the smallest probe radius a frame cannot skip a whole probe.
+ const motion=travel>.25?g.pos.clone().sub(before).multiplyScalar(U).applyQuaternion(inverse):null
+ const center=(motion?before:g.pos).clone().sub(g.body[1]).multiplyScalar(U).applyQuaternion(inverse)
  const pose=inverse.multiply(g.q),pos=vec()
  let hit=null
  for(const [x,y,z,r] of rangerProbes){
   pos.set(x,y,z).applyQuaternion(pose).add(center)
   for(const {angle,d,w,b,h,zc,offset,c,s} of frames){
-   if(Math.abs(pos.z-zc)>h+r)continue
-   const u=pos.x*c+pos.y*s-d,v=-pos.x*s+pos.y*c-offset
-   if(Math.abs(u)>w+r||Math.abs(v)>b+r)continue
-   const dz=pos.z-zc
-   const normal=vec(u-Math.max(-w,Math.min(w,u)),v-Math.max(-b,Math.min(b,v)),dz-Math.max(-h,Math.min(h,dz)))
+   let dz=pos.z-zc,at=1
+   if(Math.abs(dz)>h+r+travel)continue
+   let u=pos.x*c+pos.y*s-d,v=-pos.x*s+pos.y*c-offset
+   if(Math.abs(u)>w+r+travel||Math.abs(v)>b+r+travel)continue
+   if(motion){
+    const dx=motion.x*c+motion.y*s,dy=-motion.x*s+motion.y*c
+    at=firstContact(u,v,dz,dx,dy,motion.z,w,b,h,r)
+    if(at>1||at>hit?.at)continue
+    u+=dx*at;v+=dy*at;dz+=motion.z*at
+   }
+   const normal=vec(outside(u,w),outside(v,b),outside(dz,h))
    let pen=r-normal.length()
-   if(pen<=0)continue
+   if(pen<=0&&!motion)continue
    if(!normal.lengthSq()){
     // A fast grazing strike can put the probe center inside a module
     // during a step. Separate through its nearest face, including depth.
@@ -78,10 +103,11 @@ export function structureHit(g,U){
     else if(dv<=dw)normal.y=Math.sign(v)||1
     else normal.z=Math.sign(dz)||1
    }
-   if(pen<=hit?.pen)continue
+   if(at===hit?.at&&pen<=hit.pen)continue
    normal.normalize().applyAxisAngle(spinAxis,angle)
-   const point=pos.clone().addScaledVector(normal,-r).applyQuaternion(g.stationQ)
-   hit={point,pen,normal:normal.applyQuaternion(g.stationQ)}
+   const point=pos.clone().addScaledVector(normal,-r)
+   if(motion)point.addScaledVector(motion,at)
+   hit={at,point:point.applyQuaternion(g.stationQ),pen:Math.max(0,pen),normal:normal.applyQuaternion(g.stationQ)}
   }
  }
  return hit
