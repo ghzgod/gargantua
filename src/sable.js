@@ -6,7 +6,8 @@ import {paintedMetal} from './surface'
 // Local coordinates of the four supplied columns and four display inserts.
 // The print spans 139.6 mm. Work about each column's center in local
 // half-lengths, then register the whole rig, including screens, in meters.
-const scale=2/139.6
+const scale=robotSize.height/139.6,half=robotSize.height/2
+const spacing=.251,foot=(robotSize.width-3*spacing)/2
 let geometry
 function parts(){
  if(!geometry)geometry=fetch(asset('columns.bin')).then(r=>r.arrayBuffer()).then(buf=>{
@@ -31,13 +32,12 @@ function parts(){
 const metal=paintedMetal()
 metal.shininess=48
 export function walker(parent){
- const bot=group(parent),rig=group(bot),cols=[],displays=[]
+ const bot=group(parent),cols=[],displays=[]
  bot.name='Surface and cabin robot'
- rig.scale.set(robotSize.width/.998,robotSize.height/2,robotSize.depth/.259)
  const bezel=new T.MeshStandardMaterial({color:0x101419,roughness:.34,metalness:.25})
  let last=-1
  for(let i=0;i<4;i++){
-  const col=group(rig,(i-1.5)*.251,1,0)
+  const col=group(bot,(i-1.5)*spacing,half,0)
   cols.push(col)
   let r=batch(col)
   for(let k of [-1,1]){
@@ -100,36 +100,50 @@ export function walker(parent){
    map.needsUpdate=true
   }
  }
- return {bot,refresh,pose(phase,amount,voice,paired=false,roll=0,distance=0){
+ // Seat the lowest supporting edge on the rendered terrain or ramp.
+ // All four columns share the correction, including when rolling.
+ function plant(level){
+  const yaw=bot.rotation.y,tilt=bot.rotation.x
+  const sn=Math.sin(yaw),cs=Math.cos(yaw),st=Math.sin(tilt),ct=Math.cos(tilt)
+  let base=-Infinity
+  for(const limb of cols){
+   const a=limb.rotation.x+tilt,c=Math.cos(a),s=Math.sin(a)
+   const {x,y,z}=limb.position
+   // During a roll either end can be uphill enough to touch first.
+   for(let end=-1;end<=1;end+=2){
+    if(end*c>.35)continue
+    const depth=z*ct+y*st+end*half*s
+    const height=y*ct-z*st+end*half*c
+    for(let i=-1;i<=1;i+=2)for(let k=-1;k<=1;k+=2){
+     const u=x+i*foot,v=depth+k*foot*c
+     const floor=level(bot.position.x+u*cs+v*sn,bot.position.z+v*cs-u*sn)
+     base=Math.max(base,floor-height+k*foot*s)
+    }
+   }
+  }
+  bot.position.y=base
+ }
+ return {bot,refresh,plant,pose(phase,amount,voice,paired=0,roll=0,distance=0){
   // Upper pivots carry the side columns in alternation. On transfer the
   // center pair slides down to take the load, then rises between the legs.
   const shift=Math.sin(phase),stride=Math.cos(phase)
   const support=Math.pow(Math.abs(stride),6)
   for(let i=0;i<4;i++){
    const limb=cols[i],side=i===0?-1:i===3?1:0
-   if(paired){
-    const a=(i<2?-1:1)*.224*stride
-    limb.rotation.set(a,0,0)
-    limb.position.set((i-1.5)*.251,Math.cos(a)+.126*Math.abs(Math.sin(a))+.118*Math.max(0,shift*(i<2?-1:1)),-.92*Math.sin(a))
-    continue
-   }
-   const swing=side*shift
-   const raised=amount*Math.max(0,swing)
-   const angle=amount*(side?.335*side*stride:-.044*stride)
+   const pair=i<2?-1:1
+   const swing=side?Math.max(0,side*shift):0
+   // Lower the stride under the cabin ceiling, keeping the columns rigid.
+   const angle=amount*stride*T.MathUtils.lerp(side?.335*side:-.044,.12*pair,paired)
    limb.rotation.x=angle
-   limb.rotation.z=0
-   const c=Math.cos(limb.rotation.z)
-   const base=Math.cos(angle)*c+.123*(Math.abs(Math.sin(angle))+Math.abs(Math.sin(limb.rotation.z)))
-   const lift=side?.204*raised+.047*amount*support:.127*amount*(1-support)
-   limb.position.y=base+lift
-   limb.position.x=(i-1.5)*.251
-   limb.position.z=-.84*Math.sin(angle)+.006*voice
+   const base=half*Math.cos(angle)+foot*Math.abs(Math.sin(angle))
+   const lift=side?.204*swing+.047*Math.max(0,2*support-1):.127*Math.max(0,1-2*support)
+   limb.position.y=base+amount*T.MathUtils.lerp(lift,.012*Math.max(0,shift*pair),paired)
+   limb.position.z=-.84*Math.sin(angle)+.006*voice*(1-paired)
    if(roll>0){
     // Each bar is a rigid spoke between two opposite ends.
     const a=distance+i*Math.PI/4
     limb.rotation.x+=roll*Math.atan2(Math.sin(a-angle),Math.cos(a-angle))
-    limb.rotation.z*=1-roll
-    limb.position.y+=(1.012-limb.position.y)*roll
+    limb.position.y+=(half-limb.position.y)*roll
     limb.position.z*=1-roll
    }
   }

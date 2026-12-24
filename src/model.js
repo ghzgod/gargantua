@@ -1,5 +1,5 @@
-import {floorPort,shellScale,transom,bayTop,bayHalf} from './airframe'
-import {rangerHull} from './ranger'
+import {floorPort,shellScale,transom,bayTop,bayHalf,robotDeckRise} from './airframe'
+import {rangerHull,spineTop} from './ranger'
 import {rangerFace,receiver} from './rendezvous'
 import {attitudeJets} from './jets'
 import {asset} from './assets'
@@ -278,7 +278,7 @@ export function makeShip(scene){
    shield.box(0x393e41,s*.892,.56,7.44,.105,.87,1.45)
    for(let j=0;j<6;j++)shield.box(0x15181c,s*1.53,.843-j*.045,6.94+j*.18,1.04,.063,.087,.22,0,-s*.29)
   }
-  for(let j=0;j<11;j++)shield.box(0x33373a,0,1.277-j*.0018,6.75+j*.124,1.68,.028,.078,.016)
+  for(let j=0;j<11;j++)shield.box(0x33373a,0,spineTop+.013-j*.0004,6.75+j*.124,1.68,.028,.078,.0032)
   for(const [a,c,d,e] of out.ceiling.skirt)shield.patch(0x2b2e33,a,c,d,e)
   // Stagger the ceramic rows around the circular service hatch.
   for(let i=0;i<11;i++)for(let j=0;j<14;j++){
@@ -300,20 +300,30 @@ export function makeShip(scene){
   shield.finish()
   ready=true
  })
- let parts=group(body),{box,cyl,tor,finish}=batch(parts)
+ let parts=group(body),{box,cyl,tor,patch,finish}=batch(parts)
  const cores=group(parts),lit=batch(cores)
  const jets=attitudeJets(body)
  parts.scale.setScalar(scale);parts.position.set(0,-10*scale,8.212+39.69*scale)
  for(let s of [-1,1]){
-  let x=17.87*s
-  // Each throat sits inside the original recess (STL y from 41 to 51).
-  box(black,x,9.3,-47.4,13.55,7.44,2.4,0,0,0,.68)
-  for(let i=0;i<5;i++){
-   let l=x+(i-2)*2.56
-   box(metal,l,9.3,-46.2,2.27,5.63,.93)
-   box(0x0b2433,l,9.3,-45.67,2.04,5.18,.44)
-   for(let j=0;j<3;j++)lit.box(0xb9edff,l,7.92+1.39*j,-45.32,1.8,1.07,.42,0,0,0,0,1)
+  // A flared duct with a clipped outboard shoulder. One horizontal
+  // vane splits the upper and lower exhaust, recessed behind the lip.
+  const x=17.87*s
+  const rim=[[10.88,5.48],[25.34,5.48],[25.22,10.48],[23.36,13.54],[11.3,13.54]]
+  if(s<0)rim.reverse()
+  const section=(i,scale,z)=>{
+   const [u,v]=rim[i%rim.length]
+   return [x+(s*u-x)*scale,9.5+(v-9.5)*scale,z]
   }
+  for(let i=0;i<rim.length;i++){
+   const outer=j=>section(j,1,-43.7),inner=j=>section(j,.932,-43.7)
+   patch(0x161b22,section(i,1,-48.9),section(i+1,1,-48.9),outer(i+1),outer(i))
+   patch(0x34383d,outer(i),outer(i+1),inner(i+1),inner(i))
+   patch(0x0d1117,inner(i),inner(i+1),section(i+1,.78,-48.9),section(i,.78,-48.9))
+  }
+  box(black,x,9.5,-49.65,13.7,7.36,1.58)
+  box(0x181e24,x,9.46,-46.92,9.3,.52,3.98,0,0,0,.2)
+  box(0x363c42,x,9.49,-44.95,8.64,.15,.13)
+  for(const y of [8,11])lit.box(0xb9edff,x,y,-48.74,9.46,1.92,.28,0,0,0,0,1)
   engines.push(glow(parts,x,9.2,-44.97,27,15,0x4ab7ff,.88))
   engines.push(glow(parts,x,9.2,-44.84,16,6.4,0xd7faff,.86))
   let plume=glow(parts,x,9.2,-42.85,22,12,0x76ceff,.2);plume.userData.jet=true;engines.push(plume)
@@ -789,5 +799,8 @@ export function floorInterface(parent,inside){
  port.name=inside?'Floor pressure hatch':'Ventral port'
  port.rotation.x=inside?-Math.PI/2:Math.PI/2
  port.position.set(0,inside?.009:floorPort.outerY,floorPort.z)
+ // The deck fitting has a recessed pull. Its 53 mm casting fits under
+ // the tread plane while the rim and outside seal keep their diameters.
+ if(inside)port.scale.z=(robotDeckRise-port.position.y)/.053
  return port
 }

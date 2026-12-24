@@ -91,16 +91,25 @@ function t(sec,cmd={}){
  assert.equal(ship.auto?.world,3)
  ship.reset();ship.go(1,'approach');assert(!ship.canSleep)
  console.log('Crew sleep through docking, queued transfer, scenic arrival and manual approach interlock passed.')
- ship.practice(2,true)
+ ship.practice(4,true)
  ship.go(0,'tour')
  assert.equal(ship.auto.center.length(),0)
+ const orbit={...ship.auto,duration:8*86400+10*3600+27*60}
+ assert.deepEqual(routeBrief(orbit),{name:'Gargantua',orbit:true,remaining:'8d 10h 27m',summary:'Orbit · 8d 10h'})
+ assert.equal(routeBrief({type:'passage',stage:'Braking'}),null)
+ assert.equal(routeBrief(null),null)
  ship.stopAuto(true)
  ship.go(5,'solo')
  assert(ship.auto.curve&&!ship.auto.legs&&!ship.carrier)
+ assert.equal(routeBrief(ship.auto).name,'Wormhole')
  ship.auto.tourAfter=true
  ship.sleep()
  assert.equal(ship.auto?.world,5)
  assert(ship.auto.center.equals(ship.body[5]))
+ assert.equal(routeBrief(ship.auto).name,'Wormhole')
+ ship.stopAuto(true);ship.go(4,'tour')
+ assert.equal(routeBrief(ship.auto).name,'Edmunds’ Planet')
+ console.log('Mobile route name and compact duration follow the selected leg, including a tour of Gargantua.')
  ship.reset();ship.viewAs(3)
  ship.step(.1,{drive:1,camera:{side:1}})
  assert(ship.freeSpeed>0&&ship.thrust>0)
@@ -462,7 +471,7 @@ g.reset();g.go(1);const dockTime=g.auto.duration
 console.log('Real-time rendezvous, final closing speed and capture passed in',Math.round(dockTime),'seconds.')
 import {deck} from './endurance'
 import {pitch as bay,toPlan,toStation,eyeHeight,hub,hubFloor,landing,windowRooms,frameAt,glazing,windows,floorR,spokeZ,commandEye} from './layout'
-import {linkedActions} from './hud'
+import {linkedActions,routeBrief} from './hud'
 import {Scene,PerspectiveCamera} from 'three'
 import {chaseMount,followEndurance,followRelease} from './chase'
 import {mounted} from './mounts'
@@ -889,12 +898,12 @@ for(const id of [2,3,4]){
  function walk(frames,cmd={}){
   for(let i=0;i<frames;i++){
    t(1/60,cmd)
-   assert(gap()>.79,'TARS and suit must stay separated at every step')
+   assert(gap()>=crewClearance-1e-8,'TARS and suit must stay separated at every step')
    assert(!s.inPassage||!s.jumpHeight,'A jump cannot cross into the pressure sleeve')
   }
  }
  place(22,18);walk(120,{drive:1,boost:true})
- assert(s.depth>18.79&&gap()<.81&&s.move<.01)
+ assert(s.depth>=18+crewClearance-1e-6&&gap()<crewClearance+.01&&s.move<.01)
  place(6,10);assert.equal(callTars(g),'walk');walk(180)
  assert(withinReach(g)&&gap()>1.4&&s.order==='hold')
  g.yaw+=Math.PI;walk(420,{drive:1})
@@ -1317,7 +1326,7 @@ import {Box3,Ray,Raycaster,Mesh} from 'three'
 }
 import {aftHatch,floorInterface,group,makeLander,makeStation} from './model'
 import {rangerHull} from './ranger'
-import {crewClearance,deckY,floorPort,pilotRiser,rangerEye,seatX,seatZ,transom,bayHeight,robotSize} from './airframe'
+import {crewClearance,deckY,floorPort,rangerEye,seatX,seatZ,transom,bayHeight,robotSize,robotDeckRise,bayHalf} from './airframe'
 import {contactRange,receiver,rangerFace} from './rendezvous'
 import {rangerProbes,structureHit} from './impacts'
 import {logbook} from './logbook'
@@ -1409,16 +1418,18 @@ import {breakup} from './breakup'
  console.log('Projected Ranger span and vertical clearance in six mobile chase views passed.')
  const lander=new Box3().setFromObject(makeLander(new Scene())).getSize(V())
  assert(Math.abs(lander.x-15)<.2&&Math.abs(lander.z-20)<.25)
- // Match collision coverage against the rendered shell, including the
- // middle of wide plates and the tips of the swept wings.
- const covered=p=>rangerProbes.some(([x,y,z,r])=>(p.x-x)**2+(p.y-y)**2+(p.z-z)**2<=r*r)
+ // A sphere that contains three vertices also contains their whole face.
+ // At a boundary between probes, prove the same for each smaller triangle.
+ const spheres=rangerProbes.map(([x,y,z,r])=>({center:V(x,y,z),rr:r*r}))
+ function covered(a,b,c,depth=0){
+  if(spheres.some(({center,rr})=>a.distanceToSquared(center)<=rr&&b.distanceToSquared(center)<=rr&&c.distanceToSquared(center)<=rr))return true
+  if(depth===12)return false
+  const ab=V().lerpVectors(a,b,.5),bc=V().lerpVectors(b,c,.5),ca=V().lerpVectors(c,a,.5)
+  return covered(a,ab,ca,depth+1)&&covered(ab,b,bc,depth+1)&&covered(ca,bc,c,depth+1)&&covered(ab,bc,ca,depth+1)
+ }
  for(let i=0;i<shaped.length;i+=24){
   const triangle=[0,8,16].map(k=>V().fromArray(shaped,i+k))
-  for(let j=0;j<3;j++){
-   const p=triangle[j],q=triangle[(j+1)%3]
-   assert(covered(p)&&covered(v.lerpVectors(p,q,.5)),'Hull vertex or edge outside collision volume')
-  }
-  assert(covered(v.copy(triangle[0]).add(triangle[1]).add(triangle[2]).divideScalar(3)),'Panel center outside collision volume')
+  assert(covered(...triangle),'Unprotected Ranger face at '+triangle[0].toArray())
  }
  assert(rangerProbes.every(([,,z,r])=>z+r<=rangerFace+1e-8),'Keep clear of the station during capture')
  // A glancing contact on the starboard engine can miss every centerline probe.
@@ -1428,7 +1439,7 @@ import {breakup} from './breakup'
  graze.pos.copy(graze.body[1]).addScaledVector(V(36.62127,-.8314,8.04682),1/U)
  graze.updatePort()
  assert(structureHit(graze,U)?.pen>1,'Rear engine penetrated the rotating module')
- console.log('Ranger shell coverage, gasket clearance and rear engine contact passed.')
+ console.log('Ranger shell coverage, gasket clearance and rear engine contact passed.',shaped.length/24,'triangles')
  // Count separate pieces of glass independently of the mesh tessellation.
  for(let i=0;i<shaped.length;i+=24){
   if(shaped[i+7]<=.5)continue
@@ -1444,7 +1455,11 @@ import {breakup} from './breakup'
   assert.equal(half.length,11,'Seven crown and four shoulder panes per side')
   assert.equal(half.filter(box=>box.min.x>1.5||box.max.x< -1.5).length,4)
   const pane=half[0].getSize(v)
-  assert(pane.x>1.21&&pane.x<1.25&&pane.y>.30&&pane.y<.33&&pane.z>1.23&&pane.z<1.29,'Low trapezoidal forward pane')
+  // The flat pattern has a front opening about 64 units across by 58
+  // along its slope, compared with an 81-unit circular hatch.
+  const pitchLength=Math.hypot(pane.z,pane.y)
+  assert(Math.abs(pane.x/1.45-64/81)<.035&&Math.abs(pitchLength/1.45-58/81)<.035,'Front glazing matches the hatch scale')
+  assert(pane.y>.235&&pane.y<.27,'Keep the front panes low')
   assert(half.some(box=>Math.abs(box.getCenter(v).x)<.25&&box.min.z< -2.3),'Inner quarter light')
  }
  // Both pilots see real glass for the horizon, the boresight and an upward glance.
@@ -1470,22 +1485,29 @@ import {breakup} from './breakup'
   const head=extent.setFromObject(suit.root,true).max.y
   if(!move)assert(head>1.8&&head<1.84,'Standing height at the door stays at full suit scale')
   const ceiling=depth<=8.15?Math.min(bayHeight,scan.at(0,depth)-deckY):bayHeight
-  overhead=Math.min(overhead,ceiling-head,ceiling-robotSize.height)
+  overhead=Math.min(overhead,ceiling-head)
  }
- assert(overhead>.12,'Standing crew and moving suit clear the door throughout the crossing')
- console.log('Ranger ramp and aisle headroom passed. Minimum clearance in meters',overhead.toFixed(3))
- const chair=group(new Scene(),-seatX,.34+pilotRiser,seatZ)
+ assert(overhead>.12,'Standing pilot and moving suit clear the door throughout the crossing')
+ let shellHeight=Infinity
+ for(let iz=0;iz<=88;iz++)for(let ix=-18;ix<=18;ix++){
+  const z=4.64+iz*.04,x=ix*(bayHalf+.066)/18
+  shellHeight=Math.min(shellHeight,scan.at(x,z)-deckY)
+ }
+ assert(shellHeight>bayHeight+.085,'The shell clears the entire ceiling panel')
+ console.log('Ranger aisle headroom passed. Suit clearance and minimum aft shell height (m)',overhead.toFixed(3),shellHeight.toFixed(3))
+ const chair=group(new Scene(),-seatX,.34,seatZ)
  const neck=suit.root.getObjectByName('neck')
  // The helmet has just ducked under the hatch. Every joint must return
  // to the seated pose and keep the visor at the cockpit camera's height.
- for(const tilt of [0,.15,-.15]){
-  chair.rotation.set(tilt,0,-tilt)
+ for(const tilt of [-.16,-.1,0,.1,.22])for(const bank of [-.15,0,.15]){
+  chair.rotation.set(tilt,0,bank)
   suit.seated(chair)
   suit.root.updateMatrixWorld(true)
   const actual=neck.localToWorld(V(0,.132,-.116))
   const eye=V(...rangerEye).sub(chair.position).applyQuaternion(chair.quaternion).add(chair.position)
   assert(eye.distanceTo(actual)<.01,'Seated visor within 1 cm of the pilot eye')
   assert(extent.setFromObject(suit.root,true).max.y<1.76,'Helmet clears the canopy')
+  assert(extent.min.y>=robotDeckRise&&extent.min.z>-.7,'Seated boots clear the deck and instrument panel')
  }
  console.log('Ranger pane outlines, both pilot sightlines and helmet clearance from sleeve to tilted chair passed.')
  const body=new Scene(),room=group(body,0,deckY,0)
@@ -1493,6 +1515,8 @@ import {breakup} from './breakup'
  body.updateMatrixWorld(true)
  const [p,q]=[inside,external].map(f=>f.getWorldPosition(V()))
  assert(p.z===q.z&&p.x===q.x&&p.y>q.y&&Math.abs(p.y-q.y-.251)<1e-6)
+ const tread=extent.setFromObject(inside,true).max.y-deckY
+ assert(tread<=robotDeckRise+1e-7&&tread>.016,'The recessed floor pull clears the walking surface')
  for(const [f,d] of [[inside,1],[external,-1]]){
   const n=V(0,0,1).transformDirection(f.matrixWorld)
   assert(Math.abs(n.y-d)<1e-6)
@@ -1995,6 +2019,19 @@ for(const id of [2,3,4])for(const route of ['direct','reversed','handoff']){
  assert(h.sections.E12&&h.sections.R0&&h.range>15.5)
 }
 console.log('Nine guided descents with normal, reversed and manual departures, camera clearance and a receiver impact passed.')
+
+// Both ends of the step can be outside the station. Test the hub, a ring
+// module, a fast crossing in one frame, and a real miss outside the rim.
+for(const [x,z,speed,dt,contact] of [[0,90,100,2,true],[25,98,100,1.3,true],[0,600,37000,1/30,true],[40,90,100,2,false]]){
+ const h=new Flight()
+ h.pos.copy(h.body[1]).addScaledVector(V(x,0,z).applyQuaternion(h.stationQ),1/U)
+ h.q.copy(h.mount);h.vel.copy(h.dockAxis).multiplyScalar(-speed/U)
+ h.updateEnvironment();h.step(dt,idle)
+ const along=h.pos.clone().sub(h.body[1]).dot(h.dockAxis)*U
+ if(contact)assert(h.damage.length===1&&along>0&&!structureHit(h,U),'Crossed Endurance before impact')
+ else assert(!h.damage.length&&along<0,'False contact outside the ring')
+}
+console.log('Swept hub, module and high-speed contacts and clear flyby passed.')
 
 // A requested return holds at stand-off. A direct Auto Dock request
 // and a transfer with docking already agreed stay fully automatic.
@@ -2569,6 +2606,7 @@ console.log('Fractional main and lift, local hover markers, unpowered glide, fue
 
 import {landingGear} from './gear'
 import {cabin as rangerCabin} from './cabin'
+import {walker} from './sable'
 import {hullCeiling} from './hullfit'
 import {Matrix4} from 'three'
 {
@@ -2581,6 +2619,26 @@ import {Matrix4} from 'three'
  }
  try{
   const interior=rangerCabin(new Scene(),{array(){}})
+  const unit=walker(new Scene())
+  // Wait for the supplied column meshes to attach before measuring any poses.
+  setImmediate(()=>{
+   const {bot}=unit,bounds=new Box3()
+   const measure=()=>{bot.updateMatrixWorld(true);return bounds.setFromObject(bot,true)}
+   const size=measure().getSize(V())
+   assert.equal(robotSize.height,2)
+   assert(Math.abs(size.x-robotSize.width)<.001&&Math.abs(size.y-robotSize.height)<1e-6&&Math.abs(size.z-robotSize.depth)<.001)
+   let clearance=Infinity
+   for(const x of [0,1.055,.49])for(let i=0;i<32;i++){
+    const z=x>1?2.754:2.94+i*4/31,yielding=x===.49
+    placeShipRobot(bot,{zone:'ranger',x,z,yaw:yielding?-Math.PI/2:Math.PI,yielding},false)
+    unit.pose(i*Math.PI/16,yielding?0:1,0,1)
+    measure()
+    assert(bounds.min.y>=robotDeckRise-.0001)
+    clearance=Math.min(clearance,bayHeight-bounds.max.y)
+   }
+   assert(clearance>.01,'Moving columns clear the interior header')
+   console.log('Full-size TARS and moving columns passed. Height (m) and minimum header gap (mm)',size.y.toFixed(3),Math.floor(clearance*1000))
+  })
   interior.fit(ceiling)
   const {room,bot,rear}=interior
   assert(bot.parent===room&&rear.parent===room)

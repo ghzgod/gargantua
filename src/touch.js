@@ -7,20 +7,17 @@ export const compactLayout='(any-pointer:coarse),(max-width:600px),(max-width:96
 export function touchDeck(g,tapLift,toggleGear,enabled){
  const root=document.createElement('div')
  root.id='touchDeck'
- root.innerHTML='<button id="stick" aria-label="Steer"><span></span><b>Steer</b></button><div id="trim"></div><div id="powerPad"></div>'
+ root.innerHTML='<button id="stick" aria-label="Steer"><span></span><b>Steer</b></button><div id="trim" role="group" aria-labelledby="trimToggle"></div><div id="powerPad"></div>'
  document.getElementById('hud').appendChild(root)
  const stick=root.firstChild,knob=stick.firstChild
- const toggle=document.getElementById('trimToggle'),brief=document.getElementById('flightBrief')
- function expand(button,open){
-  button.setAttribute('aria-expanded',String(open))
-  if(button===toggle)root.classList.toggle('expanded',open)
+ const toggle=document.getElementById('trimToggle')
+ function expand(open){
+  toggle.setAttribute('aria-expanded',String(open))
+  root.classList.toggle('expanded',open)
  }
- for(const button of [toggle,brief]){
-  button.onclick=()=>expand(button,button.getAttribute('aria-expanded')!=='true')
- }
+ toggle.onclick=()=>expand(toggle.getAttribute('aria-expanded')!=='true')
  document.addEventListener('pointerdown',e=>{
-  if(!e.target.closest('#trim,#trimToggle,#stick,#powerPad'))expand(toggle,false)
-  if(!e.target.closest('#flightData'))expand(brief,false)
+  if(!e.target.closest('#trim,#trimToggle,#stick,#powerPad'))expand(false)
  })
  const contacts=new Map(),pending=new Set()
  let axisX=0,axisY=0,pointer=null,mode='',fine=false,rcs=false
@@ -45,7 +42,7 @@ export function touchDeck(g,tapLift,toggleGear,enabled){
   }
  }
  function reset(){
-  expand(toggle,false);expand(brief,false)
+  expand(false)
   pending.clear()
   for(const id of contacts.keys())release(id)
   center()
@@ -70,7 +67,7 @@ export function touchDeck(g,tapLift,toggleGear,enabled){
  function button(parent,k,label,aria=label){
   const el=document.createElement('button')
   el.type='button';el.dataset.hold=k;el.setAttribute('aria-label',aria)
-  if(label==='roll')el.innerHTML=icon(label,22)
+  if(k==='ArrowLeft'||k==='ArrowRight')el.innerHTML=icon('roll'+label,22)+'<span>'+label+'</span>'
   else el.textContent=label
   parent.append(el)
   if(['gear','fine','rcs'].includes(k)){
@@ -118,7 +115,7 @@ export function touchDeck(g,tapLift,toggleGear,enabled){
   const next=g.view===3&&!g.entry?'camera':g.eva?'eva':g.walk?'foot':g.aboardWalk||g.docked&&!g.enduranceChase||g.seal?'linked':g.surface||g.entry||g.liftAxis?'air':!g.linked&&g.sol===g.stationSol&&g.range<4000?'dock':'space'
   const trim=root.children[1],power=root.children[2]
   if(mode!==next){
-   expand(toggle,false)
+   expand(false)
    // The stick, roll, main and reverse controls keep pointer capture across
    // the atmosphere boundary. Space changes meaning there and must release.
    const flying=m=>m==='dock'||m==='space'||m==='air'
@@ -141,7 +138,13 @@ export function touchDeck(g,tapLift,toggleGear,enabled){
     else{button(power,'CameraUp','Up');button(power,'CameraDown','Down')}
     button(power,'ShiftLeft',next==='foot'?'Run':'Fast')
    }else if(next!=='linked'&&next!=='eva'){
-    if(!sameDeck){button(trim,'ArrowLeft','roll','Roll left');button(trim,'ArrowRight','roll','Roll right')}
+    const turn=mode==='air'?'Bank':'Roll'
+    toggle.textContent=turn
+    for(const direction of ['Left','Right']){
+     const key='Arrow'+direction
+     const control=sameDeck?trim.querySelector('[data-hold="'+key+'"]'):button(trim,key,direction)
+     control.setAttribute('aria-label',turn+' '+direction.toLowerCase())
+    }
     if(mode==='air'){
      button(trim,'gear','Gear','Toggle landing gear')
      button(trim,'KeyZ','Drag','Air brake')
@@ -158,7 +161,7 @@ export function touchDeck(g,tapLift,toggleGear,enabled){
   }
   root.hidden=next==='linked'||!!g.fall||!!g.dead||!!(g.surface?.flood&&g.surface.flood!=='ready')
   toggle.hidden=root.hidden||!['dock','air','space'].includes(mode)||g.assisting
-  if(toggle.hidden&&root.classList.contains('expanded'))expand(toggle,false)
+  if(toggle.hidden&&root.classList.contains('expanded'))expand(false)
   root.classList.toggle('assisted',g.assisting&&mode!=='foot'&&mode!=='camera')
   const floating=mode==='foot'&&g.linked&&g.weightless
   if(mode==='foot'){

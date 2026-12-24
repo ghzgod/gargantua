@@ -5,6 +5,8 @@ import {transom,bayHalf,bayTop,deckY} from './airframe'
 // Loft the two halves through the section lines in the plan and elevation.
 // z, crown, fall to the shoulder, half span, tip elevation, keel elevation.
 const nose=transom+.14-18.5,join=4.6375,shoulder=2.47
+// The ceiling liner and the skin above it follow the pressure door.
+export const spineTop=bayTop+.106
 const stations=[
  [nose, .046,.012,2.17,.063,-.304],
  [-10.02,.103,.015,2.42,.118,-.354],
@@ -34,9 +36,9 @@ const stations=[
  [2.67,1.406,.578,4.81,-.322,-1.012],
  [3.25,1.398,.556,4.55,-.135,-1.007],
  [3.82,1.364,.485,4.296,.06,-1.003],
- [4.27,1.324,.338,4.09,.218,-1.001],
- [4.49,1.3,.19,3.987,.302,-1],
- [join,1.286,.127,3.906,.415,-1]
+ [4.27,spineTop+.019,.338,4.09,.218,-1.001],
+ [4.49,spineTop+.014,.19,3.987,.302,-1],
+ [join,spineTop+.010,.127,3.906,.415,-1]
 ]
 function section(z,k){
  let i=1
@@ -52,20 +54,21 @@ export function roof(x,z){
  return section(z,1)-s*(.027*u+.32*Math.max(0,u-1.49)+1.059*Math.max(0,u-1.887))
 }
 
-// Half-plan from the dorsal view. Start at the front pair and proceed aft.
-// First number is the corner setback. The shoulder lights form a separate row.
+// Seven flush, inset crown panes per side. The forward pane is a low
+// trapezoid with a separate quarter light under the central mullion.
+// Each outline includes the gasket. Coordinates are in the hull plane.
 const apertures=[
- [.124,[.307,-3.058],[1.696,-2.979],[1.433,-1.673],[.555,-1.704]],
- [.042,[.089,-2.43],[.28,-2.43],[.401,-1.703],[.121,-1.703]],
- [.051,[.561,-1.558],[1.368,-1.55],[1.264,-1.062],[1.046,-1.065]],
- [.061,[.192,-1.513],[.394,-1.519],[1.164,-.921],[1.149,-.566],[.236,-.755]],
- [.085,[.277,-.408],[1.075,-.408],[1.217,.073],[.911,.674],[.28,.674]],
- [.092,[.258,1.568],[.68,1.568],[1.118,2.156],[1.16,3.078],[.534,2.951]],
- [.069,[.701,3.509],[.993,3.509],[1.091,4.246],[.504,4.17]],
- [.061,[1.856,-2.738],[2.232,-2.591],[2.251,-2.039],[1.802,-2.027]],
- [.076,[1.777,-1.899],[2.229,-1.889],[2.314,-1.259],[1.754,-1.115]],
- [.064,[1.904,-.374],[2.141,-.374],[2.228,.407],[1.849,.505]],
- [.069,[1.589,.912],[2.227,.997],[2.152,1.943],[1.617,1.34]]
+ [.11,[.307,-3.057],[1.575,-2.927],[1.361,-1.938],[.505,-1.954]],
+ [.038,[.112,-2.515],[.224,-2.503],[.335,-1.884],[.109,-1.887]],
+ [.053,[.477,-1.736],[1.278,-1.842],[1.348,-1.281],[1.038,-1.264]],
+ [.064,[.155,-1.617],[.335,-1.619],[1.147,-1.115],[1.136,-.637],[.175,-.824]],
+ [.076,[.322,-.465],[1.064,-.467],[1.228,.039],[.842,.661],[.258,.66]],
+ [.086,[.236,1.56],[.714,1.56],[1.179,2.265],[1.185,3.126],[.518,2.984]],
+ [.064,[.625,3.535],[.931,3.524],[1.008,4.291],[.457,4.18]],
+ [.053,[1.899,-2.671],[2.242,-2.53],[2.263,-2.021],[1.864,-2.012]],
+ [.063,[1.784,-1.855],[2.253,-1.817],[2.319,-1.407],[1.752,-1.241]],
+ [.062,[1.906,-.476],[2.151,-.503],[2.255,.162],[1.847,.311]],
+ [.054,[1.587,.741],[2.24,.816],[2.136,1.815],[1.632,1.184]]
 ]
 
 function rounded([radius,...points],inset=0){
@@ -272,9 +275,9 @@ export function rangerHull(aft){
  // Machine a real through passage in the retained aft housing. Its old
  // roof came down across the center of the ramp. Keep the two outboard
  // engine casings and close their cut edges against a new raised spine.
- const jamb=bayHalf+.068,tail=transom-.042
- const cap=[[join,section(join,1),1.13],[5.72,1.281,1.176],[6.51,1.267,.94],
-  [7.54,1.253,.797],[tail,bayTop+.081,.734]]
+ const jamb=bayHalf+.068,tail=transom-.023
+ const cap=[[join,section(join,1),1.13],[5.72,spineTop+.008,1.176],[6.51,spineTop+.005,.94],
+  [7.54,spineTop+.002,.797],[tail,spineTop,.734]]
  const spine=([z,h,shoulderY])=>[new Vector3(0,h,z),new Vector3(jamb,h-.004,z),
   new Vector3(jamb+.124,h-.052,z),new Vector3(jamb+.24,shoulderY,z)]
  for(let i=1;i<cap.length;i++){

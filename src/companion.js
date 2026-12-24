@@ -1,7 +1,7 @@
 import {clamp,V} from './render'
 import {pitch,spokeZ,spokeEnd,toPlan,roomAt,frameAt,toStation,hub} from './layout'
 import {receiver,rangerFace,contactRange} from './rendezvous'
-import {crouch,crewClearance,deckY,foldedGap,robotSize,sleeveStart} from './airframe'
+import {crewClearance,deckY,foldedGap,robotSize,robotDeckRise,sleeveStart,transom} from './airframe'
 import {MathUtils} from 'three'
 
 const reach=2,home={zone:'ranger',x:1.055,y:0,z:2.754,yaw:Math.PI}
@@ -59,6 +59,22 @@ export function callTars(g){
  return near?'ready':'walk'
 }
 const hubExit=.55
+const halfHeight=robotSize.height/2
+// Command's center seat extends into the path. Outside Command, keep
+// the outer column inside the corridor handrail on the curved deck.
+function ringLane(x){
+ return MathUtils.lerp(.78,.32,MathUtils.smoothstep(Math.abs(arc(x)),1.52,2.40))
+}
+// The post faces forward between the rear seats and the equipment wall.
+// Side-step into the aisle before swinging a meter-wide body around.
+export function deckHeading(x,z,yaw){
+ if(z>=3.3||Math.abs(x)<.01)return yaw
+ const a=yaw-Math.PI
+ return Math.PI+Math.atan2(Math.sin(a),Math.cos(a))*(1-MathUtils.smootherstep(Math.abs(x),.01,.23))
+}
+export function deckStride(x,z){
+ return 1-.75*MathUtils.smoothstep(Math.abs(x),.02,.16)*(1-MathUtils.smoothstep(z,2.8,3.3))
+}
 // The station throat is narrower than a standing robot. Bring the four
 // columns together and turn lengthwise about their midpoint. At the seal
 // both coordinate frames describe the same pose, even on a return trip.
@@ -66,25 +82,34 @@ export function placeShipRobot(bot,b,linked){
  const station=linked&&b.zone&&b.zone!=='ranger'
  const {position,quaternion}=bot
  if(station&&b.zone==='ring'){
-  toStation(b.x,0,b.z,position)
+  const across=Math.abs(b.x-Math.round(b.x/pitch)*pitch)
+  const raised=Math.max(MathUtils.smoothstep(across,2.18,2.58),MathUtils.smoothstep(Math.abs(b.z),.42,.71))
+  const tread=MathUtils.lerp(.035,.055,raised)
+  toStation(b.x,tread,b.z,position)
   frameAt(position,'ring',quaternion)
   bot.rotateY(b.yaw)
   return 0
  }
- const fold=!linked?0:station?MathUtils.smootherstep(b.z,hubExit,hub.front-.86):crouch(b.z)
+ const fold=!linked?0:station?MathUtils.smootherstep(b.z,hubExit,hub.front-halfHeight-.1):
+  MathUtils.smootherstep(b.z,sleeveStart,transom-halfHeight-.25)
+ const angle=fold*Math.PI/2
  if(station){
-  position.set((b.y+1)*(1-fold),b.x*(1-fold),b.z)
+  position.set((b.y+halfHeight)*(1-fold),b.x*(1-fold),b.z)
   frameAt(position,b.zone,quaternion)
  }else{
-  // Lift the toe clear before pitching forward over the deck.
-  position.set(b.x*(1-fold),(-deckY+.13*(1-fold))*fold,b.z)
+  // Keep the pivot above the last supporting corner until the whole
+  // assembly can float along the axis of the circular pressure seal.
+  const support=halfHeight*Math.cos(angle)+robotSize.depth*.5*Math.sin(angle)
+  position.set(b.x*(1-fold),Math.max(-deckY,robotDeckRise+support),b.z)
   quaternion.identity()
  }
- const yaw=b.yaw??Math.PI,turn=(station?Math.PI:0)-yaw
+ let yaw=b.yaw??Math.PI
+ if(!station&&!b.yielding)yaw=deckHeading(b.x,b.z,yaw)
+ const turn=(station?Math.PI:0)-yaw
  // Align while upright so a return trip cannot sweep a column into the rail.
- bot.rotateY(yaw+MathUtils.smootherstep(fold,0,.24)*Math.atan2(Math.sin(turn),Math.cos(turn)))
- bot.rotateX(fold*Math.PI/2)
- bot.translateY(-fold*robotSize.height/2)
+ bot.rotateY(yaw+MathUtils.smootherstep(fold,0,.08)*Math.atan2(Math.sin(turn),Math.cos(turn)))
+ bot.rotateX(angle)
+ bot.translateY(-halfHeight*(station?fold:1))
  return fold
 }
 // Sweep a pair of upright bodies through the step. Preserve tangential
@@ -139,13 +164,17 @@ function makeRoom(g,b,dt){
  b.moving=false
  if(near){
   b.yielding=true
+  // The slot beside the seats and the aft jamb both narrow. Use the
+  // wider stretch beside the rail before letting the pilot squeeze by.
+  const dz=clamp(clamp(b.z,2.94,7)-b.z,-dt*1.1,dt*1.1)
+  if(Math.hypot(b.x-g.walkPos.x,b.z+dz-g.walkPos.z)>=crewClearance)b.z+=dz
   const turn=-Math.PI/2-b.yaw
   b.yaw+=clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-5*dt,5*dt)
   const half=(robotSize.width*Math.abs(Math.cos(b.yaw))+robotSize.depth*Math.abs(Math.sin(b.yaw)))/2
   // Split any existing overlap (for example after restoring a save)
   // across both sides of the aisle, without nudging a suit past the sill.
   const share=.5*Math.sqrt(Math.max(0,crewClearance**2-distance**2))
-  b.x=Math.min(Math.max(share,b.x+1.25*dt),.65-half,.54)
+  b.x=Math.min(Math.max(share,b.x+1.25*dt),.62-half)
  }else{
   b.x=Math.max(0,b.x-1.25*dt)
   if(!b.x)b.yielding=false
@@ -199,8 +228,10 @@ export function shipCrew(g,dt){
  }else{
   if(target.zone!=='ring'){x=0;y=0;z=spokeZ;next='float'}
   x=b.x+arc(x-b.x)
-  // The lane half a meter aft of center clears every bay's furniture.
-  if(Math.abs(x-b.x)>.05){z=.5;next=null;if(Math.abs(b.z-z)>.02)x=b.x}
+  if(Math.abs(x-b.x)>.05){
+   x=b.x+(Math.abs(b.z-ringLane(b.x))>.05?0:clamp(x-b.x,-.32,.32))
+   z=ringLane(x);next=null
+  }
  }
  let dx=x-b.x,dy=y-b.y,dz=z-b.z
  if(b.wait){
@@ -265,7 +296,7 @@ function outsideRoute(a,b){
 export function order(s,mode){
  s.order=mode;s.path=[];s.jobIndex=0;s.nextJob=0;s.botActivity='Standing by';s.faceCrew=mode==='call'
 }
-const ramp=[0,11.8],post=[1.055,2.72],aisle=[0,2.72]
+const ramp=[0,11.8],post=[home.x,home.z],aisle=[0,home.z]
 const sites=[[3.8,14.4],[9,9.8],[10.5,1.2],[11,-8],[6.8,-13.6]]
 // The pilot can stand closer to the hull than the robot's clearance.
 // Approach the nearest edge, including the front and back of the ship.
@@ -314,7 +345,6 @@ export function crewRoute(s,dt,bot,player,along){
  }else if(s.returning&&!recall&&z>=11.75&&along>0){
   s.returning=false;s.path.length=0
  }
- if(s.returning&&s.path[0]===aisle&&bz<3.95&&z<3.3)s.path.shift()
  if(s.order==='call'&&!s.returning&&gap<=1.6&&!meeting){
   s.path.length=0;s.leaving=false;s.order='hold';s.botActivity='Holding position'
   return bot
@@ -365,7 +395,7 @@ export function crewRoute(s,dt,bot,player,along){
   }
   s.botActivity=path.length?'Regrouping':'Watching perimeter'
  }
- if(!path.length||s.returning&&bz>z&&s.inPassage&&z>3.3&&gap<1.6){s.paceBot=0;return bot}
+ if(!path.length||s.returning&&bz>z&&s.inPassage&&z>home.z-crewClearance&&gap<1.6){s.paceBot=0;return bot}
  // A person stopped on the landing can occupy the center waypoint.
  // Use the low end of the ramp from the side in that case.
  if(path[0]===ramp&&z>=11.75&&distance(player,ramp)<1.1){
